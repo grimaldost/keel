@@ -547,6 +547,19 @@ def test_a_wrong_snippet_wrapped_to_the_next_line_fails_a6(tmp_path):
     assert [v.where for v in result.violations if v.check == 'A6'] == ['mod.py:2']
 
 
+def test_a_wrong_wrapped_snippet_fails_a6_in_a_crlf_spec(tmp_path):
+    # Written as bytes: on Windows, write_text would turn \r\n into \r\r\n, a blank line.
+    (tmp_path / '.git').mkdir()
+    (tmp_path / 'mod.py').write_text(_MOD, encoding='utf-8')
+    spec = READY_SPEC.replace(
+        'Introduce `src/widget.py`.', 'Introduce `src/widget.py`. See `mod.py:2`\n`return 42`.'
+    )
+    path = tmp_path / 'spec.md'
+    path.write_bytes(spec.replace('\n', '\r\n').encode('utf-8'))
+    result = check_spec_ready(path)
+    assert [v.where for v in result.violations if v.check == 'A6'] == ['mod.py:2']
+
+
 def test_a_right_snippet_wrapped_to_the_next_line_passes_a6(tmp_path):
     result = _wrapped(tmp_path, 'See `mod.py:2`\n`def make():` for the body.')
     assert result.passed, [v.message for v in result.violations]
