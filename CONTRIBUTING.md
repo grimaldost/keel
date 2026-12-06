@@ -108,10 +108,11 @@ displaces existing text does not.
 
 ## Release discipline
 
-A post-certification change to an open release lands as a **spec amendment section** (a new or
-amended `### §N` with its own acceptance criterion), never as an unnumbered rider on the release
-commit — the coordinate system stays current (doctrine sharpening 2), and every shipped behavior
-change keeps a numbered section a commit can cite. (The 0.11.0 release itself broke this once —
+A post-certification change to an open release lands as a **spec amendment section** (inside a
+section headed exactly `## Amendment`, an item naming the `§N` it amends, with its own acceptance
+criterion), never as an unnumbered rider on the release commit — the coordinate system stays
+current (doctrine sharpening 2), and every shipped behavior change keeps a numbered section a
+commit can cite. (The 0.11.0 release itself broke this once —
 the A10 adjacency fix rode the release commit with tests but no §; panel ARCH-8.)
 
 The release pre-mortem's record states whether the cross-vendor enrichment panel (standing

@@ -5,6 +5,53 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Fixed
+
+- **A6 reads a snippet that wraps to the next line** (`(consumer-affecting)`: a spec whose wrapped
+  snippet does not match its line now fails A6). The sheet says A6 checks "the backticked token
+  right after the anchor", and a snippet that opened the line after an anchor ending its own was
+  never compared, so a wrong citation passed. It is now read; anything else after the anchor on its
+  line, a full stop included, or a blank line between, ends the chance, so a code term opening the
+  next sentence is not a snippet. The pattern is the one A6's candidate count and `re-anchor` share;
+  `re-anchor` reads line by line and is unchanged. The A6 line of the sheet is unchanged.
+- **D1 compares the series reviewer with the certifier** (`(consumer-affecting)`: a series review
+  that names the reviewer who certified the spec now fails D1). The message promised "not the
+  reviewer who certified the spec" and no input could fail it while the field was filled. The
+  `Series reviewer:` value is compared with the certification's `Reviewer:`, ignoring case,
+  spacing, backticks and asterisks; the empty-field message now says the gate compares the two
+  names and cannot check authorship, and `docs/cli-reference.md`'s row says what D1 compares. The
+  decompose-check corpus gains the matching positive control.
+- **`keel init` checks every destination before copying any file.** A collision in the middle of
+  the kit used to stop the run after the earlier templates were copied, leaving them in the
+  target; now a refusal copies nothing, and its message names the first collision and how many
+  more there are.
+- **The upgrade hint fits the documented install** (`(consumer-affecting)`: the version WARN
+  line's text changes). `uv tool upgrade keel` keeps a git install at the tag it was pinned to,
+  which is the install `docs/installation.md` documents; the WARN line, `/keel-check-ready` and the
+  `check-ready` row of `docs/cli-reference.md` now also give
+  `uv tool install --force "git+https://github.com/grimaldost/keel@v<newest>"`, the WARN line with
+  the newest version filled in.
+
+### Changed
+
+- **W5 and W7 say what clears them.** W7's message ended "The reviewer has not seen it (B2)",
+  which read as if recording a reading of the amendment would clear it, and the author of keel's
+  own 0.25.0 spec wrote that into the spec. W7's message and the sheet's W5 and W7 lines now say
+  that only a certification artifact recording the current `Spec-hash` clears them, that a filled
+  `### Amendment review` does not, and (the W5 line) that after a recertifying pass a later
+  amendment edit reads as W5. No check's behaviour changes. In both the full and the core sheet,
+  W5 grows from 28 to 49 words and W7 goes from 53 to 59 (the cap is 61 per entry); the room is
+  paid for by compressing W5's operator-close clause ("suffixed with the operator-close pointer
+  when the recorded verdict is" becomes "with the operator-close pointer on") and W7's wording
+  ("the hash the artifact recorded" becomes "the recorded hash", "which the reviewer has not
+  seen" becomes "unseen by the reviewer", and "expected honest state" becomes "expected state").
+- **CONTRIBUTING names the amendment form the gate reads.** "Release discipline" said a
+  post-certification change lands as "a new or amended `### §N`", a form the gate never reads as
+  an amendment; it now says: inside a section headed exactly `## Amendment`, an item naming the
+  `§N` it amends, with its own acceptance criterion.
+
 ## [0.25.0] - 2026-11-21
 
 A minor release: keel ships its own work-unit nouns as a resolvable vocabulary, `keel vocabulary`

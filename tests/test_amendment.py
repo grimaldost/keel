@@ -344,3 +344,61 @@ def test_only_the_latest_amendment_review_declares_edits(tmp_path):
     _edit_section_two_in_cert(spec, first + NL + NL + second)
     message = _w5_message(spec)
     assert '§2' in message and '§1' not in message
+
+
+# --- what clears W5 and W7 (SW70a) -----------------------------------------------------------
+# W7 used to end "The reviewer has not seen it (B2)", which read as if recording a reading of the
+# amendment would clear it; the author of keel's own 0.25.0 spec wrote that into the spec. Only a
+# certification artifact recording the current `Spec-hash` clears either warning.
+
+
+def _amended_with_review(tmp_path):
+    spec = _spec(tmp_path)
+    _certify(spec, spec_hash(spec))
+    text = spec.read_text(encoding='utf-8') + AMENDMENT_REVIEW_SECTION + AMENDMENT
+    spec.write_text(text, encoding='utf-8')
+    return spec
+
+
+def _w7_message(spec):
+    return ' '.join(
+        next(w.message for w in check_spec_ready(spec).warnings if w.check == 'W7').split()
+    )
+
+
+def test_a_filled_amendment_review_does_not_clear_w7(tmp_path):
+    assert 'W7' in _warns(_amended_with_review(tmp_path))
+
+
+def test_w7_names_what_clears_it(tmp_path):
+    message = _w7_message(_amended_with_review(tmp_path))
+    assert re.search(r'current `?Spec-hash', message), message
+    assert 'Amendment review' in message, message
+
+
+def test_a_pass_recording_the_current_hash_clears_w7(tmp_path):
+    spec = _amended_with_review(tmp_path)
+    _certify(spec, spec_hash(spec))
+    assert not {'W5', 'W7'} & _warns(spec)
+
+
+def test_after_a_recertifying_pass_a_later_amendment_edit_reads_as_w5(tmp_path):
+    spec = _amended_with_review(tmp_path)
+    _certify(spec, spec_hash(spec))
+    spec.write_text(spec.read_text(encoding='utf-8') + SECOND, encoding='utf-8')
+    warns = _warns(spec)
+    assert 'W5' in warns and 'W7' not in warns
+
+
+def _sheet_line(name, check):
+    text = (templates_root() / name).read_text(encoding='utf-8')
+    return next(line for line in text.splitlines() if line.startswith(f'{check} (warn)'))
+
+
+def test_the_sheets_w5_and_w7_lines_say_what_clears_them():
+    for name in ('definition-of-ready.md', 'core/definition-of-ready.md'):
+        w5, w7 = _sheet_line(name, 'W5'), _sheet_line(name, 'W7')
+        for line in (w5, w7):
+            assert re.search(r'current `?Spec-hash', line), (name, line)
+        assert 'Amendment review' in w5 + w7, name
+        assert 'recertif' in (w5 + w7).lower(), name

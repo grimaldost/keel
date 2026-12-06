@@ -35,8 +35,10 @@ _MIN_CRITERION_WORDS = 5
 # Anchor tokens are `path:line` where path carries no colon (so `host:port`, `a:b:c` grep triples,
 # and `scheme://...` never parse as anchors). `_anchor_shaped` then rejects IPs/versions; the
 # optional snippet must not itself be anchor-shaped (else two adjacent anchors would eat each other)
-# and is same-line only ([ \t], never \n).
-_ANCHOR_RE = re.compile(r'`([^`\s:]+):(\d+)`(?:[ \t]+`(?!\S*:\d+`)([^`]+)`)?')
+# and sits on the anchor's line, or opens the next line when the anchor ends its own (a wrapped
+# snippet, SW68a). Anything else after the anchor, a full stop included, ends that chance, so a
+# code term opening the next sentence is never read as the snippet; nor is one after a blank line.
+_ANCHOR_RE = re.compile(r'`([^`\s:]+):(\d+)`(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*)`(?!\S*:\d+`)([^`]+)`)?')
 _ANCHOR_RANGE_RE = re.compile(r'`([^`\s:]+):(\d+)-(\d+)`')
 _EXT_RE = re.compile(r'\.[A-Za-z][A-Za-z0-9]*$')  # a real file extension, not `.1` of an IP/version
 _KNOWN_BARE_ANCHORS = frozenset(
@@ -2545,7 +2547,9 @@ def _check_certification_artifact(
                         'WARN: the spec hash moved by a DECLARED amendment — removing the '
                         '`## Amendment` section(s) reproduces the hash the artifact recorded, so '
                         'the certified content is intact and what changed was added after the '
-                        'pass. The reviewer has not seen it (B2).',
+                        'pass. The reviewer has not seen it (B2). Only a certification artifact '
+                        'that records the current `Spec-hash` (a pass over the current spec) '
+                        'clears this; a filled `### Amendment review` does not.',
                     ),
                 ]
             declared_edits = declared_amendment_edits(spec_path)

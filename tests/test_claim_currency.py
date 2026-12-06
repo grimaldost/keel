@@ -5,8 +5,10 @@ retired the comparative claim at ADR-0013's run-or-retire deadline; this pins th
 docs do not quietly resurrect the "pending experiment" IOU without reopening the claim by ADR.
 """
 
+import re
 from pathlib import Path
 
+from keel.check_ready import _AMENDMENT_HEADING_RE
 from keel.cli import STUB_COMMANDS, app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,3 +63,29 @@ def test_declared_stubs_are_documented_as_stubs():
         assert any(f'`keel {name}' in line and 'stub' in line.lower() for line in lines), (
             f'`{name}` is in keel.cli.STUB_COMMANDS but docs/cli-reference.md never says so'
         )
+
+
+def test_contributing_names_the_amendment_form_the_gate_reads():
+    # SW69a: CONTRIBUTING's release discipline named "a new or amended `### §N`", a form the gate
+    # never reads as an amendment. The heading it names now is one `_AMENDMENT_HEADING_RE` matches.
+    text = _read('CONTRIBUTING.md')
+    start = text.index('## Release discipline')
+    section = text[start : text.index('\n## ', start + 1)]
+    assert 'a new or amended `### §N`' not in section
+    headings = re.findall(r'`(##[^`\n]*)`', section)
+    assert any(_AMENDMENT_HEADING_RE.match(heading) for heading in headings), headings
+
+
+def test_the_upgrade_hint_gives_the_pinned_install_form():
+    # SW77a: the docs that quote the version WARN give both forms, the second for the install
+    # `docs/installation.md` documents (a git install pinned at `@v<version>`).
+    pinned = 'uv tool install --force "git+https://github.com/grimaldost/keel@v'
+    command = ' '.join(_read('commands/keel-check-ready.md').split())
+    row = next(
+        line
+        for line in _read('docs/cli-reference.md').splitlines()
+        if line.startswith('| `keel check-ready')
+    )
+    for text in (command, row):
+        assert 'uv tool upgrade keel' in text
+        assert pinned in text

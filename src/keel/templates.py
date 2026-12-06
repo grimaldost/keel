@@ -23,19 +23,31 @@ def list_templates() -> list[Path]:
 
 
 def copy_templates(target_dir: Path, *, force: bool = False) -> list[Path]:
-    """Copy the template kit into target_dir; refuse to overwrite unless force."""
-    target_dir.mkdir(parents=True, exist_ok=True)
-    copied: list[Path] = []
-    for template in list_templates():
-        dest = target_dir / template.name
-        if dest.exists() and not force:
+    """Copy the template kit into target_dir; refuse to overwrite unless force.
+
+    Every destination is checked before any file is copied, so a refusal leaves the target as it
+    was: a check made per file, between copies, left the earlier templates behind (SW76a).
+    """
+    templates = list_templates()
+    if not force:
+        existing = [target_dir / t.name for t in templates if (target_dir / t.name).exists()]
+        if existing:
+            more = len(existing) - 1
+            what = f'{existing[0]} already exists' + (
+                f' (and {more} more of the kit).' if more else '.'
+            )
             raise FileExistsError(
                 format_error(
-                    what=f'{dest} already exists.',
-                    why='keel init does not overwrite existing files by default.',
+                    what=what,
+                    why='keel init does not overwrite existing files by default, so it copied '
+                    'nothing.',
                     fix='Re-run with --force to overwrite, or choose an empty target.',
                 )
             )
+    target_dir.mkdir(parents=True, exist_ok=True)
+    copied: list[Path] = []
+    for template in templates:
+        dest = target_dir / template.name
         shutil.copy2(template, dest)
         copied.append(dest)
     return copied
