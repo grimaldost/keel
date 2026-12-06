@@ -533,6 +533,64 @@ def test_anchor_snippet_mismatch_names_the_parse_a6(tmp_path):
     assert any('as a snippet to match against line 2' in v.message for v in result.violations)
 
 
+def _wrapped(tmp_path, cite: str):
+    (tmp_path / '.git').mkdir()
+    (tmp_path / 'mod.py').write_text(_MOD, encoding='utf-8')
+    spec = READY_SPEC.replace('Introduce `src/widget.py`.', f'Introduce `src/widget.py`. {cite}')
+    return check_spec_ready(_write(tmp_path, spec))
+
+
+def test_a_wrong_snippet_wrapped_to_the_next_line_fails_a6(tmp_path):
+    # SW68a: a snippet that opens the line right after an anchor ending its line is the snippet
+    # the sheet promises to check; before, it was never compared and the anchor passed.
+    result = _wrapped(tmp_path, 'See `mod.py:2`\n`return 42` for the body.')
+    assert [v.where for v in result.violations if v.check == 'A6'] == ['mod.py:2']
+
+
+def test_a_wrong_wrapped_snippet_fails_a6_in_a_crlf_spec(tmp_path):
+    # Written as bytes: on Windows, write_text would turn \r\n into \r\r\n, a blank line.
+    (tmp_path / '.git').mkdir()
+    (tmp_path / 'mod.py').write_text(_MOD, encoding='utf-8')
+    spec = READY_SPEC.replace(
+        'Introduce `src/widget.py`.', 'Introduce `src/widget.py`. See `mod.py:2`\n`return 42`.'
+    )
+    path = tmp_path / 'spec.md'
+    path.write_bytes(spec.replace('\n', '\r\n').encode('utf-8'))
+    result = check_spec_ready(path)
+    assert [v.where for v in result.violations if v.check == 'A6'] == ['mod.py:2']
+
+
+def test_a_right_snippet_wrapped_to_the_next_line_passes_a6(tmp_path):
+    result = _wrapped(tmp_path, 'See `mod.py:2`\n`def make():` for the body.')
+    assert result.passed, [v.message for v in result.violations]
+
+
+def test_a_code_term_opening_the_next_sentence_is_not_a_snippet_a6(tmp_path):
+    # SW68a's negative control: the anchor's line ends its sentence, so the backticked term that
+    # opens the next line starts a new sentence and is never read as the anchor's snippet.
+    result = _wrapped(tmp_path, 'See `mod.py:2`.\n`return 42` is unchanged.')
+    assert result.passed, [v.message for v in result.violations]
+
+
+def test_a_code_term_after_a_blank_line_is_not_a_snippet_a6(tmp_path):
+    result = _wrapped(tmp_path, 'See `mod.py:2`\n\n`return 42` is unchanged.')
+    assert result.passed, [v.message for v in result.violations]
+
+
+def test_a_range_anchor_opening_the_next_line_is_not_a_snippet_a6(tmp_path):
+    # A range anchor is a citation of its own, never the previous anchor's snippet; read as one, it
+    # failed a spec whose two citations were both right (found by the blind review).
+    result = _wrapped(tmp_path, 'See `mod.py:2`\n`mod.py:2-3` holds the body.')
+    assert result.passed, [v.message for v in result.violations]
+
+
+def test_a_code_term_under_a_heading_anchor_is_not_a_snippet_a6(tmp_path):
+    # A heading is a block of one line, so the code term opening the line under it starts the next
+    # block, not the heading anchor's wrapped snippet.
+    result = _wrapped(tmp_path, '\n\n#### The body `mod.py:2`\n`return 42` is unchanged.')
+    assert result.passed, [v.message for v in result.violations]
+
+
 def test_dotfile_anchor_resolves_passes_a6(tmp_path):
     # A dotfile anchor (leading dot, no extension) is path-like and must resolve like any path.
     (tmp_path / '.git').mkdir()

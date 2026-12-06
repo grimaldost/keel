@@ -82,6 +82,16 @@ MUTANTS = [
         'NEEDS-REVISION is a review that ran and said no; execution may not start on it',
     ),
     (
+        # SW75a: the message said "not the reviewer who certified the spec" and no input could
+        # fail it while the field was filled. Case and spacing differ, so the comparison is
+        # normalized, not literal.
+        'D1-series-reviewer-is-the-certifier',
+        ('- **Series reviewer:** a second non-author', '- **Series reviewer:** A  Non-Author'),
+        ARTIFACT,
+        {'D1'},
+        'the two passes read different artifacts; one reviewer reading both is one pass, not two',
+    ),
+    (
         'D1-no-artifact-named',
         ('- **Series artifact:** sample.series-premortem.md\n', ''),
         ARTIFACT,

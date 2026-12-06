@@ -83,8 +83,15 @@ def _declares_no_decomposition(header: str) -> str:
     return ''
 
 
-def _check_record(review: str | None) -> list[Violation]:
-    """D1: the SERIES pass is recorded — a non-author reviewer, a terminal verdict, an artifact."""
+def _reviewer_key(name: str) -> str:
+    """A reviewer's name as D1 compares it: case, spacing, backticks and asterisks ignored."""
+    return ' '.join(re.sub(r'[`*]', '', name).split()).casefold()
+
+
+def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
+    """D1: the SERIES pass is recorded — a reviewer other than the certifier, a terminal verdict,
+    an artifact. `certifier` is the certification's `Reviewer:` value; authorship is not checked.
+    """
     if review is None:
         return [
             Violation(
@@ -109,14 +116,27 @@ def _check_record(review: str | None) -> list[Violation]:
                 'D1',
             )
         )
-    if not _field(review, 'series reviewer'):
+    series_reviewer = _field(review, 'series reviewer')
+    if not series_reviewer:
         violations.append(
             Violation(
                 WHERE,
-                'the series review names no reviewer (must be a non-author, and not the reviewer '
-                'who certified the spec — the two passes read different artifacts). The line this '
-                'gate parses is `- **Series reviewer:** <name>`, the label carrying no '
-                'parenthesis of its own.',
+                'the series review names no reviewer (a non-author, and not the reviewer who '
+                'certified the spec — the two passes read different artifacts; the gate compares '
+                'the two names, and cannot check authorship). The line this gate parses is '
+                '`- **Series reviewer:** <name>`, the label carrying no parenthesis of its own.',
+                'D1',
+            )
+        )
+    elif certifier and _reviewer_key(series_reviewer) == _reviewer_key(certifier):
+        violations.append(
+            Violation(
+                WHERE,
+                f'the series reviewer {series_reviewer!r} is the reviewer who certified the spec '
+                f'({certifier!r}) — the two passes read different artifacts, so the series is '
+                'read by a second reviewer. The gate compares `- **Series reviewer:**` with the '
+                "certification's `- **Reviewer:**`, ignoring case, spacing, backticks and "
+                'asterisks.',
                 'D1',
             )
         )
@@ -195,9 +215,10 @@ def check_decomposition(spec_path: Path) -> GateResult:
 
     violations: list[Violation] = []
     warnings: tuple[Warning, ...] = ()
-    review = _series_review(_find_section(_split_top_sections(text), 'pre-mortem', 'certification'))
+    cert = _find_section(_split_top_sections(text), 'pre-mortem', 'certification')
+    review = _series_review(cert)
     if not relaxed:
-        violations += _check_record(review)
+        violations += _check_record(review, _field(cert or '', 'reviewer'))
         if review is not None:
             violations += _check_artifact(review, spec_path)
 

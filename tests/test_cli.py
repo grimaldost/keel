@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from keel import __version__
 from keel.cli import app
 from keel.models import DOR_CHECK_IDS
+from keel.templates import list_templates
 from keel.vocabulary import BLOCK_END, DIGEST_CHARS, block_marker
 
 runner = CliRunner()
@@ -142,6 +143,21 @@ def test_init_refuses_overwrite_without_force(tmp_path):
     result = runner.invoke(app, ['init', str(target)])
     assert result.exit_code == 2
     assert 'already exists' in result.output
+
+
+def test_init_refuses_before_copying_anything(tmp_path):
+    # SW76a: one destination in the middle of the kit already exists. The refusal used to come
+    # after the earlier templates were copied, leaving six stray files in a production repository.
+    names = [template.name for template in list_templates()]
+    middle = names[len(names) // 2]
+    target = tmp_path / 'kit'
+    target.mkdir()
+    (target / middle).write_text('the user file\n', encoding='utf-8')
+    result = runner.invoke(app, ['init', str(target)])
+    assert result.exit_code == 2
+    assert middle in result.output
+    assert sorted(path.name for path in target.iterdir()) == [middle]
+    assert (target / middle).read_text(encoding='utf-8') == 'the user file\n'
 
 
 def test_init_force_overwrites(tmp_path):
@@ -442,6 +458,9 @@ def test_check_ready_warns_when_a_newer_keel_has_run_on_this_machine(tmp_path, m
     assert len(warn) == 1
     assert f'this is keel {__version__}' in warn[0]
     assert 'uv tool upgrade keel' in warn[0]
+    # SW77a: `docs/installation.md` documents a git install pinned at a tag, which
+    # `uv tool upgrade` keeps at that tag; the hint also gives the form that moves it.
+    assert 'uv tool install --force "git+https://github.com/grimaldost/keel@v99.0.0"' in warn[0]
     assert result.exit_code == 0
 
 
