@@ -5,7 +5,13 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
-## [Unreleased]
+## [0.25.1] - 2026-12-06
+
+A patch of six corrections from the 2026-11-28 triage: A6 reads a snippet wrapped to the next line,
+D1 compares the series reviewer with the certifier, `keel init` copies nothing when it refuses, the
+upgrade hint gives the pinned-install form, and W5, W7 and CONTRIBUTING say what the gates read.
+A6 and D1 can now fail specs that passed; no check id is added or retired, and the catalogue still
+holds 27 ids.
 
 ### Fixed
 
