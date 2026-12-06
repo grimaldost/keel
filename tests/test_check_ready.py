@@ -577,6 +577,20 @@ def test_a_code_term_after_a_blank_line_is_not_a_snippet_a6(tmp_path):
     assert result.passed, [v.message for v in result.violations]
 
 
+def test_a_range_anchor_opening_the_next_line_is_not_a_snippet_a6(tmp_path):
+    # A range anchor is a citation of its own, never the previous anchor's snippet; read as one, it
+    # failed a spec whose two citations were both right (found by the blind review).
+    result = _wrapped(tmp_path, 'See `mod.py:2`\n`mod.py:2-3` holds the body.')
+    assert result.passed, [v.message for v in result.violations]
+
+
+def test_a_code_term_under_a_heading_anchor_is_not_a_snippet_a6(tmp_path):
+    # A heading is a block of one line, so the code term opening the line under it starts the next
+    # block, not the heading anchor's wrapped snippet.
+    result = _wrapped(tmp_path, '\n\n#### The body `mod.py:2`\n`return 42` is unchanged.')
+    assert result.passed, [v.message for v in result.violations]
+
+
 def test_dotfile_anchor_resolves_passes_a6(tmp_path):
     # A dotfile anchor (leading dot, no extension) is path-like and must resolve like any path.
     (tmp_path / '.git').mkdir()

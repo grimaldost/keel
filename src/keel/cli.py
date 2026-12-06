@@ -194,8 +194,9 @@ def check_ready_cmd(
     # and no ledger field, and it never changes the exit code.
     newest = newest_gate_version(ledger_path())
     if newest is not None and (version_key(newest) or ()) > (version_key(__version__) or ()):
-        # `uv tool upgrade` keeps a git install at the tag it was pinned to, which is the install
-        # docs/installation.md documents, so the hint gives the form that moves the pin too.
+        # `uv tool upgrade` keeps a git install at the tag it was pinned to, the pin
+        # docs/installation.md gives for holding gate semantics still, so the hint gives the form
+        # that moves the pin too.
         typer.echo(
             f'WARN: keel {newest} has run on this machine; this is keel {__version__} — '
             'upgrade (uv tool upgrade keel; for a git install pinned at a tag, '

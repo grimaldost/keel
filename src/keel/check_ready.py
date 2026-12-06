@@ -37,8 +37,12 @@ _MIN_CRITERION_WORDS = 5
 # optional snippet must not itself be anchor-shaped (else two adjacent anchors would eat each other)
 # and sits on the anchor's line, or opens the next line when the anchor ends its own (a wrapped
 # snippet, SW68a). Anything else after the anchor, a full stop included, ends that chance, so a
-# code term opening the next sentence is never read as the snippet; nor is one after a blank line.
-_ANCHOR_RE = re.compile(r'`([^`\s:]+):(\d+)`(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*)`(?!\S*:\d+`)([^`]+)`)?')
+# code term opening the next sentence is never read as the snippet; nor is one after a blank line,
+# nor one under a heading anchor (`_check_anchors` drops it). A range anchor is never a snippet.
+_ANCHOR_RE = re.compile(
+    r'`([^`\s:]+):(\d+)`(?:(?:[ \t]+|[ \t]*\r?\n[ \t]*)`(?!\S*:\d+(?:-\d+)?`)([^`]+)`)?'
+)
+_HEADING_LINE_RE = re.compile(r'[ \t]{0,3}#{1,6}[ \t]')
 _ANCHOR_RANGE_RE = re.compile(r'`([^`\s:]+):(\d+)-(\d+)`')
 _EXT_RE = re.compile(r'\.[A-Za-z][A-Za-z0-9]*$')  # a real file extension, not `.1` of an IP/version
 _KNOWN_BARE_ANCHORS = frozenset(
@@ -1596,6 +1600,15 @@ def _anchor_waivers(text: str) -> tuple[frozenset[str], list[Violation]]:
     return frozenset(waived), violations
 
 
+def _wrapped_under_heading(text: str, match: re.Match[str]) -> bool:
+    """Whether an anchor's snippet came from the line under a heading. A heading is a block of one
+    line, so what opens the next line starts another block and is not the anchor's snippet."""
+    if '\n' not in text[match.end(2) : match.start(3)]:
+        return False
+    line_start = text.rfind('\n', 0, match.start()) + 1
+    return _HEADING_LINE_RE.match(text, line_start) is not None
+
+
 def _check_anchors(text: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:
     """Code-grounding: every `path:line` anchor resolves, and any quoted snippet matches."""
     base = _resolve_base(spec_path)
@@ -1605,6 +1618,8 @@ def _check_anchors(text: str, spec_path: Path) -> tuple[list[Violation], list[Wa
         path, line_text, snippet = match.group(1), match.group(2), match.group(3)
         if not _anchor_shaped(path):
             continue  # a `host:port`, IP, or version literal — not a file anchor
+        if snippet is not None and _wrapped_under_heading(text, match):
+            snippet = None
         where = f'{path}:{line_text}'
         reason = _bad_anchor_platform(path)
         if reason is not None:

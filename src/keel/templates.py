@@ -25,8 +25,8 @@ def list_templates() -> list[Path]:
 def copy_templates(target_dir: Path, *, force: bool = False) -> list[Path]:
     """Copy the template kit into target_dir; refuse to overwrite unless force.
 
-    Every destination is checked before any file is copied, so a refusal leaves the target as it
-    was: a check made per file, between copies, left the earlier templates behind (SW76a).
+    Every destination is checked before any file is copied, so a refusal copies no file: a check
+    made per file, between copies, left the earlier templates behind (SW76a).
     """
     templates = list_templates()
     if not force:

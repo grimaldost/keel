@@ -13,9 +13,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   snippet does not match its line now fails A6). The sheet says A6 checks "the backticked token
   right after the anchor", and a snippet that opened the line after an anchor ending its own was
   never compared, so a wrong citation passed. It is now read; anything else after the anchor on its
-  line, a full stop included, or a blank line between, ends the chance, so a code term opening the
-  next sentence is not a snippet. The pattern is the one A6's candidate count and `re-anchor` share;
-  `re-anchor` reads line by line and is unchanged. The A6 line of the sheet is unchanged.
+  line, a full stop included, or a blank line between, ends the chance, so a code term opening a
+  sentence that the anchor's line ended is not a snippet; nor is the line under a heading anchor,
+  nor a range anchor (`path:a-b`), which is now never read as a snippet on either line. The pattern
+  is the one A6's candidate count and `re-anchor` share; `re-anchor` reads line by line and is
+  unchanged, so `re-anchor --body` does not repair a drifted wrapped snippet that A6 now reports:
+  put the snippet on the anchor's line, or fix it by hand. The A6 line of the sheet is unchanged.
 - **D1 compares the series reviewer with the certifier** (`(consumer-affecting)`: a series review
   that names the reviewer who certified the spec now fails D1). The message promised "not the
   reviewer who certified the spec" and no input could fail it while the field was filled. The
@@ -26,10 +29,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **`keel init` checks every destination before copying any file.** A collision in the middle of
   the kit used to stop the run after the earlier templates were copied, leaving them in the
   target; now a refusal copies nothing, and its message names the first collision and how many
-  more there are.
+  more there are. The `AGENTS.md` pointer step still runs on a refusal, as before.
 - **The upgrade hint fits the documented install** (`(consumer-affecting)`: the version WARN
   line's text changes). `uv tool upgrade keel` keeps a git install at the tag it was pinned to,
-  which is the install `docs/installation.md` documents; the WARN line, `/keel-check-ready` and the
+  and `docs/installation.md` gives that pin (`@v<version>`) as the way to hold gate semantics
+  still; the WARN line, `/keel-check-ready` and the
   `check-ready` row of `docs/cli-reference.md` now also give
   `uv tool install --force "git+https://github.com/grimaldost/keel@v<newest>"`, the WARN line with
   the newest version filled in.
