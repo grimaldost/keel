@@ -41,14 +41,15 @@ stay the source of truth.
   prefix — `where` is a coordinate and collides across checks, so a count keyed on it fuses them.
   keel's text writes these codes bare, as "check <code>", or after the gate command that runs
   them (`check-ready` B1/B2), never prefixed with a project or tool name.
-- **D1, D2** — the Decompose exit gate's pair, run by `keel decompose-check` at the 3→4 boundary
-  over the `### Series review` record: B1/B2's shape applied to the SERIES pass, whose subject is
-  the generated series rather than the spec. A separate catalogue from the DoR letters because it
-  is a separate gate, at a boundary `check-ready` runs before.
+- **D1, D2, D3** — the Decompose exit gate's checks, run by `keel decompose-check` at the 3→4
+  boundary over the `### Series review` record: D1/D2 are B1/B2's shape applied to the SERIES pass,
+  whose subject is the generated series rather than the spec; D3 asks for the recorded run of the
+  series' checks on the base (`Base gate run:`). A separate catalogue from the DoR letters because
+  it is a separate gate, at a boundary `check-ready` runs before.
   These codes are written the same way as those of the entry above.
 - **DESIGN pass / SERIES pass** — the two blind pre-mortems: the first reads the spec and closes
   Specify (B1/B2), the second reads the GENERATED series against the spec and closes Decompose
-  (D1/D2). Same reviewer contract, different artifact.
+  (D1-D3). Same reviewer contract, different artifact.
 - **dozes** — a verify-when-present check meeting its absent trigger: not skipped by error, asleep
   by design (e.g. A12 with no fold-ledger rows, A13 with no requirements register).
 - **verify-when-present vs. deliberate tightening** — the two retro-compatibility classes: a check

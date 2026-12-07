@@ -61,10 +61,11 @@ DOR_CHECK_IDS = frozenset(
 # field. Their letters are not reused, are not live in `DOR_CHECK_IDS` and are not pre-registered in
 # docs/evidence.md; tests/test_check_budget.py and tests/test_check_ready.py read this constant.
 RETIRED_CHECK_IDS = frozenset({'A10', 'A14'})
-# The Decompose exit gate: D1 the recorded SERIES review, D2 its saved artifact. The pair mirrors
-# B1/B2 deliberately — the same record-and-verify shape, one boundary later, over the artifact the
-# spec gate structurally cannot see.
-DECOMPOSE_CHECK_IDS = frozenset({'D1', 'D2'})
+# The Decompose exit gate: D1 the recorded SERIES review, D2 its saved artifact, D3 the recorded
+# run of the series' checks on the base (SW66a). D1/D2 mirror B1/B2 deliberately — the same
+# record-and-verify shape, one boundary later, over the artifact the spec gate structurally cannot
+# see; D3 reads the same record and checks only that the run's file exists.
+DECOMPOSE_CHECK_IDS = frozenset({'D1', 'D2', 'D3'})
 CHECK_IDS = DOR_CHECK_IDS | DECOMPOSE_CHECK_IDS
 
 

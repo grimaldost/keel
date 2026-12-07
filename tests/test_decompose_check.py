@@ -9,7 +9,8 @@ series does not exist yet.
 
 So the review is recorded where the design pass is recorded — inside `## Pre-mortem certification`,
 which `spec_hash` excludes, so writing the record cannot invalidate the certification it sits next
-to — and a second gate at the 3->4 boundary reads it. D1/D2 are B1/B2's shape one boundary later.
+to — and a second gate at the 3->4 boundary reads it. D1/D2 are B1/B2's shape one boundary later;
+D3 asks that the series' checks ran once on the base and that the run is recorded (SW66a).
 
 This module carries the D-family's positive controls, in the adversarial corpus's own form and for
 its reason (CONTRIBUTING, gate health 1a): one record that fires nothing, and one MINIMAL edit per
@@ -52,9 +53,11 @@ Acceptance criterion: the thing is done, and a committed test proves it.
 - **Series reviewer:** a second non-author
 - **Series verdict:** CERTIFIED
 - **Series artifact:** sample.series-premortem.md
+- **Base gate run:** sample.base-gate.md
 """
 
 ARTIFACT = 'findings, then the verdict\n\nPREMORTEM-VERDICT: CERTIFIED\n'
+BASE_RUN = 'gate on the base: pytest exit 0; the new-behaviour oracle exit 1 (red)\n'
 
 # id -> (one edit as (find, replace), the artifact body, the checks that must fire, why)
 MUTANTS = [
@@ -119,6 +122,15 @@ MUTANTS = [
         {'D2'},
         'a file that carries no verdict line is not the pass output the record claims',
     ),
+    (
+        # SW66a: two of five workspaces were red on a clean base, and one red cost $12.85 of
+        # spawns, because no gate asked for a run of the series' checks on the base.
+        'D3-no-base-gate-run',
+        ('- **Base gate run:** sample.base-gate.md\n', ''),
+        ARTIFACT,
+        {'D3'},
+        'a check first run by an implementer is a check nobody saw red or green on the base',
+    ),
 ]
 
 
@@ -135,6 +147,7 @@ def _materialize(tmp_path: Path, edit, artifact: str = ARTIFACT) -> Path:
     spec = tmp_path / 'sample.md'
     spec.write_text(text, encoding='utf-8')
     (tmp_path / 'sample.series-premortem.md').write_text(artifact, encoding='utf-8')
+    (tmp_path / 'sample.base-gate.md').write_text(BASE_RUN, encoding='utf-8')
     return spec
 
 
@@ -168,6 +181,15 @@ def test_every_decompose_check_has_a_positive_control():
         for check in fires
     }
     assert covered == DECOMPOSE_CHECK_IDS, f'uncontrolled: {sorted(DECOMPOSE_CHECK_IDS - covered)}'
+
+
+def test_a_base_gate_run_naming_no_file_fires_d3(tmp_path):
+    # The record is a file the reviewer reads; a path to nothing is a run nobody can read back.
+    spec = _materialize(tmp_path, None)
+    (tmp_path / 'sample.base-gate.md').unlink()
+    result = check_decomposition(spec)
+    assert {v.check for v in result.violations} == {'D3'}, result.violations
+    assert 'sample.base-gate.md' in result.violations[0].message
 
 
 def test_a_conditional_certify_review_passes_the_gate(tmp_path):
