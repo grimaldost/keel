@@ -10,7 +10,7 @@ from dataclasses import dataclass
 # gate's reference block, positive-control corpus and candidate counts are per gate: folding the
 # D-letters into the DoR sheet would put a check in a contract that never runs it.
 #
-# A0-A9, A11-A13 and R1 are Part A's structural checks, B1/B2 the certification pair, W1-W11 the
+# A0-A9, A11-A13 and R1 are Part A's structural checks, B1/B2 the certification pair, W1-W12 the
 # warnings:
 #   W1 kit skew or an unstamped spec · W2 header Status currency · W3 basename expansion
 #   W4 B2's adoption nudge (no artifact named) · W5 B2's spec-hash mismatch
@@ -20,6 +20,7 @@ from dataclasses import dataclass
 #   W9 a CONDITIONAL-CERTIFY's `### Conditions` row whose Status is not met or waived
 #   W10 the certification's recorded `Base:` commit is no longer an ancestor of HEAD
 #   W11 a CERTIFIED pass's saved `Unverified-offline: N` count is above zero
+#   W12 a `../` path that failed from a linked worktree resolved beside its main worktree
 # The two W4/W5 letters are new: B2's warnings were unlettered, and an uncountable warning can
 # neither be measured nor defended. A13 is the requirements ledger: a spec that declares a
 # register accounts for every order in it, and DEVIATED is the one disposition a session cannot
@@ -55,6 +56,7 @@ DOR_CHECK_IDS = frozenset(
         'W9',
         'W10',
         'W11',
+        'W12',
     }
 )
 # Checks retired from the DoR gate (docs/evidence.md, 2026-10-19): A10 and A14 never fired in the

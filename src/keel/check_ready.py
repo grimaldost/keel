@@ -12,7 +12,7 @@ import shlex
 import subprocess
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from keel.errors import format_error
@@ -378,6 +378,7 @@ def _candidate_counts(
     requirement_ids: int,
     base_candidates: int,
     offline_candidates: int,
+    sibling_candidates: int,
 ) -> dict[str, int]:
     """How many constructs of each check's own shape this spec presented (KEEL-B07).
 
@@ -443,6 +444,9 @@ def _candidate_counts(
         # W11's opportunity is a count line in the saved pass under a CERTIFIED verdict, read once
         # by the caller with `_unverified_offline_count`, the read W11 itself makes.
         'W11': offline_candidates,
+        # W12's opportunity is a `../` path that failed from a linked worktree's toplevel, counted
+        # by the caller's `_Siblings` as A5 and the A6/A11/A12 anchor resolution retry it.
+        'W12': sibling_candidates,
     }
 
 
@@ -495,8 +499,11 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
     if manifest_body is not None or not (decompose_skipped or single_change):
         violations += _check_manifest(manifest_body, section_ids)
     concept_body = _find_section(sections, 'concept', 'module')
+    # W12 (SW51a): the one place A5 and the A6/A11/A12 anchor resolution retry a `../` miss from
+    # a linked worktree's main worktree, counting its candidates and collecting its warnings.
+    siblings = _Siblings.of(spec_path)
     if concept_body is not None or not single_change:
-        violations += _check_paths(concept_body, subsections, spec_path)
+        violations += _check_paths(concept_body, subsections, spec_path, siblings=siblings)
     warnings += _check_grep_scopes(concept_body, subsections)
     # A13 is silent on a spec that declares no register, so its candidate count is the number of
     # orders the register holds — the denominator that tells `n/a` (no register anywhere in this
@@ -516,18 +523,25 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
     outside_records = _mask_anchor_waivers(_mask_fold_ledger(text))
     waived, waiver_violations = _anchor_waivers(text)
     violations += waiver_violations
-    anchor_violations, anchor_warnings = _check_anchors(outside_records, spec_path)
+    anchor_violations, anchor_warnings = _check_anchors(
+        outside_records, spec_path, siblings=siblings
+    )
     violations += [v for v in anchor_violations if not (v.check == 'A6' and v.where in waived)]
     warnings += anchor_warnings
-    range_violations, range_warnings = _check_anchor_ranges(outside_records, spec_path)
+    range_violations, range_warnings = _check_anchor_ranges(
+        outside_records, spec_path, siblings=siblings
+    )
     violations += range_violations
     warnings += range_warnings
     warnings += _check_adr_numbers(text, spec_path)
     violations += _check_references(text, spec_path)
     violations += _check_section_refs(text, prose, section_ids)
-    ledger_violations, ledger_warnings = _check_fold_ledger(cert, spec_path, text)
+    ledger_violations, ledger_warnings = _check_fold_ledger(
+        cert, spec_path, text, siblings=siblings
+    )
     violations += ledger_violations
     warnings += ledger_warnings
+    warnings += siblings.warnings
     if not structure_only:
         premortem_violations, premortem_warnings = _check_premortem(cert)
         violations += premortem_violations
@@ -545,6 +559,7 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
         requirement_ids=requirement_ids,
         base_candidates=int(base_repository is not None),
         offline_candidates=int(offline_count is not None),
+        sibling_candidates=siblings.candidates,
         text=text,
         prose=prose,
         header=header,
@@ -731,6 +746,82 @@ def _resolve_base(spec_path: Path) -> Path:
     return _git_root(spec_path) or spec_path.resolve().parent
 
 
+def _main_worktree(toplevel: Path | None) -> Path | None:
+    """The main worktree when `toplevel` is a linked worktree, else None (W12, SW51a).
+
+    Read from files, never from git (Part A runs no subprocess): a linked worktree's `.git` is a
+    file whose `gitdir:` names a directory holding a `commondir` file, and the main worktree is the
+    parent of the common directory that file names. Either value may be relative (git writes
+    `commondir` as `../..`), and each resolves against the directory of the file that holds it. A
+    submodule's `.git` is a file too, but its gitdir has no `commondir`; that, or anything
+    unreadable, is None, and resolution stays as it was.
+    """
+    if toplevel is None:
+        return None
+    dot_git = toplevel / '.git'
+    try:
+        if not dot_git.is_file():
+            return None
+        first = next(iter(dot_git.read_text(encoding='utf-8').splitlines()), '')
+        if not first.startswith('gitdir:'):
+            return None
+        gitdir = toplevel / first.removeprefix('gitdir:').strip()
+        commondir_file = gitdir / 'commondir'
+        if not commondir_file.is_file():
+            return None
+        common = commondir_file.read_text(encoding='utf-8').strip()
+        main = (gitdir / common).resolve().parent if common else None
+    except (OSError, UnicodeDecodeError):
+        return None
+    return main if main is not None and main != toplevel.resolve() else None
+
+
+@dataclass(slots=True)
+class _Siblings:
+    """Where a `../` path that failed from a linked worktree's toplevel is retried (W12, SW51a).
+
+    One per run, shared by the four resolutions W12 reaches: A5's concept rows and the anchor
+    resolution of A6, A11 and A12. B2, D2, A9, A13 and W11 keep the toplevel. `candidates` counts
+    the `../` paths that failed from a linked worktree's toplevel, the shape W12 reads; each one
+    the main worktree resolves adds a warning naming the path and that base.
+    """
+
+    toplevel: Path
+    main: Path | None
+    candidates: int = 0
+    warnings: list[Warning] = field(default_factory=list)
+
+    @classmethod
+    def of(cls, spec_path: Path) -> '_Siblings':
+        toplevel = _git_root(spec_path)
+        return cls(toplevel or spec_path.resolve().parent, _main_worktree(toplevel))
+
+    def resolve(self, path: str, where: str, *, file: bool) -> Path | None:
+        """The main worktree's `path` when it exists there (a file, if `file`), with a W12.
+
+        `where` is the finding's coordinate (`path:line`, a ledger row, the concept map); the
+        message names the path itself either way.
+        """
+        if self.main is None or not _PARENT_PREFIX_RE.match(path):
+            return None
+        self.candidates += 1
+        target = self.main / path
+        if not (target.is_file() if file else target.exists()):
+            return None
+        cited = f'`{where}`' if path in where else f'`{path}` ({where})'
+        self.warnings.append(
+            Warning(
+                'W12',
+                f'WARN: {cited} does not resolve from this linked worktree ({self.toplevel}) '
+                f'and was resolved against the main worktree {self.main} instead, where the '
+                'sibling is checked out: the citation reads that checkout, which may be on '
+                'another revision than this branch expects.',
+                f'W12:{path}',
+            )
+        )
+        return target
+
+
 def _field(body: str, name: str) -> str:
     """The value of a '- **Name:** value' line in a block, or '' if absent."""
     for line in body.splitlines():
@@ -866,7 +957,7 @@ class _Resolved:
 
 
 def _resolve_anchor(
-    base: Path, path: str, line_no: int, where: str, check: str
+    base: Path, path: str, line_no: int, where: str, check: str, *, siblings: _Siblings
 ) -> tuple[_Resolved | None, Violation | None, list[Warning]]:
     """Resolve a `path:line` anchor: (resolution, None, warnings), else (None, Violation, []).
 
@@ -881,16 +972,22 @@ def _resolve_anchor(
     refused, not expanded, and the message names the twin: KEEL-B04 made expansion possible, and
     expansion into a copy is unique AND wrong; the WARN then reads "resolved, carry on" over a
     file nobody edits.
+
+    SW51a: a `../` citation that fails from a linked worktree's toplevel is retried from the main
+    worktree (`siblings`, which records the W12 naming that base); line and snippet are still
+    verified against the file it found there.
     """
     target = base / path
     warnings: list[Warning] = []
-    if not target.is_file():
+    if not target.is_file() and _PARENT_PREFIX_RE.match(path):
         # A citation that leaves the repository is never a typo the basename search can repair:
         # expanding it would retarget a sibling's line to an unrelated in-repo file of the same
         # name, with a WARN that reads "resolved, carry on" — the vendored-twin trap through a
         # different door. When the sibling IS on disk the anchor resolved above and never reaches
-        # here; when it is not, the honest answer is that the citation left the tree.
-        if _PARENT_PREFIX_RE.match(path):
+        # here. From a linked worktree it is retried beside the main worktree (W12); when that
+        # misses too, the honest answer is that the citation left the tree.
+        sibling = siblings.resolve(path, where, file=True)
+        if sibling is None:
             return (
                 None,
                 Violation(
@@ -904,6 +1001,8 @@ def _resolve_anchor(
                 ),
                 [],
             )
+        target = sibling
+    if not target.is_file():
         matches, copied = _basename_matches(base, path)
         if len(matches) != 1:
             candidates = ''
@@ -1271,14 +1370,19 @@ def _claims(body: str, path: str, tbc_basenames: list[str]) -> bool:
 
 
 def _check_paths(
-    concept_body: str | None, subsections: list[tuple[str, str]], spec_path: Path
+    concept_body: str | None,
+    subsections: list[tuple[str, str]],
+    spec_path: Path,
+    *,
+    siblings: _Siblings,
 ) -> list[Violation]:
     """A5: every concept→module path exists, or is 'to be created' and claimed by a section.
 
     A "to be created" path is claimed by its full repo-root-relative form, or — when a section
     body names the file by its bare basename and that basename is unique among the map's
     "to be created" rows — by the basename (0.12.0 §4: the body/map ergonomics the field hit on
-    three consumers). An ambiguous basename keeps the full-path requirement.
+    three consumers). An ambiguous basename keeps the full-path requirement. A `../` path that does
+    not exist from a linked worktree's toplevel is retried beside the main worktree (W12, SW51a).
     """
     if concept_body is None:
         return [
@@ -1320,7 +1424,10 @@ def _check_paths(
                         'A5',
                     )
                 )
-        elif not (base / path).exists():
+        elif (
+            not (base / path).exists()
+            and siblings.resolve(path, 'Concept → module map', file=False) is None
+        ):
             violations.append(
                 Violation(
                     'Concept → module map',
@@ -1609,7 +1716,9 @@ def _wrapped_under_heading(text: str, match: re.Match[str]) -> bool:
     return _HEADING_LINE_RE.match(text, line_start) is not None
 
 
-def _check_anchors(text: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:
+def _check_anchors(
+    text: str, spec_path: Path, *, siblings: _Siblings
+) -> tuple[list[Violation], list[Warning]]:
     """Code-grounding: every `path:line` anchor resolves, and any quoted snippet matches."""
     base = _resolve_base(spec_path)
     violations: list[Violation] = []
@@ -1628,7 +1737,9 @@ def _check_anchors(text: str, spec_path: Path) -> tuple[list[Violation], list[Wa
             )
             continue
         line_no = int(line_text)
-        resolved, violation, resolve_warnings = _resolve_anchor(base, path, line_no, where, 'A6')
+        resolved, violation, resolve_warnings = _resolve_anchor(
+            base, path, line_no, where, 'A6', siblings=siblings
+        )
         warnings += resolve_warnings
         if violation is not None:
             violations.append(violation)
@@ -1652,7 +1763,9 @@ def _check_anchors(text: str, spec_path: Path) -> tuple[list[Violation], list[Wa
     return violations, warnings
 
 
-def _check_anchor_ranges(text: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:
+def _check_anchor_ranges(
+    text: str, spec_path: Path, *, siblings: _Siblings
+) -> tuple[list[Violation], list[Warning]]:
     """A11: a `path:lo-hi` range anchor must close every bracket it opens (string/comment-aware).
 
     A range whose `hi` line leaves a bracket opened inside the range unclosed is a truncated
@@ -1675,7 +1788,9 @@ def _check_anchor_ranges(text: str, spec_path: Path) -> tuple[list[Violation], l
                 Violation(where, f'anchor path {path!r} is not portable ({reason}).', 'A11')
             )
             continue
-        resolved, violation, resolve_warnings = _resolve_anchor(base, path, hi, where, 'A11')
+        resolved, violation, resolve_warnings = _resolve_anchor(
+            base, path, hi, where, 'A11', siblings=siblings
+        )
         warnings += resolve_warnings
         if violation is not None:
             violations.append(violation)
@@ -2110,7 +2225,7 @@ def _ledger_landing(
 
 
 def _check_fold_ledger(
-    cert_body: str | None, spec_path: Path, text: str
+    cert_body: str | None, spec_path: Path, text: str, *, siblings: _Siblings
 ) -> tuple[list[Violation], list[Warning]]:
     """A12 + R1: a claimed fold carries a ledger, and every row lands where the row says it did.
 
@@ -2226,7 +2341,9 @@ def _check_fold_ledger(
         path, lo = match.group(1), int(match.group(2))
         hi = int(match.group(3)) if match.group(3) else None
         # A range resolves on its LAST line, exactly as A11 does; a single anchor is lo == hi.
-        resolved, violation, resolve_warnings = _resolve_anchor(base, path, hi or lo, where, 'A12')
+        resolved, violation, resolve_warnings = _resolve_anchor(
+            base, path, hi or lo, where, 'A12', siblings=siblings
+        )
         warnings += resolve_warnings
         if violation is not None:
             violations.append(violation)

@@ -157,12 +157,15 @@ def test_every_check_in_the_catalogue_has_a_positive_control(tmp_path):
     # W10 is the second exception, for the D-letters' reason: it asks git whether the recorded
     # Base commit is an ancestor of HEAD, and a materialized fixture is a plain directory, not a
     # repository, so no one-edit mutant can make it fire. Its positive control builds a real
-    # repository and lives with the check (`tests/test_check_ready.py`, the W10 block).
+    # repository and lives with the check (`tests/test_check_ready.py`, the W10 block). W12 is the
+    # third, for the same reason: it fires only from a linked worktree, which a plain directory is
+    # not, and its control builds a repository with one (the W12 block of the same file).
     covered = {check for mutant in MUTANTS for check in mutant['fires']}
     missing = DOR_CHECK_IDS - covered
-    assert missing == {'A3', 'W10'}, (
+    assert missing == {'A3', 'W10', 'W12'}, (
         f'unexpected checks without a positive control: {sorted(missing)}. A3 is a recorded '
         'exception: its power is already proven in the field (7 fires across the 44-doc control '
-        'arm), so a mutant would add nothing. W10 is the other: it needs a git repository, which '
-        'the corpus does not stage, and its control is in tests/test_check_ready.py.'
+        'arm), so a mutant would add nothing. W10 and W12 are the others: W10 needs a git '
+        'repository and W12 a linked worktree, neither of which the corpus stages, and their '
+        'controls are in tests/test_check_ready.py.'
     )

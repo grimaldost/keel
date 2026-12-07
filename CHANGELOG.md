@@ -42,6 +42,27 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   apply-method skill's pre-mortem and SERIES saves, `docs/getting-started.md` and
   `docs/plugin-reference.md` name the command, and the CLI reference gains its row. `keel
   spec-hash` stays: it defines the hash the new command writes.
+- **W12: a `../` sibling cited from a linked worktree resolves beside the main worktree** (SW51a,
+  the 2026-11-28 keel triage). Every path resolved against the spec's git root, so in a linked
+  worktree under the main checkout (`.claude/worktrees/NAME`) a `../railform/...` citation landed
+  inside the main checkout and failed A5, A6 or A11 while the sibling sat on disk beside it; the
+  workaround, a replica with junctions to each sibling, was written three times. Now a `../` path
+  that does not resolve from a linked worktree's toplevel is tried again from the main worktree,
+  and when it resolves there W12 warns, naming the path, the toplevel that missed and the main
+  worktree's own path; line range and snippet are still verified against the file found. The
+  linked worktree is recognised from files with no git call: the `.git` file's `gitdir:` names a
+  directory holding a `commondir`, and the main worktree is the parent of the common directory it
+  names, each value resolved against the directory of the file that holds it, so relative paths
+  work. A submodule (its gitdir has no `commondir`) or an unreadable gitdir resolves as before. The
+  retry reaches A5's concept rows and the anchor resolution A6, A11 and A12 share; A9, B2, D2, A13
+  and W11 keep the toplevel, and a sibling missing beside the main worktree too still fails, with
+  the A5, A6 and A11 messages unchanged. Exit codes are unchanged, so no spec can newly fail. The
+  check budget is paid by pre-registration: `docs/evidence.md` gains two rows naming W12. The
+  reference block gains a W12 line, identical in the full and core sheets; the DoR prose is
+  untouched. W12's positive control builds a real repository with a linked worktree in
+  `tests/test_check_ready.py`, so the adversarial corpus's coverage exception becomes A3, W10 and
+  W12. The CLI reference's `../` paragraph, the glossary's check range and the catalogue comment in
+  `src/keel/models.py` gain W12.
 
 ## [0.25.1] - 2026-12-06
 

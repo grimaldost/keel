@@ -2984,6 +2984,182 @@ def test_a_git_that_cannot_run_is_silent_w10(tmp_path, monkeypatch, fault):
     assert _w10(result) == [], result.warnings
 
 
+# --- SW51a: a `../` sibling cited from a linked worktree (W12) -----------------------------------
+#
+# Paths resolve against the spec's git root. In a linked worktree under the main checkout (an
+# agent's `.claude/worktrees/NAME`), a `../sib/...` citation lands inside the main checkout rather
+# than beside it, and failed A5, A6, A11 or A12 although the sibling was on disk. A `../` path that
+# fails from a linked worktree's toplevel is now retried from the main worktree, which is read from
+# the `.git` file's `gitdir:` and that directory's `commondir` (no subprocess), and W12 names the
+# base it used. These controls need a repository with a linked worktree, which the adversarial
+# corpus does not stage, so they live here and the corpus records W12 as a named exception.
+
+_W12_SIBLING = '../sib/src/mod.py'
+_W12_LEDGER = (
+    '\n### Fold ledger\n\n'
+    '| Finding | Target section | artifact:line | Confirmed |\n'
+    '|---|---|---|---|\n'
+    '| FM-1 | §1 | `{sibling}:2` `def sibling_function():` | yes |\n'
+)
+
+
+def _w12_sibling(root) -> None:
+    """The sibling checkout beside the main one: `root/sib/src/mod.py`."""
+    module = root / 'sib' / 'src' / 'mod.py'
+    module.parent.mkdir(parents=True)
+    module.write_text(
+        '"""A sibling, checked out beside the main checkout."""\n'
+        'def sibling_function():  # the cited line\n'
+        '    return (\n'
+        '        1\n'
+        '    )\n',
+        encoding='utf-8',
+    )
+
+
+def _w12_worktree(tmp_path):
+    """(main, worktree): `root/main`, its linked worktree `.claude/worktrees/wt`, and `root/sib`."""
+    root = tmp_path / 'root'
+    _w12_sibling(root)
+    main = root / 'main'
+    main.mkdir()
+    _git(main, 'init', '-q')
+    _commit(main, 'one')
+    worktree = main / '.claude' / 'worktrees' / 'wt'
+    _git(main, 'worktree', 'add', '-q', '-b', 'wt', str(worktree))
+    return main, worktree
+
+
+def _w12_spec(toplevel, sibling: str = _W12_SIBLING, snippet: str = 'def sibling_function():'):
+    """READY_SPEC citing `sibling` four ways: a concept row, an anchor, a range, a ledger row."""
+    text = (
+        READY_SPEC.replace(
+            'Introduce `src/widget.py`.',
+            f'Introduce `src/widget.py`, calling `{sibling}:2` `{snippet}`, whose body is '
+            f'`{sibling}:3-5`.',
+        )
+        .replace(
+            '| widget | `src/widget.py` (to be created) |',
+            f'| widget | `src/widget.py` (to be created) |\n| sibling | `{sibling}` |',
+        )
+        .replace('none outstanding\n', 'none outstanding\n' + _W12_LEDGER.format(sibling=sibling))
+    )
+    docs = toplevel / 'docs'
+    docs.mkdir(exist_ok=True)
+    return _write(docs, text)
+
+
+def _w12(result) -> list[str]:
+    return [w.message for w in result.warnings if w.check == 'W12']
+
+
+def _w12_probe(result) -> tuple[int, int]:
+    return next((p.candidates, p.fired) for p in result.probes if p.check == 'W12')
+
+
+def test_a_sibling_cited_from_a_linked_worktree_resolves_from_the_main_worktree_w12(tmp_path):
+    from typer.testing import CliRunner
+
+    from keel.cli import app
+
+    main, worktree = _w12_worktree(tmp_path)
+    spec = _w12_spec(worktree)
+    result = check_spec_ready(spec)
+    assert result.passed, [(v.check, v.where, v.message) for v in result.violations]
+    w12 = _w12(result)
+    # The concept row (A5), the anchor (A6), the range (A11) and the ledger row (A12).
+    assert len(w12) == 4, result.warnings
+    for message in w12:
+        assert message.startswith('WARN: ') and _W12_SIBLING in message, message
+        # It names the base it used, the main worktree, and the toplevel that failed.
+        assert f'main worktree {main.resolve()} ' in message, message
+        assert str(worktree.resolve()) in message, message
+    assert _w12_probe(result) == (4, 4)
+    run = CliRunner().invoke(app, ['check-ready', str(spec)])
+    assert run.exit_code == 0, run.output
+    assert str(main.resolve()) in run.output
+
+
+def test_the_main_checkout_resolves_the_sibling_without_w12(tmp_path):
+    main, _worktree = _w12_worktree(tmp_path)
+    result = check_spec_ready(_w12_spec(main))
+    assert result.passed, [(v.check, v.where, v.message) for v in result.violations]
+    assert _w12(result) == [], result.warnings
+    assert _w12_probe(result) == (0, 0)
+
+
+def test_a_snippet_is_still_verified_against_the_main_worktrees_sibling_w12(tmp_path):
+    _main, worktree = _w12_worktree(tmp_path)
+    result = check_spec_ready(_w12_spec(worktree, snippet='def other():'))
+    a6 = [v for v in result.violations if v.check == 'A6']
+    assert [v.where for v in a6] == [f'{_W12_SIBLING}:2'], result.violations
+
+
+def test_a_sibling_missing_beside_the_main_worktree_still_fails_w12(tmp_path):
+    _main, worktree = _w12_worktree(tmp_path)
+    missing = '../nowhere/src/mod.py'
+    result = check_spec_ready(_w12_spec(worktree, sibling=missing))
+    assert {v.check for v in result.violations} == {'A5', 'A6', 'A11', 'A12'}, result.violations
+    assert _w12(result) == [], result.warnings
+    # Each of the four was a candidate: a `../` path that failed from a linked worktree.
+    assert _w12_probe(result) == (4, 0)
+
+
+def test_relative_gitdir_and_commondir_resolve_against_their_files_w12(tmp_path):
+    # git writes `commondir` as `../..`, and `worktree.useRelativePaths` makes `gitdir:` relative
+    # too: each resolves against the directory of the file that holds it. Built by hand, no git.
+    root = tmp_path / 'root'
+    _w12_sibling(root)
+    main = root / 'main'
+    admin = main / '.git' / 'worktrees' / 'wt'
+    admin.mkdir(parents=True)
+    (admin / 'commondir').write_text('../..\n', encoding='utf-8')
+    worktree = main / '.claude' / 'worktrees' / 'wt'
+    worktree.mkdir(parents=True)
+    (worktree / '.git').write_text('gitdir: ../../../.git/worktrees/wt\n', encoding='utf-8')
+    result = check_spec_ready(_w12_spec(worktree))
+    assert result.passed, [(v.check, v.where, v.message) for v in result.violations]
+    w12 = _w12(result)
+    assert len(w12) == 4 and all(f'main worktree {main.resolve()} ' in m for m in w12), w12
+
+
+@pytest.mark.parametrize('kind', ['submodule', 'unreadable'])
+def test_a_git_file_that_is_not_a_linked_worktree_behaves_as_before_w12(tmp_path, kind):
+    # A submodule's `.git` is a file too, but its gitdir holds no `commondir`; a gitdir that does
+    # not exist is unreadable. Neither is a linked worktree, so a `../` miss fails as it always has.
+    root = tmp_path / 'root'
+    _w12_sibling(root)
+    superproject = root / 'super'
+    gitdir = superproject / '.git' / 'modules' / 'sub'
+    if kind == 'submodule':
+        gitdir.mkdir(parents=True)
+    checkout = superproject / 'mods' / 'sub'
+    checkout.mkdir(parents=True)
+    (checkout / '.git').write_text('gitdir: ../../.git/modules/sub\n', encoding='utf-8')
+    result = check_spec_ready(_w12_spec(checkout))
+    assert [v for v in result.violations if v.check == 'A6'], result.violations
+    assert _w12(result) == [], result.warnings
+    assert _w12_probe(result) == (0, 0)
+
+
+def test_a9_keeps_resolving_against_the_toplevel_from_a_linked_worktree_w12(tmp_path):
+    # W12 reaches A5 and the anchor resolution A6, A11 and A12 share; A9's `**Reuse:**` and
+    # `**Model-on:**` references are out of its scope and keep toplevel resolution.
+    _main, worktree = _w12_worktree(tmp_path)
+    docs = worktree / 'docs'
+    docs.mkdir()
+    spec = _write(
+        docs,
+        READY_SPEC.replace(
+            'Introduce `src/widget.py`.',
+            f'Introduce `src/widget.py`.\n- **Reuse:** `{_W12_SIBLING}::sibling_function`',
+        ),
+    )
+    result = check_spec_ready(spec)
+    assert [v.check for v in result.violations] == ['A9'], result.violations
+    assert _w12(result) == [], result.warnings
+
+
 # --- KEEL-B14: the pass's `Unverified-offline: N` count on a CERTIFIED verdict (W11) -------------
 #
 # The directive has asked for an `Unverified-offline: <N>` count on the line before the verdict

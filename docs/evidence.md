@@ -190,6 +190,20 @@ read-only reviewer could still trace, which may not, and the gate cannot tell th
 | W11 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | cut W11: certified passes already trace what they can, and the warning is ritual |
 | W11 fires on more than half of its candidate revisions once it has ≥15 | the combined count is too coarse to act on: split it in the directive into the two kinds and warn on the traceable kind only; W11 is never promoted to failing on the combined count |
 
+### W12, pre-registered (SW51a)
+
+W12 is admitted the same way, its rows written before any ledger data for it. Its candidates are
+`../` paths (an A5 concept row, or an A6, A11 or A12 anchor) that failed to resolve from the
+toplevel of a linked worktree, recognised from its `.git` file and the `commondir` its gitdir
+holds; it fires when the main worktree resolves one. It only warns: the resolution is real, but
+it reads the sibling checked out beside the main checkout, which may sit at another revision than
+the worktree's branch expects. A candidate the main worktree does not resolve still fails.
+
+| trigger | disposition |
+|---|---|
+| W12 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | cut W12 and the retry: the `../` misses in linked worktrees are siblings missing everywhere, and the retry resolves nothing |
+| W12 fires on more than 90% of its candidate revisions once it has ≥15 | the warning names the normal state of a worktree session rather than a risk: record at the next triage whether any fire led to a fix, and if none did, keep the resolution and retire the warning |
+
 ### D3, pre-registered (SW66a)
 
 D3 is a Decompose check, outside the DoR catalogue that `tests/test_check_budget.py` counts, and
