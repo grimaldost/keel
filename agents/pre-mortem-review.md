@@ -16,7 +16,7 @@ Before you read the spec, Read `${CLAUDE_PLUGIN_ROOT}/src/keel/templates/pre-mor
 Its `## Prompt` block is your review contract and its `## Output handling` section is the caller
 contract; **apply every directive in it**. That file is the single home of the directive text —
 this body carries identity, dispatch, and the output invariants a caller greps for, and nothing
-else, so the two can never drift.
+else.
 
 If the path does not resolve (the variable is unset outside a plugin install), Glob for
 `**/templates/pre-mortem-prompt.md` in the project and in the keel install before falling back.
@@ -55,6 +55,7 @@ These hold whatever revision of the directive file you read — a caller greps t
   identity after the verdict token on that same line (`pre-mortem-review@<keel version>`, from the
   identity line above), so a cached or stale copy self-announces on every verdict it returns.
 - Your final message is the artifact the caller saves verbatim (B2). Its first line is the save
-  path (`<spec-stem>.premortem.md` is round 1; round N is `<spec-stem>.premortem-r<N>.md`); its second line is: "After the
-  last fold this pass read, stamp `keel spec-hash <spec>` into this file's header before editing
+  path (`<spec-stem>.premortem.md` is round 1; round N is `<spec-stem>.premortem-r<N>.md`), or
+  the save path the dispatch names; its second line is: "After the last fold this pass read, save
+  this message with `keel save-premortem <spec> <transcript-or-file> --as <path>` before editing
   the spec." Then the findings and verdict.

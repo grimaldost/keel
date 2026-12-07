@@ -75,8 +75,8 @@ are stateless.
       block records `Verdict: CERTIFIED` — or `CONDITIONAL-CERTIFY` with a named `Operator:`
       (operator-accepted, ready modulo a named fix; `check-ready` passes with a WARN, not EXIT 1).
       *(`keel check-ready` enforces this — B1.)*
-- [ ] The pass's returned output is saved (`<spec-stem>.premortem[-r<N>].md`, with a `Spec-hash:` from
-      `keel spec-hash`) and named in the certification's `Certification artifact:` field.
+- [ ] The pass's returned output is saved (`<spec-stem>.premortem[-r<N>].md`, with its `Spec-hash:`, by
+      `keel save-premortem`) and named in the certification's `Certification artifact:` field.
       *(`keel check-ready` verifies a named artifact — B2, verify-when-present: existence, verdict
       agreement, hash currency; forgery cost, not blindness proof.)*
 - [ ] Only an `unverified-offline` claim needing a live environment rides open; the reviewer

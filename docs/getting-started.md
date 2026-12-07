@@ -58,11 +58,14 @@ is its reference.
 Fold each finding's `smallest_fix` back into the spec (re-grounding it first — it is a hypothesis),
 record one `### Fold ledger` row per folded finding (`finding · target · path:line · confirmed` —
 optionally with a verified snippet), and save the pass's returned output verbatim to
-`docs/design/my-feature-spec.premortem.md` (round N: `docs/design/my-feature-spec.premortem-r<N>.md`) with a `Spec-hash:` taken after the last fold the final
-pass read (that pass re-reads the folded spec, so the hash matches what ships), from:
+`docs/design/my-feature-spec.premortem.md` (round N: `docs/design/my-feature-spec.premortem-r<N>.md`) after the last fold the final
+pass read (that pass re-reads the folded spec, so the hash matches what ships). The command writes
+the `Spec-hash:` header and the pass, and refuses an existing file or a pass whose first line names
+another file. `<source>` is the subagent transcript (`.jsonl`), a file holding the returned
+message, or `-` for stdin:
 
 ```
-keel spec-hash docs/design/my-feature-spec.md
+keel save-premortem docs/design/my-feature-spec.md <source> --as docs/design/my-feature-spec.premortem.md
 ```
 
 ## 6. Certify and gate
@@ -79,8 +82,9 @@ keel check-ready docs/design/my-feature-spec.md
 `OK` (possibly with named WARNs) means the spec is Ready: decompose it (one PR per numbered
 section, per the manifest) and implement — each PR cites its section, gates run after each. A
 multi-PR series gets the SERIES pass first: the same subagent dispatched at the generated PR
-prompts and their DAG, its output saved as `docs/design/my-feature-spec.series-premortem.md` and
-recorded under `### Series review`. The series' checks are run once on the base and that run is
+prompts and their DAG, with that save path named in the dispatch, its output saved by
+`keel save-premortem docs/design/my-feature-spec.md <source> --as docs/design/my-feature-spec.series-premortem.md`
+and recorded under `### Series review`. The series' checks are run once on the base and that run is
 saved as `docs/design/my-feature-spec.base-gate.md` and recorded as `- **Base gate run:**` in the
 same block, then `keel decompose-check docs/design/my-feature-spec.md` before any PR runs.
 

@@ -24,6 +24,24 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   the `D1/D2` mentions in the CLI reference, glossary, doctrine and CONTRIBUTING now read D1-D3.
   `docs/evidence.md` pre-registers D3's triggers against a manual tally, since decompose-check is
   not ledgered. The decompose-check corpus gains D3's positive control.
+- **`keel save-premortem <spec> <source> --as <path>` saves a pre-mortem pass verbatim** (SW52a,
+  the 2026-11-28 keel triage). Every pre-mortem round ended in a hand transcription or a one-off
+  script, because the reviewer agent is read-only and asked the caller to stamp `keel spec-hash`
+  into the file by hand. The command writes `Spec-hash: <hash>`, one blank line, then the pass
+  with CRLF turned to LF and nothing else changed. `<source>` is a subagent transcript (the
+  `message` of its last `SubagentHandback` input), a file, or `-` for stdin; it is read as bytes
+  and decoded as UTF-8, so `§ — →` survive on Windows, and a source that is not UTF-8 exits 2. It
+  refuses (exit 1, nothing written) an existing file, a pass whose first line does not name the
+  file, and a transcript with no hand-back. The agent wrapper's second line now names the command
+  instead of the hand stamp, and its first line also admits the save path the dispatch names, so
+  a SERIES pass saved as `<spec-stem>.series-premortem.md` is accepted; to stay within the
+  wrapper's 550-word cap this displaces the clause "so the two can never drift" after "and
+  nothing else" (the reason stays in `tests/test_premortem_agent.py`). The Definition of Ready's
+  Part B save item (full and core sheets) and both spec templates' certification note name the
+  command in place of "a `Spec-hash:` from `keel spec-hash`", at the same word count. The
+  apply-method skill's pre-mortem and SERIES saves, `docs/getting-started.md` and
+  `docs/plugin-reference.md` name the command, and the CLI reference gains its row. `keel
+  spec-hash` stays: it defines the hash the new command writes.
 
 ## [0.25.1] - 2026-12-06
 
