@@ -447,6 +447,9 @@ def _candidate_counts(
         # W12's opportunity is a `../` path that failed from a linked worktree's toplevel, counted
         # by the caller's `_Siblings` as A5 and the A6/A11/A12 anchor resolution retry it.
         'W12': sibling_candidates,
+        # W13's opportunity is a row of a `## Close-out acts` table, in either mode: the table is
+        # structure, not certification. Shares `_close_out_rows` with W13.
+        'W13': len(_close_out_rows(sections)),
     }
 
 
@@ -498,6 +501,8 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
     manifest_body = _find_section(sections, 'section', 'manifest')
     if manifest_body is not None or not (decompose_skipped or single_change):
         violations += _check_manifest(manifest_body, section_ids)
+    # W13 (SW57a) is a Part A warning: it reads the close-out table against the manifest's PRs.
+    warnings += _check_close_out_acts(sections, manifest_body)
     concept_body = _find_section(sections, 'concept', 'module')
     # W12 (SW51a): the one place A5 and the A6/A11/A12 anchor resolution retry a `../` miss from
     # a linked worktree's main worktree, counting its candidates and collecting its warnings.
@@ -1340,6 +1345,68 @@ def _check_manifest(manifest_body: str | None, section_ids: list[str]) -> list[V
                 )
             )
     return violations
+
+
+def _leading_token(cell: str) -> str:
+    """A cell's first word without emphasis, backticks or surrounding punctuation."""
+    words = _plain_cell(cell).split()
+    return words[0].strip(_CUE_STRIP) if words else ''
+
+
+def _close_out_rows(sections: list[tuple[str, str]]) -> list[tuple[str, str, str]]:
+    """(Act, Execution, Step) per row of the `## Close-out acts` table — W13's candidates (SW57a).
+
+    The table is `| Act | Execution | Step | Precondition |`, the first table of the section; each
+    column is found by its header name, as W9's Status is, and a row that stops before a column, or
+    a table without it, reads that cell as empty. Execution and Step are read as their leading word,
+    so `**owner**` and `` `PR02` `` read as `owner` and `PR02`. With no such section there is
+    nothing to read: the table is new, so a spec without it owes nothing.
+    """
+    lines = _first_table_lines(_find_section(sections, 'close-out', 'acts') or '')
+    if not lines:
+        return []
+    header = [_plain_cell(cell).lower() for cell in _split_cells(lines[0])]
+    columns = [
+        header.index(name) if name in header else None for name in ('act', 'execution', 'step')
+    ]
+    rows: list[tuple[str, str, str]] = []
+    for line in lines[1:]:
+        cells = _split_cells(line)
+        act, execution, step = (
+            cells[column] if column is not None and column < len(cells) else ''
+            for column in columns
+        )
+        rows.append((_plain_cell(act), _leading_token(execution), _leading_token(step)))
+    return rows
+
+
+def _check_close_out_acts(
+    sections: list[tuple[str, str]], manifest_body: str | None
+) -> list[Warning]:
+    """W13 (SW57a): an owner act placed on a step an agent's session runs, quoting act and PR.
+
+    Series certified acts their executing session could not run — a release whose acceptance
+    needed the owner's own checkouts surfaced only at release time. A close-out act whose Execution
+    is `owner` belongs to `operator`, the final operator step; on a manifest PR's step, the session
+    that builds that PR is asked to run it. A warning: the table records intent, and whether the
+    environment would have refused the act is not something the text can tell.
+    """
+    rows = _table_rows(manifest_body or '')
+    prs = {_leading_token(row[0]).lower() for row in rows[1:] if row}
+    prs.discard('')
+    warnings: list[Warning] = []
+    for act, execution, step in _close_out_rows(sections):
+        if execution.lower() != 'owner' or step.lower() not in prs:
+            continue
+        warnings.append(
+            Warning(
+                'W13',
+                f'WARN: close-out act {act!r} is an owner act on step {step!r}, a PR of the '
+                'manifest, so the agent session that runs that PR is asked to run it — move it '
+                'to the `operator` step, or make it an act an agent can run.',
+            )
+        )
+    return warnings
 
 
 def _basename(path: str) -> str:

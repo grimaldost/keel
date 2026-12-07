@@ -129,6 +129,18 @@ Optional columns: `Repo` (the repository a PR lands in) and `Wave` (the batch it
 gate does not read it). With a `Repo` column, a section that spans repositories takes one row per
 repository, and the same section twice in one repository still fails.
 
+## Close-out acts
+
+The acts that close the series or release, such as a merge, a tag, a publish or a reinstall, one
+row each. Execution is `agent` or `owner`: who can run the act where the series runs. Step is the
+manifest PR whose session runs it, or `operator`, the final operator step, whose row names in prose
+the commit it ran at. Precondition names what must hold first, saying what only the owner can
+satisfy, or `none`. An owner act belongs to the `operator` step: W13 warns on an `owner` row whose
+Step is a PR of the manifest, since an agent's session runs that step.
+
+| Act | Execution | Step | Precondition |
+|---|---|---|---|
+
 ## Definition of Done (this spec)
 
 Concrete, checkable conditions for the whole spec (beyond per-section criteria).

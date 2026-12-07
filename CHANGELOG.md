@@ -63,6 +63,27 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `tests/test_check_ready.py`, so the adversarial corpus's coverage exception becomes A3, W10 and
   W12. The CLI reference's `../` paragraph, the glossary's check range and the catalogue comment in
   `src/keel/models.py` gain W12.
+- **W13 and a `## Close-out acts` table: owner acts leave the agent steps** (SW57a, the
+  2026-11-28 keel triage). Series certified acts their executing session could not run: a
+  release whose acceptance needed two of the owner's checkouts moved surfaced only at release
+  time, and a DoR caught one only because a reviewer read for it; no template field said who runs
+  an act. The spec template gains a `## Close-out acts` section after the manifest, with the table
+  `| Act | Execution | Step | Precondition |`: Execution is `agent` or `owner`, Step is a manifest
+  PR or `operator` (the final operator step, whose row names in prose the commit it ran at), and
+  Precondition names what must hold first, saying what only the owner can satisfy, or `none`. A
+  section of its own, not a manifest column, because release acts belong to no numbered section
+  and A4's bijection would refuse a row for them. W13 warns once per row whose Execution is `owner` and whose Step names a PR of the
+  manifest, quoting the act and the PR. W13 is a Part A warning, so it runs under
+  `--structure-only` too. A series spec without the table gets no W13 and counts no candidate, so
+  its silence is not a clearance of the spec's owner acts. Exit codes are unchanged, so no spec
+  can newly fail. The check budget is paid by pre-registration: `docs/evidence.md` gains two rows
+  naming W13, counted on specs that carry the table. The reference block gains a W13 line,
+  identical in the full and core sheets; the DoR prose is untouched, and the template's guidance
+  is plain prose outside the italic-notes cap, so no capped body grows and nothing is displaced.
+  The core spec template and the pre-mortem directive are unchanged: the row's environment lens
+  is net-new directive prose and waits for KEEL-B09. The adversarial corpus gains W13's positive
+  control and a negative one (the owner act on the `operator` step); the glossary's check range
+  and the catalogue comment in `src/keel/models.py` gain W13.
 
 ## [0.25.1] - 2026-12-06
 
