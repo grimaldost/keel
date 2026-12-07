@@ -139,6 +139,10 @@ def _emit(
 
 # The checks whose cause keys group by a moved or missing anchor.
 _ANCHOR_CHECKS = frozenset({'A6', 'A11', 'A12', 'W3', 'W6'})
+# What `check-anchors` reports: the anchor checks plus W12, the warning a `../` anchor raises when
+# it resolves beside a linked worktree's main worktree (SW51a). It is not in `_ANCHOR_CHECKS`
+# because a W12 is no cause to re-anchor: the citation is right and the checkout it read is another.
+_ANCHOR_FINDINGS = _ANCHOR_CHECKS | {'W12'}
 _STRUCTURAL_WHERES = frozenset(
     {'Numbered sections', 'PR ↔ section manifest', 'Concept → module map'}
 )
@@ -687,6 +691,48 @@ def vocabulary_cmd(
     else:
         typer.echo('\n'.join(_vocabulary_text(resolved, vocab)))
     raise typer.Exit(code=0)
+
+
+_SPECS_ARGUMENT = typer.Argument(..., help='The specs to read.')
+
+
+@app.command('check-anchors')
+def check_anchors_cmd(specs: list[Path] = _SPECS_ARGUMENT) -> None:
+    """Report each spec's stale anchors, read-only, so a project's CI can bind it (SW67a).
+
+    The A6, A11, A12, W3, W6 and W12 findings of `check-ready --structure-only`, taken from that
+    gate's own run rather than re-derived, so the two cannot disagree on what is masked (fenced
+    examples, the fold ledger, waived anchors) or resolved. No B1, so an uncertified spec reads like
+    a certified one, and no ledger line, since a CI job's runs are not the author's. Exit 0 when
+    every spec was read, findings or not; 2 when one cannot be: drift reports, it does not block.
+    """
+    findings = 0
+    unreadable = 0
+    for spec in specs:
+        try:
+            result = check_spec_ready(spec, structure_only=True)
+        except FileNotFoundError as exc:
+            typer.echo(str(exc))
+            unreadable += 1
+            continue
+        lines = [
+            f'{spec}: {v.check} {v.where}: {v.message}'
+            for v in result.violations
+            if v.check in _ANCHOR_FINDINGS
+        ] + [
+            f'{spec}: {w.check}: {w.message.removeprefix("WARN: ")}'
+            for w in result.warnings
+            if w.check in _ANCHOR_FINDINGS
+        ]
+        findings += len(lines)
+        for line in lines or [f'{spec}: no anchor findings']:
+            typer.echo(line)
+    read = len(specs) - unreadable
+    typer.echo(
+        f'keel {__version__} — {read} of {len(specs)} specs read, {findings} anchor findings'
+        + (f', {unreadable} unreadable' if unreadable else '')
+    )
+    raise typer.Exit(code=2 if unreadable else 0)
 
 
 @app.command('re-anchor')
