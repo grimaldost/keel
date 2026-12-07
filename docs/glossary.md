@@ -34,7 +34,7 @@ stay the source of truth.
   `CLAUDE.md` when one exists). The *digest* is a sha256 over exactly what the block renders; the
   block's begin line carries its first 12 hex digits, which `--check` compares. The pre-mortem
   reviewer reads a pasted vocabulary as an advisory lens.
-- **A0…A13, R1, B1, B2, W1…W12** — the individual checks `keel check-ready` runs (the W-letters are
+- **A0…A13, R1, B1, B2, W1…W13** — the individual checks `keel check-ready` runs (the W-letters are
   WARN-only: they report, they never fail the gate); the authoritative list is
   `definition-of-ready.md`'s "Reference: what `check_spec_ready` asserts" block. Every finding the
   gate emits names its check in a field (`Violation.check`, `Warning.check`), never as a message

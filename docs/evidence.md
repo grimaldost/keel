@@ -204,6 +204,20 @@ the worktree's branch expects. A candidate the main worktree does not resolve st
 | W12 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | cut W12 and the retry: the `../` misses in linked worktrees are siblings missing everywhere, and the retry resolves nothing |
 | W12 fires on more than 90% of its candidate revisions once it has ≥15 | the warning names the normal state of a worktree session rather than a risk: record at the next triage whether any fire led to a fix, and if none did, keep the resolution and retire the warning |
 
+### W13, pre-registered (SW57a)
+
+W13 is admitted the same way, its rows written before any ledger data for it. Its candidates are
+the rows of a `## Close-out acts` table, so only a spec carrying the table counts: a series spec
+without one gets no W13 and gives no candidate, and its silence is not a clearance of its owner
+acts. It fires on a row whose Execution is `owner` and whose Step names a PR of the manifest. It
+only warns: the table records who is meant to run an act, and whether the agent's environment
+would have refused it is not something the text can show.
+
+| trigger | disposition |
+|---|---|
+| W13 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | keep the table and cut W13: authors already put owner acts on the operator step, and the warning is ritual |
+| W13 fires on more than half of its candidate revisions once it has ≥15 | the Step column is being read as "the PR the act follows" rather than "the step that runs it": record at the next triage whether the fired acts were in fact run by the owner at close, and if so, reword the template's Step guidance before keeping the warning |
+
 ### D3, pre-registered (SW66a)
 
 D3 is a Decompose check, outside the DoR catalogue that `tests/test_check_budget.py` counts, and

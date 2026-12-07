@@ -400,3 +400,31 @@ id = "W11-unverified-offline-on-certified"
 fires = ["W11"]
 why = "the count the directive has asked for since ADR-0014 and no gate read: a CERTIFIED pass that left two claims needing execution unrun. The staged artifact of every other fixture records a count of 0, so the clean spec is a candidate that stays silent"
 artifact_offline = 2
+
+[[mutant]]
+id = "W13-owner-act-on-an-agent-step"
+fires = ["W13"]
+why = "the field miss: a series certified a close-out act only the owner could run, placed on a PR an agent's session executes, and it surfaced at release time. A `## Close-out acts` table names who runs each act and at which step, and an owner row on a manifest PR is quoted with its act and PR"
+find = "## Definition of Done (this spec)"
+replace = """## Close-out acts
+
+| Act | Execution | Step | Precondition |
+|---|---|---|---|
+| merge each PR once its checks are green | agent | operator | none |
+| publish the region report to the shared drive | owner | PR06 | the data owner signed off the display names |
+
+## Definition of Done (this spec)"""
+
+[[mutant]]
+id = "W13-owner-act-on-the-operator-step"
+fires = []
+why = "W13's negative control: the same table with the owner act on the operator step, where the owner runs it, fires nothing"
+find = "## Definition of Done (this spec)"
+replace = """## Close-out acts
+
+| Act | Execution | Step | Precondition |
+|---|---|---|---|
+| merge each PR once its checks are green | agent | operator | none |
+| publish the region report to the shared drive | owner | operator | the data owner signed off the display names |
+
+## Definition of Done (this spec)"""

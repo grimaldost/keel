@@ -3280,3 +3280,121 @@ def test_structure_only_does_not_read_the_count_w11(tmp_path):
     result = check_spec_ready(_w11_spec(tmp_path, 'Unverified-offline: 3'), structure_only=True)
     assert _w11(result) == [], result.warnings
     assert _w11_probe(result) == (0, 0)
+
+
+# --- SW57a: an owner act on an agent step of a `## Close-out acts` table (W13) -------------------
+#
+# Series certified acts their executing session could not run: a release whose acceptance needed
+# the owner's checkouts moved surfaced only at release time, and a DoR caught one only because a
+# reviewer read for it. A `## Close-out acts` table after the manifest names each closing act, who
+# runs it (`agent` or `owner`) and at which step (a manifest PR or `operator`, the final operator
+# step); W13 warns on each owner act placed on a PR's step, which an agent's session runs. It reads
+# text only and runs under `--structure-only` too, and a spec without the table owes nothing.
+
+_W13_HEADER = '| Act | Execution | Step | Precondition |\n|---|---|---|---|\n'
+_W13_AGENT = '| open the release PR | agent | PR02 | none |'
+_W13_OWNER_ON_PR = '| push the tag v1.2.0 | owner | PR02 | the owner merged PR02 |'
+_W13_OWNER_ON_OPERATOR = '| push the tag v1.2.0 | owner | operator | the owner merged PR02 |'
+
+
+def _w13_text(rows: list[str] | None) -> str:
+    """READY_SPEC with, when `rows` is not None, a `## Close-out acts` table after the manifest."""
+    if rows is None:
+        return READY_SPEC
+    table = '## Close-out acts\n\n' + _W13_HEADER + ''.join(f'{row}\n' for row in rows)
+    return READY_SPEC.replace(
+        '## Pre-mortem certification', table + '\n## Pre-mortem certification'
+    )
+
+
+def _w13_result(tmp_path, rows: list[str] | None, *, structure_only: bool = False):
+    (tmp_path / '.git').mkdir(exist_ok=True)
+    result = check_spec_ready(_write(tmp_path, _w13_text(rows)), structure_only=structure_only)
+    assert result.passed, [(v.check, v.where, v.message) for v in result.violations]
+    return result
+
+
+def _w13(result) -> list[str]:
+    return [w.message for w in result.warnings if w.check == 'W13']
+
+
+def _w13_probe(result) -> tuple[int, int]:
+    return next((p.candidates, p.fired) for p in result.probes if p.check == 'W13')
+
+
+def test_an_owner_act_on_a_manifest_pr_warns_once_quoting_act_and_pr_w13(tmp_path):
+    from typer.testing import CliRunner
+
+    from keel.cli import app
+
+    result = _w13_result(tmp_path, [_W13_AGENT, _W13_OWNER_ON_PR])
+    found = _w13(result)
+    assert len(found) == 1, result.warnings
+    assert found[0].startswith('WARN: '), found[0]
+    assert "'push the tag v1.2.0'" in found[0] and "'PR02'" in found[0], found[0]
+    # W4 is READY_SPEC's own nudge (it names no saved pass); nothing else may fire beside W13.
+    assert [w.check for w in result.warnings if w.check != 'W4'] == ['W13'], result.warnings
+    assert _w13_probe(result) == (2, 1)
+    run = CliRunner().invoke(app, ['check-ready', str(tmp_path / 'spec.md')])
+    assert run.exit_code == 0, run.output
+    assert 'push the tag v1.2.0' in run.output
+
+
+def test_owner_acts_on_the_operator_step_and_agent_acts_are_silent_w13(tmp_path):
+    result = _w13_result(tmp_path, [_W13_AGENT, _W13_OWNER_ON_OPERATOR])
+    assert _w13(result) == [], result.warnings
+    assert _w13_probe(result) == (2, 0)
+
+
+def test_a_step_naming_no_manifest_pr_is_silent_w13(tmp_path):
+    # W13 reads the manifest's PR ids: a Step the manifest does not list is no agent step it knows.
+    result = _w13_result(tmp_path, ['| push the tag v1.2.0 | owner | PR09 | none |'])
+    assert _w13(result) == [], result.warnings
+    assert _w13_probe(result) == (1, 0)
+
+
+def test_execution_and_step_are_read_without_emphasis_w13(tmp_path):
+    result = _w13_result(tmp_path, ['| reinstall the CLI | **owner** | `PR01` | the tag pushed |'])
+    assert len(_w13(result)) == 1, result.warnings
+    assert "'PR01'" in _w13(result)[0]
+
+
+def test_each_owner_act_on_an_agent_step_gives_its_own_warn_w13(tmp_path):
+    second = '| publish the package | owner | PR01 | the tag pushed |'
+    result = _w13_result(tmp_path, [_W13_OWNER_ON_PR, second])
+    assert len(_w13(result)) == 2, result.warnings
+    assert _w13_probe(result) == (2, 2)
+
+
+def test_no_close_out_table_is_silent_and_uncounted_w13(tmp_path):
+    result = _w13_result(tmp_path, None)
+    assert _w13(result) == [], result.warnings
+    assert _w13_probe(result) == (0, 0)
+
+
+def test_structure_only_still_reads_the_close_out_acts_w13(tmp_path):
+    # Unlike W9, W13 is a Part A warning: the table is structure, not certification.
+    result = _w13_result(tmp_path, [_W13_AGENT, _W13_OWNER_ON_PR], structure_only=True)
+    assert len(_w13(result)) == 1, result.warnings
+    assert _w13_probe(result) == (2, 1)
+
+
+def test_the_templates_close_out_block_is_the_one_the_gate_reads_w13(tmp_path):
+    # CONTRIBUTING 2a: the scaffold's own block, given one owner row on a PR, must fire W13 and
+    # nothing new. The section follows the manifest, and its table is the block's last lines.
+    template = (templates_root() / 'spec-template.md').read_text(encoding='utf-8')
+    assert template.index('## PR ↔ section manifest') < template.index('## Close-out acts')
+    found = re.search(r'^## Close-out acts\n.*?(?=^## )', template, re.MULTILINE | re.DOTALL)
+    assert found is not None, 'spec-template.md documents no `## Close-out acts` section'
+    block = found.group(0).rstrip('\n')
+    assert block.endswith(_W13_HEADER.rstrip('\n')), (
+        'the template table is not `| Act | Execution | Step | Precondition |`, last in the block'
+    )
+    assert '*' not in block, 'the guidance is non-italic prose, outside the italic-notes cap'
+    text = READY_SPEC.replace(
+        '## Pre-mortem certification', f'{block}\n{_W13_OWNER_ON_PR}\n\n## Pre-mortem certification'
+    )
+    (tmp_path / '.git').mkdir()
+    result = check_spec_ready(_write(tmp_path, text))
+    assert result.passed, [(v.check, v.where, v.message) for v in result.violations]
+    assert [w.check for w in result.warnings if w.check != 'W4'] == ['W13'], result.warnings
