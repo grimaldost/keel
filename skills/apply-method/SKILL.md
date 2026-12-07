@@ -71,7 +71,8 @@ Follow the phases; the gates are the load-bearing part:
   paste nothing), and name the save path `<spec-stem>.series-premortem.md` in the dispatch, since
   the pass's first line must carry it. Save its returned output verbatim with
   `keel save-premortem <spec> <source> --as <spec-stem>.series-premortem.md` and record
-  `Series reviewer:`, `Series verdict:` and `Series artifact:` under `### Series review` in the certification block. Before that pass, run
+  `Series reviewer:`, `Series verdict:` and `Series artifact:` under `### Series review` in the
+  certification block. Before that pass, run
   the series' blocking checks once on the base (`convoy_gate`, or the project's gate commands run
   there), save the run beside the spec as a repo-relative file (`<spec-stem>.base-gate.md`, a copy
   of the gate's output, never an absolute path outside the repository) and record it as

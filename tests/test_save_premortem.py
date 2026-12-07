@@ -115,6 +115,22 @@ def test_a_transcript_gives_the_message_of_its_last_subagent_handback(tmp_path):
     assert out.read_bytes() == _expected(spec, _pass('spec.premortem.md'))
 
 
+def test_a_handback_holding_a_unicode_line_separator_is_still_the_last(tmp_path):
+    # JSONL records end at LF only. JSON writers leave U+2028 and U+0085 unescaped inside strings,
+    # so splitting on every Unicode line boundary cut the last record and saved the earlier one.
+    spec, out = _setup(tmp_path)
+    transcript = tmp_path / 'agent-abc.jsonl'
+    body = _pass('spec.premortem.md').replace('kept as UTF-8', 'kept\u2028as\x85UTF-8')
+    lines = [
+        _handback('spec.premortem.md\nan earlier, superseded hand-back\n'),
+        _handback(body),
+    ]
+    transcript.write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    result = runner.invoke(app, ['save-premortem', str(spec), str(transcript), '--as', str(out)])
+    assert result.exit_code == 0, result.output
+    assert out.read_bytes() == _expected(spec, body)
+
+
 def test_a_transcript_without_a_handback_is_refused(tmp_path):
     spec, out = _setup(tmp_path)
     transcript = tmp_path / 'agent-abc.jsonl'

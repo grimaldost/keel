@@ -771,7 +771,9 @@ def _read_pass_source(source: str) -> str:
 def _last_handback(transcript: str) -> str | None:
     """The `message` string of the last SubagentHandback tool_use input in a JSONL transcript."""
     found: str | None = None
-    for line in transcript.splitlines():
+    # JSONL records end at LF only; `splitlines()` would also cut at U+2028 or U+0085, which JSON
+    # writers leave unescaped inside strings. A trailing CR is JSON whitespace.
+    for line in transcript.split('\n'):
         try:
             record = json.loads(line)
         except json.JSONDecodeError:
