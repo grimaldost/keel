@@ -323,3 +323,38 @@ def test_the_bindings_gate_row_and_the_cli_reference_name_it():
     reference = (ROOT / 'docs' / 'cli-reference.md').read_text(encoding='utf-8')
     line = next(line for line in reference.splitlines() if line.startswith('| `keel check-anchors'))
     assert 'check-ready' in line and 'ledger' in line
+
+
+# The artifacts keel tells an author to save beside a spec (the pre-mortem passes, the series pass
+# and the base-gate record). Their anchors are history and rot by nature, so a CI line that reads
+# them as specs reports drift that is not a spec's.
+SAVED_BESIDE_A_SPEC = (
+    'docs/design/my-feature-spec.premortem.md',
+    'docs/design/my-feature-spec.premortem-r2.md',
+    'docs/design/my-feature-spec.series-premortem.md',
+    'docs/design/my-feature-spec.base-gate.md',
+)
+
+
+def test_the_bindings_gate_row_does_not_suggest_reading_saved_passes_as_specs():
+    import fnmatch
+
+    template = (ROOT / 'src' / 'keel' / 'templates' / 'method-bindings.md').read_text(
+        encoding='utf-8'
+    )
+    row = next(line for line in template.splitlines() if 'Guardrails + gate commands' in line)
+    globs = [token.strip('`(),;') for token in row.split() if '*' in token]
+    caught = [
+        (pattern, path)
+        for pattern in globs
+        for path in SAVED_BESIDE_A_SPEC
+        if fnmatch.fnmatch(path, pattern)
+    ]
+    assert not caught, caught
+    assert 'pre-mortem' in row, row
+
+
+def test_the_cli_reference_names_the_unreadable_count():
+    reference = (ROOT / 'docs' / 'cli-reference.md').read_text(encoding='utf-8')
+    line = next(line for line in reference.splitlines() if line.startswith('| `keel check-anchors'))
+    assert 'U unreadable' in line, line
