@@ -14,7 +14,7 @@ import typer
 from keel import __version__
 from keel.bindings import check_bindings
 from keel.budget_drift import check_budget_drift
-from keel.check_ready import check_spec_ready, spec_hash
+from keel.check_ready import _read_spec_text, check_spec_ready, spec_hash
 from keel.decompose_check import check_decomposition
 from keel.errors import format_error
 from keel.gate_ledger import (
@@ -710,6 +710,9 @@ def check_anchors_cmd(specs: list[Path] = _SPECS_ARGUMENT) -> None:
     unreadable = 0
     for spec in specs:
         try:
+            # A read of its own first, so the not-runnable message names this command: the gate's
+            # own read says `check-ready` in its Why line.
+            _read_spec_text(spec, purpose='check-anchors')
             result = check_spec_ready(spec, structure_only=True)
         except FileNotFoundError as exc:
             typer.echo(str(exc))

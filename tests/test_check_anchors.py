@@ -21,7 +21,7 @@ import pytest
 from typer.testing import CliRunner
 
 from keel.check_ready import check_spec_ready
-from keel.cli import app
+from keel.cli import _ANCHOR_FINDINGS, app
 
 runner = CliRunner()
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,6 +71,11 @@ Acceptance criterion: the citation still describes the code after other merges.
 """
 
 
+def _git(repo: Path, *args: str) -> None:
+    identity = ('-c', 'user.email=t@example.invalid', '-c', 'user.name=test')
+    subprocess.run(['git', '-C', str(repo), *identity, *args], capture_output=True, check=True)
+
+
 def _repo(tmp_path: Path) -> Path:
     (tmp_path / '.git').mkdir()
     (tmp_path / 'src').mkdir()
@@ -109,12 +114,11 @@ def _ledger(tmp_path, monkeypatch):
     return path
 
 
-def test_reports_exactly_the_anchor_findings_of_check_ready_structure_only(tmp_path):
-    repo = _repo(tmp_path)
-    spec = _spec(repo, SPEC)
+def _assert_reports_exactly(spec: Path, must_include: set[str]) -> None:
+    """The command's finding lines are check-ready --structure-only's anchor findings, no more."""
     expected = _anchor_findings(spec)
     # The fixture is only evidence if it has something to find, in the arms the contract names.
-    assert {check for check, _ in expected} >= {'A6', 'A12'}, expected
+    assert {check for check, _ in expected} >= must_include, expected
     result = runner.invoke(app, ['check-anchors', str(spec)])
     assert result.exit_code == 0, result.output
     lines = _reported(result.output, spec)
@@ -124,11 +128,75 @@ def test_reports_exactly_the_anchor_findings_of_check_ready_structure_only(tmp_p
     for check, where in expected:
         assert any(
             f': {check}' in line and where.removeprefix('WARN: ') in line for line in lines
-        ), (
-            check,
-            where,
-            lines,
-        )
+        ), (check, where, lines)
+
+
+def test_reports_exactly_the_anchor_findings_of_check_ready_structure_only(tmp_path):
+    repo = _repo(tmp_path)
+    spec = _spec(repo, SPEC)
+    _assert_reports_exactly(spec, {'A6', 'A12'})
+
+
+# The warnings half of the family and A11, which SPEC does not reach: a basename-only anchor
+# (W3), a fold-ledger row whose strong snippet sits on another line (W6), and a range anchor that
+# stops inside a bracket (A11).
+BRACKETS = 'VALUES = (' + chr(10) + '    1,' + chr(10) + '    2,' + chr(10) + ')' + chr(10)
+WARNING_SPEC = """# Spec - anchors
+
+- **Kind:** single-change
+
+## Numbered sections
+
+### §1 Cite code
+
+The helper at `mod.py:2` `pass` is found by its basename only. The table opens at
+`src/brackets.py:1-2`.
+Acceptance criterion: the citations still describe the code.
+
+## Pre-mortem certification
+
+- **Verdict:** CERTIFIED
+- **Folded in:** FM-1
+
+### Fold ledger
+
+| Finding | Target section | artifact:line | Confirmed |
+|---|---|---|---|
+| FM-1 | §1 | `src/mod.py:2` `def moved_on():` | yes |
+"""
+
+
+def _warning_repo(tmp_path: Path) -> Path:
+    repo = _repo(tmp_path)
+    (repo / 'src' / 'brackets.py').write_text(BRACKETS, encoding='utf-8')
+    return repo
+
+
+def test_reports_the_warnings_and_a11_check_ready_structure_only_reports(tmp_path):
+    spec = _spec(_warning_repo(tmp_path), WARNING_SPEC)
+    _assert_reports_exactly(spec, {'A11', 'W3', 'W6'})
+
+
+def test_reports_w12_from_a_linked_worktree_as_check_ready_does(tmp_path):
+    root = tmp_path / 'root'
+    sibling = root / 'sib' / 'src' / 'mod.py'
+    sibling.parent.mkdir(parents=True)
+    sibling.write_text(MODULE, encoding='utf-8')
+    main = root / 'main'
+    main.mkdir()
+    _git(main, 'init', '-q')
+    _git(main, 'commit', '-q', '--allow-empty', '-m', 'one')
+    worktree = main / '.claude' / 'worktrees' / 'wt'
+    _git(main, 'worktree', 'add', '-q', '-b', 'wt', str(worktree))
+    body = SPEC.split('## Anchor waivers')[0].replace(
+        'The rest is TBD.', 'The sibling is `../sib/src/mod.py:1` `def moved_on():`.'
+    )
+    spec = _spec(worktree, body.replace('src/mod.py', '../sib/src/mod.py'))
+    _assert_reports_exactly(spec, {'W12'})
+
+
+def test_the_family_the_command_filters_on_is_the_one_the_spec_names():
+    assert _ANCHOR_FINDINGS == ANCHOR_CHECKS
 
 
 def test_masks_what_check_ready_masks(tmp_path):
@@ -207,6 +275,7 @@ def test_a_spec_that_cannot_be_read_exits_two_and_the_others_are_still_read(tmp_
     result = runner.invoke(app, ['check-anchors', str(repo / 'missing.md'), str(stale)])
     assert result.exit_code == 2, result.output
     assert 'missing.md' in result.output
+    assert 'check-anchors needs' in result.output, result.output
     assert _reported(result.output, stale), 'the readable spec was skipped after the unreadable one'
     directory = runner.invoke(app, ['check-anchors', str(repo)])
     assert directory.exit_code == 2, directory.output
