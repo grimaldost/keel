@@ -30,6 +30,16 @@ sibling is checked out beside this repo. When it is not, it FAILS rather than fa
 the basename search: expanding it would repoint the citation at an unrelated in-repo file of
 the same name and warn that the expansion is unique, which reads as resolved.
 
+From a linked worktree (for example `.claude/worktrees/NAME` under the main checkout), a `../`
+path that does not resolve from the worktree's toplevel is tried again from the main worktree,
+where the siblings sit; when it resolves there, W12 warns, naming the path and the main
+worktree's own path, and the line and any snippet are still verified against that file. The
+linked worktree is read from files (the `.git` file's `gitdir:` and the `commondir` that
+directory holds), with no git call; a submodule or an unreadable gitdir resolves as before. The
+retry reaches A5's concept rows and the anchors of A6, A11 and A12 only; A9's references and
+the paths B2, A13 and W11 read keep the toplevel, and a sibling missing beside the main
+worktree too still fails.
+
 ## The gate hit-rate ledger
 
 `keel check-ready` appends one JSONL line per run to a **local** ledger, and `keel gate-health`
