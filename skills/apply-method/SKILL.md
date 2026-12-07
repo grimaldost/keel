@@ -68,8 +68,13 @@ Follow the phases; the gates are the load-bearing part:
   for the spec's folder beside what you send unless it reports `not bound` or an error (then
   paste nothing). Save its returned output verbatim as
   `<spec-stem>.series-premortem.md` and record `Series reviewer:`, `Series verdict:` and
-  `Series artifact:` under `### Series review` in the certification block;
-  `keel decompose-check <spec>` passes only once it is recorded (D1/D2).
+  `Series artifact:` under `### Series review` in the certification block. Before that pass, run
+  the series' blocking checks once on the base (`convoy_gate`, or the project's gate commands run
+  there), save the run beside the spec as a repo-relative file (`<spec-stem>.base-gate.md`, a copy
+  of the gate's output, never an absolute path outside the repository) and record it as
+  `- **Base gate run:** <path>`: the record gives each check's name, exit code and reason, a usage
+  error or missing command is a finding, and each check of new behaviour is shown red on the base.
+  `keel decompose-check <spec>` passes only once the review and the run are recorded (D1-D3).
 - **Route & Budget.** Fill the `[budget]` block in `series-toml-skeleton.md`;
   the drift gate watches the wave.
 - **Implement → Gate → Review → DoD gate.** Merge only when

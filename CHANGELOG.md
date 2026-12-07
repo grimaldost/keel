@@ -5,6 +5,26 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Added
+
+- **D3: the series' checks run once on the base, and the run is recorded** (SW66a, the 2026-11-28
+  keel triage; `(consumer-affecting)`: a series spec that passed `keel decompose-check` on 0.25.1
+  fails D3 until the run is recorded). A series' blocking checks were certified by reading and
+  first run by an implementer: workspaces met a red base, checks that could not run on their
+  shell, and acceptance clauses that could not fail. The `### Series review` block gains
+  `- **Base gate run:** <path>`, a repo-relative file saved beside the spec, and
+  `keel decompose-check` adds D3, which fails when a recorded review names no such file or names
+  one that does not exist. D3 checks only that the file exists (ADR-0003); like D2 it reads only a
+  recorded review, so a spec with no review still fires exactly D1, and a `single-change` spec or
+  `Decompose: skipped` stays n/a. The spec template's field carries its guidance as plain prose,
+  the apply-method Decompose step names the mechanism and the record's content rule, the
+  walkthroughs in `docs/getting-started.md` and `docs/plugin-reference.md` name the record, and
+  the `D1/D2` mentions in the CLI reference, glossary, doctrine and CONTRIBUTING now read D1-D3.
+  `docs/evidence.md` pre-registers D3's triggers against a manual tally, since decompose-check is
+  not ledgered. The decompose-check corpus gains D3's positive control.
+
 ## [0.25.1] - 2026-12-06
 
 A patch of six corrections from the 2026-11-28 triage: A6 reads a snippet wrapped to the next line,

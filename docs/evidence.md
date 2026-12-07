@@ -190,6 +190,21 @@ read-only reviewer could still trace, which may not, and the gate cannot tell th
 | W11 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | cut W11: certified passes already trace what they can, and the warning is ritual |
 | W11 fires on more than half of its candidate revisions once it has ≥15 | the combined count is too coarse to act on: split it in the directive into the two kinds and warn on the traceable kind only; W11 is never promoted to failing on the combined count |
 
+### D3, pre-registered (SW66a)
+
+D3 is a Decompose check, outside the DoR catalogue that `tests/test_check_budget.py` counts, and
+its rows are written the same way, before any data for it. Its candidates are series specs with a
+recorded `### Series review`; it fires when that review names no `Base gate run:` file, or names
+one that does not exist. `keel decompose-check` writes no ledger line (its `mode` would be a schema
+bump), so `gate-health` cannot count D3's fires: the source for these triggers is a manual tally
+of the recorded Series review blocks and their `decompose-check` outputs, taken at the next keel
+triage.
+
+| trigger | disposition |
+|---|---|
+| the manual tally finds ≥10 recorded Series review blocks across ≥3 repos in which D3 never fired, **and** its positive control passes | keep D3 unless a recorded base run was found empty or unread by the SERIES reviewer; if so, the record is ritual: cut D3 or move the content rule into the SERIES checklist |
+| the manual tally finds D3 firing on more than half of the recorded reviews | the field is being skipped rather than filled: check that the template and the apply-method Decompose step still name it, and record whether the runs, once made, found a red base or a check that could not run |
+
 ## The comparative claim is retired (ADR-0015)
 
 The controlled experiment against a disciplined baseline (designed 2026-06-06, maintainer-local) never

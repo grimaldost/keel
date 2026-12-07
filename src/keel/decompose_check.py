@@ -24,6 +24,12 @@ D1/D2 are deliberately B1/B2's shape: a record naming a non-author reviewer and 
 to the cost of forging the other one; it does not prove the pass was blind, and that residual
 trust stays named rather than hidden (ADR-0002).
 
+D3 asks for the run of the series' blocking checks on the base, recorded as a file the review
+names (`- **Base gate run:** <path>`). Certified by reading and first run by an implementer, those
+checks reached implementers red on a clean base, unable to run on the shell they met, or unable to
+fail (SW66a). D3 checks that the file exists; its content (each check's name, exit code and reason,
+the new behaviour shown red) is the SERIES reviewer's to read.
+
 What this gate does NOT do: read the series file. keel is consumer-agnostic (ADR-0003) — the DAG's
 format belongs to the orchestrator that runs it, so the method gates the review's record, and what
 the reviewer read is named in the record rather than parsed here.
@@ -201,6 +207,35 @@ def _check_artifact(review: str, spec_path: Path) -> list[Violation]:
     return []
 
 
+def _check_base_run(review: str, spec_path: Path) -> list[Violation]:
+    """D3: the review names the recorded run of the series' checks on the base, and it exists."""
+    ref = _first_path_token(_field(review, 'base gate run'))
+    if not ref:
+        return [
+            Violation(
+                WHERE,
+                "the series review names no base gate run — the series' blocking checks were "
+                "certified by reading and would first run in an implementer's workspace, where "
+                'a red base or a check that cannot run costs a spawn each. Run them once on the '
+                "base (`convoy_gate`, or the project's gate commands run there), save the run "
+                'beside the spec as a repo-relative file (`<spec-stem>.base-gate.md`) and name it: '
+                '`- **Base gate run:** <path>`.',
+                'D3',
+            )
+        ]
+    if not (_resolve_base(spec_path) / ref).is_file():
+        return [
+            Violation(
+                WHERE,
+                f'referenced base gate run {ref!r} does not exist as a file — that is the leading '
+                'path token of the field; the path is repo-root-relative, like an anchor, and any '
+                'trailing prose is ignored.',
+                'D3',
+            )
+        ]
+    return []
+
+
 def check_decomposition(spec_path: Path) -> GateResult:
     """Assert the generated series was reviewed, by a named non-author, before execution.
 
@@ -221,12 +256,16 @@ def check_decomposition(spec_path: Path) -> GateResult:
         violations += _check_record(review, _field(cert or '', 'reviewer'))
         if review is not None:
             violations += _check_artifact(review, spec_path)
+            violations += _check_base_run(review, spec_path)
 
     candidates = {
         'D1': 0 if relaxed else 1,
         # D2's opportunity is a recorded review to verify — absent, there is nothing for it to
         # read and its silence says nothing (the three-state rule, KEEL-B07).
         'D2': 0 if relaxed or review is None else 1,
+        # D3 follows D2's rule: the base run is a field of a recorded review, so with no review
+        # recorded D1 owns the absence and D3 stays silent.
+        'D3': 0 if relaxed or review is None else 1,
     }
     fired: dict[str, int] = dict.fromkeys(DECOMPOSE_CHECK_IDS, 0)
     for violation in violations:

@@ -413,12 +413,14 @@ def test_decompose_check_passes_on_a_recorded_review(tmp_path):
         + '\n### Series review\n\n'
         + '- **Series reviewer:** a second non-author\n'
         + '- **Series verdict:** CERTIFIED\n'
-        + '- **Series artifact:** spec.series-premortem.md\n',
+        + '- **Series artifact:** spec.series-premortem.md\n'
+        + '- **Base gate run:** spec.base-gate.md\n',
         encoding='utf-8',
     )
     (tmp_path / 'spec.series-premortem.md').write_text(
         'PREMORTEM-VERDICT: CERTIFIED\n', encoding='utf-8'
     )
+    (tmp_path / 'spec.base-gate.md').write_text('pytest exit 0\n', encoding='utf-8')
     result = runner.invoke(app, ['decompose-check', str(spec)])
     assert result.exit_code == 0, result.output
     assert 'OK' in result.output

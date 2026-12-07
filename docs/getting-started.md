@@ -80,8 +80,9 @@ keel check-ready docs/design/my-feature-spec.md
 section, per the manifest) and implement — each PR cites its section, gates run after each. A
 multi-PR series gets the SERIES pass first: the same subagent dispatched at the generated PR
 prompts and their DAG, its output saved as `docs/design/my-feature-spec.series-premortem.md` and
-recorded under `### Series review`, then `keel decompose-check docs/design/my-feature-spec.md`
-before any PR runs.
+recorded under `### Series review`. The series' checks are run once on the base and that run is
+saved as `docs/design/my-feature-spec.base-gate.md` and recorded as `- **Base gate run:**` in the
+same block, then `keel decompose-check docs/design/my-feature-spec.md` before any PR runs.
 
 ## 7. Close the loop
 
