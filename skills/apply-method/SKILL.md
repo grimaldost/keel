@@ -57,8 +57,10 @@ Follow the phases; the gates are the load-bearing part:
   `pre-mortem-review` subagent, pasting the output of `keel vocabulary` for the spec's folder beside
   the spec unless that output reports `not bound` or an error (then paste nothing, and the
   reviewer raises no noun findings) — fold the findings back in, save its returned output verbatim
-  to `<spec-stem>.premortem[-r<N>].md` with a `Spec-hash:` from `keel spec-hash <spec>` taken after the
-  last fold the pass read, and record the certification block, `Post-fold coherence:` included,
+  with `keel save-premortem <spec> <source> --as <spec-stem>.premortem[-r<N>].md` after the last
+  fold the pass read (it writes the `Spec-hash:` header; pass the subagent transcript or a file as
+  `<source>` rather than `-` for stdin, since a Windows PowerShell pipe re-encodes stdin unless
+  `$OutputEncoding` is UTF-8), and record the certification block, `Post-fold coherence:` included,
   naming that file (B2). The full `keel check-ready` passes only once that certification is
   recorded (Part A + Part B, B1) — a spec is not ready to decompose until it does.
 - **Decompose → the series gate.** One PR per spec section (`spec-template.md` has the PR↔section
@@ -66,9 +68,11 @@ Follow the phases; the gates are the load-bearing part:
   agent, pointed at the GENERATED series (the PR prompts and their DAG) read against the spec,
   because that artifact is the one the spec pass never saw; paste the output of `keel vocabulary`
   for the spec's folder beside what you send unless it reports `not bound` or an error (then
-  paste nothing). Save its returned output verbatim as
-  `<spec-stem>.series-premortem.md` and record `Series reviewer:`, `Series verdict:` and
-  `Series artifact:` under `### Series review` in the certification block. Before that pass, run
+  paste nothing), and name the save path `<spec-stem>.series-premortem.md` in the dispatch, since
+  the pass's first line must carry it. Save its returned output verbatim with
+  `keel save-premortem <spec> <source> --as <spec-stem>.series-premortem.md` and record
+  `Series reviewer:`, `Series verdict:` and `Series artifact:` under `### Series review` in the
+  certification block. Before that pass, run
   the series' blocking checks once on the base (`convoy_gate`, or the project's gate commands run
   there), save the run beside the spec as a repo-relative file (`<spec-stem>.base-gate.md`, a copy
   of the gate's output, never an absolute path outside the repository) and record it as

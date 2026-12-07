@@ -735,6 +735,144 @@ def spec_hash_cmd(spec: Path) -> None:
     typer.echo(digest)
 
 
+class _SaveRefusedError(Exception):
+    """A save-premortem refusal: the inputs were read, and the save would break the record."""
+
+
+def _read_pass_source(source: str) -> str:
+    """The pass as text: SOURCE's bytes decoded as UTF-8, CRLF turned to LF.
+
+    Bytes, never a text-mode read: on Windows a text-mode read decodes as cp1252 and turns `§ — →`
+    into mojibake. A `.jsonl` SOURCE is a subagent transcript, and the pass is the `message` of the
+    input of its LAST `SubagentHandback` tool_use block. Raises OSError or UnicodeDecodeError when
+    SOURCE cannot be read, `_SaveRefusedError` when a transcript holds no hand-back.
+    """
+    if source == '-':
+        raw = typer.get_binary_stream('stdin').read()
+    else:
+        raw = Path(source).read_bytes()
+    text = raw.decode('utf-8')
+    if source != '-' and Path(source).suffix.lower() == '.jsonl':
+        found = _last_handback(text)
+        if found is None:
+            raise _SaveRefusedError(
+                format_error(
+                    what=f'No SubagentHandback in the transcript: {source}.',
+                    why='From a transcript the pass is the `message` of the last SubagentHandback '
+                    'tool_use input, and this file holds none.',
+                    fix='Pass the transcript of the pre-mortem subagent, or save its returned '
+                    'message to a file and pass that.',
+                )
+            )
+        text = found
+    return text.replace('\r\n', '\n')
+
+
+def _last_handback(transcript: str) -> str | None:
+    """The `message` string of the last SubagentHandback tool_use input in a JSONL transcript."""
+    found: str | None = None
+    # JSONL records end at LF only; `splitlines()` would also cut at U+2028 or U+0085, which JSON
+    # writers leave unescaped inside strings. A trailing CR is JSON whitespace.
+    for line in transcript.split('\n'):
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        message = record.get('message') if isinstance(record, dict) else None
+        content = message.get('content') if isinstance(message, dict) else None
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if (
+                isinstance(block, dict)
+                and block.get('type') == 'tool_use'
+                and block.get('name') == 'SubagentHandback'
+                and isinstance(block.get('input'), dict)
+                and isinstance(block['input'].get('message'), str)
+            ):
+                found = block['input']['message']
+    return found
+
+
+_SAVE_AS_OPTION = typer.Option(
+    ..., '--as', metavar='PATH', help='The file to write; it must not exist.'
+)
+
+
+@app.command('save-premortem')
+def save_premortem_cmd(
+    spec: Path,
+    source: str = typer.Argument(
+        ..., help='The pass: a file, `-` for stdin, or a subagent transcript (.jsonl).'
+    ),
+    target: Path = _SAVE_AS_OPTION,
+) -> None:
+    """Save a pre-mortem pass verbatim under its `Spec-hash:` header (B2's artifact)."""
+    try:
+        digest = spec_hash(spec)
+    except FileNotFoundError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=2) from exc
+    try:
+        text = _read_pass_source(source)
+    except _SaveRefusedError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1) from exc
+    except UnicodeDecodeError as exc:
+        typer.echo(
+            format_error(
+                what=f'The pass is not UTF-8: {source}.',
+                why=f'save-premortem reads the pass as UTF-8 bytes and cannot decode it ({exc}).',
+                fix='Save the pass as UTF-8, or pass the subagent transcript; a Windows '
+                'PowerShell pipe re-encodes stdin unless $OutputEncoding is UTF-8.',
+            )
+        )
+        raise typer.Exit(code=2) from exc
+    except OSError as exc:
+        typer.echo(
+            format_error(
+                what=f'The pass cannot be read: {source}.',
+                why=f'save-premortem needs a readable file, `-` or a transcript ({exc}).',
+                fix='Pass the file the pass was returned in, or the subagent transcript.',
+            )
+        )
+        raise typer.Exit(code=2) from exc
+    first_line = text.split('\n', 1)[0]
+    if target.name not in first_line:
+        typer.echo(
+            format_error(
+                what=f'The pass does not name {target.name} on its first line; nothing written.',
+                why='A pass names its save path on its first line (SW12), so a pass meant for '
+                f'another round or file cannot land here. Its first line reads: {first_line!r}.',
+                fix='Save it under the path its first line names, or name this path in the '
+                'dispatch and re-run the pass.',
+            )
+        )
+        raise typer.Exit(code=1)
+    try:
+        with open(target, 'xb') as handle:
+            handle.write(f'Spec-hash: {digest}\n\n{text}'.encode())
+    except FileExistsError as exc:
+        typer.echo(
+            format_error(
+                what=f'{target} already exists; nothing written.',
+                why='A saved pass is the record (B2), and save-premortem never overwrites one.',
+                fix='A later round saves to `<spec-stem>.premortem-r<N>.md`.',
+            )
+        )
+        raise typer.Exit(code=1) from exc
+    except OSError as exc:
+        typer.echo(
+            format_error(
+                what=f'{target} cannot be written.',
+                why=f'The save failed ({exc}).',
+                fix='Pass a path in an existing, writable folder.',
+            )
+        )
+        raise typer.Exit(code=2) from exc
+    typer.echo(f'saved {target} (Spec-hash: {digest})')
+
+
 @app.command('survey')
 def survey_cmd(directory: Path) -> None:
     """Sweep a design directory: which spec-shaped documents carry no certification?"""

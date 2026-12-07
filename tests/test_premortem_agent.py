@@ -63,7 +63,7 @@ OUTPUT_CONTRACT = (
     'disconfirming_test',
     'CONDITIONAL-CERTIFY',
     '.premortem.md',
-    'keel spec-hash',
+    'keel save-premortem',
 )
 
 
@@ -152,13 +152,22 @@ def test_the_domain_lenses_live_in_the_profile_sheet_only():
 
 
 def test_the_returned_message_opening_lines_do_not_collide():
-    """SW12: line 1 is the save path, line 2 the spec-hash instruction, so the missing-directive
+    """SW12: line 1 is the save path, line 2 the save instruction, so the missing-directive
     notice takes the line after them; and the instruction names the SPEC as the file to leave
-    alone until the hash is stamped, since editing it first makes B2 compare a post-edit spec."""
+    alone until the pass is saved, since editing it first makes B2 compare a post-edit spec.
+
+    SW52a: line 2 names `keel save-premortem`, which writes the `Spec-hash:` header, instead of a
+    hand stamp, and line 1 admits the save path the dispatch names (the SERIES pass's
+    `.series-premortem.md`), so a pass that keeps to this wrapper is one the command accepts."""
     agent = _normalized(AGENT)
     assert 'Its first line is the save path' in agent
-    assert 'its second line is: "After the last fold this pass read' in agent
+    assert 'or the save path the dispatch names' in agent
+    assert (
+        'its second line is: "After the last fold this pass read, save this message with '
+        '`keel save-premortem' in agent
+    )
     assert 'before editing the spec' in agent
+    assert 'stamp `keel spec-hash' not in agent
     assert 'say so in your third line' in agent
 
 

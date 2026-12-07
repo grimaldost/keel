@@ -143,7 +143,7 @@ Concrete, checkable conditions for the whole spec (beyond per-section criteria).
 *The externalized correctness pass (`pre-mortem-prompt.md`), certified by a reviewer who did NOT
 author this spec; the gate does not pass until the verdict is `CERTIFIED` (ADR-0002), so a
 freshly-scaffolded spec is correctly not Ready. Save each pass's output to
-`<spec-stem>.premortem.md` (round 1) or `<spec-stem>.premortem-r<N>.md` (round N), with a `Spec-hash:` from `keel spec-hash`, and name it below: B2 then
+`<spec-stem>.premortem.md` (round 1) or `<spec-stem>.premortem-r<N>.md` (round N), with its `Spec-hash:`, by `keel save-premortem`, and name it below: B2 then
 verifies existence, verdict agreement and hash currency. That raises the cost of forging a
 certification; it does not prove the pass was blind.*
 
