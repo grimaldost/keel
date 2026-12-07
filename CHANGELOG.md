@@ -84,6 +84,24 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   is net-new directive prose and waits for KEEL-B09. The adversarial corpus gains W13's positive
   control and a negative one (the owner act on the `operator` step); the glossary's check range
   and the catalogue comment in `src/keel/models.py` gain W13.
+- **`keel check-anchors <spec>...`: a read-only anchor check a project can bind in CI** (SW67a,
+  the 2026-11-28 keel triage). Certified specs' anchors rot after merges nobody gates, eight stale
+  citations from other series' merges and nine at one series' close, and the anchor checks ran only
+  inside `check-ready`, which a CI job cannot bind: it records a ledger line and wants a
+  certification. The command prints each A6, A11, A12, W3, W6 and W12 finding of
+  `keel check-ready --structure-only` on a spec, an error as `<spec>: <check> <coordinate>:
+  <message>` and a warning as `<spec>: <check>: <message>`, and `<spec>: no anchor findings` for a
+  clean one. The findings are taken from that gate's own run, so the masking of fenced examples,
+  the fold ledger and waived anchors, and the `../` resolution of W12, are the same by
+  construction, and in-repo tests assert the equality, a stale fenced example, the warnings, A11
+  and W12 included. R1 and the other findings that are not an anchor's are not reported. It exits 0
+  when every spec was read, findings or not, so drift reports without failing a merge, and 2 when
+  a spec cannot be read, after reading the rest. It runs no B1, so an uncertified spec reads like
+  a certified one, and writes no gate-ledger line. The bindings template's gate row suggests it in
+  CI on the project's spec files named one by one, not a glob over the design folder, which would
+  also read the pre-mortem passes and base-gate records saved beside a spec, whose anchors are
+  history; it sits beside `keel check-ready` on changed specs for a project that wants to block,
+  and the CLI reference gains its row.
 
 ## [0.25.1] - 2026-12-06
 

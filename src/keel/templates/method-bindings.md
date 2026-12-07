@@ -11,7 +11,7 @@ with your project.
 |---|---|---|
 | **ADR home** — a numbered decision log | `docs/adr/` | |
 | **Spec format** — numberable sections, acceptance criteria | committed spec + `docs/llm/TASK_PROMPT_TEMPLATE.md` | |
-| **Guardrails + gate commands** — deterministic pass/fail | `docs/llm/GUARDRAILS.md`, `scripts/check_*.py`, `ruff`/`mypy`/`pytest` | |
+| **Guardrails + gate commands** — deterministic pass/fail | `docs/llm/GUARDRAILS.md`, `scripts/check_*.py`, `ruff`/`mypy`/`pytest`; in CI, `keel check-anchors` on the project's spec files, named one by one, to report anchors that rotted after a merge (it exits 0 on drift and 2 on a missing file; `keel check-ready` on changed specs blocks). Leave out the pre-mortem passes and base-gate records saved beside a spec: their anchors are history | |
 | **Review checklist** — project-specific, blocking | your orchestrator's review-checklist injection, or a checklist file the reviewer reads | |
 | **Reflection sink** — feeds the next round | a reflections hook → `reflections.jsonl` → your memory store | |
 
