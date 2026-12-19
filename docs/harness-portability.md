@@ -33,7 +33,7 @@ Each row names its source:
 Each row has one status:
 
 - `kept`: reaches opencode with the meaning it has in Claude Code.
-- `changed`: reaches opencode in another form, which the row describes.
+- `changed`: reaches opencode by another mechanism or in another form, which the row describes.
 - `lost`: does not reach opencode; the row says what keel loses.
 - `not measured`: no source measured it.
 
@@ -45,7 +45,7 @@ front matter and its tools in Agent tools, below; this table holds the rest.
 | Field | On opencode 2.2.5 through toolframe's adapter | Status | Source |
 |---|---|---|---|
 | Delivery | Created when the harness loads the plugin, as a subagent (mode `subagent`) offered through opencode's subagent tool; nothing is written to opencode's configuration folders. A raw Claude Code agent file placed in those folders is dropped with no log line, or loads as a primary agent instead of a subagent, which is why keel ships no such file. | kept | adapter contract; content probe |
-| The body | Becomes the agent's whole system message, and opencode's own harness prompt is dropped: the probe measured a subagent's system message that starts with the agent's body at 1,128 characters, against 9,134 for the main agent's. This keeps the caller's instruction files out, as `omitClaudeMd` intends in Claude Code; inferred from those counts, not measured with an `AGENTS.md` present. | kept | adapter contract; content probe |
+| The body | Leads the agent's system message in place of opencode's harness prompt; opencode still adds its model, date and environment parts after it (the probe's subagent system message, 1,128 characters against 9,134 for the main agent's, starts with the body). This may keep the caller's instruction files out, as `omitClaudeMd` intends in Claude Code; whether opencode adds an instruction file's part after the body was not measured. | kept | adapter contract; content probe |
 | The directive template's path in the body | `${CLAUDE_PLUGIN_ROOT}/src/keel/templates/pre-mortem-prompt.md` is expanded to the plugin folder when the agent is registered, so the agent reads its directives from the plugin, as in Claude Code (see Plugin variables). Where a path does not resolve, the body already tells the agent to glob for the template. | changed | adapter contract |
 | opencode's `skill` tool | Stays offered under the deny that builds the agent's tool list, so the reviewer's list is no longer strict: it is offered `skill` besides `read`, `grep` and `glob`. A written loss of the contract. | lost | adapter contract; content probe |
 
@@ -60,7 +60,7 @@ The six keys of `agents/pre-mortem-review.md`, exactly.
 | `tools` | `Read, Grep, Glob` | Become permissions: deny every tool, then allow each mapped tool (see Agent tools); a tool with no counterpart is left out and logged. opencode's `skill` tool stays offered under the deny (see The agent). | changed | adapter contract; content probe |
 | `model` | `opus` | A Claude Code model alias means nothing to opencode. The adapter takes aliases from a table in its options; without an entry for `opus` the agent runs on the session's model (inferred), and the tier keel pins is lost. | lost | adapter contract; content probe |
 | `effort` | `high` | Never reaches the request sent to the model: the probe set effort on an agent and it was absent from the request, and no per-request route for it was measured, so the pass runs at whatever effort the session gives its model (inferred). A written loss of the contract; temperature, unlike effort, is set per request. | lost | adapter contract; content probe |
-| `omitClaudeMd` | `true` | opencode's agent record has no such field, and the adapter does not map it. Its intent holds through the body, which replaces the whole system message (see The agent); inferred, not measured with an instruction file present. | not measured | content probe; inferred |
+| `omitClaudeMd` | `true` | opencode's agent record has no such field, and the adapter does not map it. Its intent may hold through the body, which replaces opencode's harness prompt (see The agent); inferred, not measured with an instruction file present. | not measured | content probe; inferred |
 
 Keys keel's agent does not use have no row. opencode's agent record has fields of its own, a
 `color` among them, but the contract maps only an agent's name, description, body and tools, takes
@@ -103,7 +103,7 @@ The three keys of `commands/keel-check-ready.md`, exactly.
 
 | Key | keel's value | On opencode 2.2.5 through toolframe's adapter | Status | Source |
 |---|---|---|---|---|
-| `description` | `Run the Definition-of-Ready gate on a spec file.` | Registered as the command's description, with the argument hint folded in. | kept | adapter contract; content probe |
+| `description` | `Run the Definition-of-Ready gate on a spec file.` | Registered as the command's description, with the argument hint folded in. | changed | adapter contract; content probe |
 | `argument-hint` | `<path-to-spec.md>` | opencode's command record holds only a name and a description, so the probe found the hint dropped unless an adapter folds it into the description. The adapter folds it into the description. | changed | adapter contract; content probe |
 | `disable-model-invocation` | `true` | Needs no mapping: opencode offers the model no tool that runs a command, so an opencode command runs only when a person calls it, which is what this key makes of it in Claude Code. | kept | adapter contract; content probe |
 
@@ -119,7 +119,7 @@ table. The adapter also expands positional tokens by Claude Code's rules (`$0`, 
 
 | Field | On opencode 2.2.5 through toolframe's adapter | Status | Source |
 |---|---|---|---|
-| Delivery | Registered when the harness loads the plugin, from the plugin folder, with the id `keel:apply-method`, the name Claude Code gives it too; nothing is written to opencode's configuration folders. | kept | adapter contract; content probe |
+| Delivery | Registered when the harness loads the plugin, from the plugin folder, with the id `keel:apply-method`, the name Claude Code gives it too; nothing is written to opencode's configuration folders. | kept | adapter contract; content probe; Claude Code docs |
 | The listing | Its description appears in the model's list of available skills. | kept | content probe |
 | The base directory | opencode's `skill` tool loads it with a "Base directory" line naming the skill's folder in the plugin. | kept | content probe |
 | Its `${CLAUDE_PLUGIN_ROOT}` paths | opencode itself leaves the variable unexpanded, as literal text, in a skill. The adapter expands the skill's eight references to the plugin folder at registration, so the doctrine, the templates and the `uvx --from ${CLAUDE_PLUGIN_ROOT} keel ...` lines resolve as in Claude Code (see Plugin variables). | changed | adapter contract; content probe |

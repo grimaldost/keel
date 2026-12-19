@@ -8,8 +8,8 @@
 ## Context
 
 keel ships as a Claude Code plugin (the `apply-method` skill, the `/keel-check-ready` command, the
-`pre-mortem-review` agent and the template kit) beside a `keel` CLI that reads no harness. It is now
-also used from opencode 2.2.5. The route there is toolframe's adapter
+`pre-mortem-review` agent and the template kit) beside a `keel` CLI that reads no harness. keel is
+meant to run on opencode 2.2.5 as well. The route there is toolframe's adapter
 (<https://github.com/grimaldost/toolframe>): each harness other than Claude Code gets one adapter,
 installed once, which runs a Claude Code plugin's hook scripts unchanged and delivers the plugin's
 content (skills, commands, agents, MCP servers) when the harness loads it. Claude Code keeps
