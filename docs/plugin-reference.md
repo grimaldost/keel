@@ -15,6 +15,9 @@ bundled engine with `uvx --from ${CLAUDE_PLUGIN_ROOT} keel …`.
 reads it through the `$ARGUMENTS` token. The substitution itself is Claude Code's, not keel's.
 Claude Code also lists the command under the plugin's namespace, `/keel:keel-check-ready`.
 
+On harnesses other than Claude Code these entry points arrive through toolframe's adapter, and
+`docs/harness-portability.md` says what each keeps, changes or loses on opencode (ADR-0020).
+
 ## Where the 0.22.0 commands went
 
 0.22.0 deleted three commands that none of the maintainer's sessions ran in the 2026-07-26..09-26

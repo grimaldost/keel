@@ -5,6 +5,26 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Added
+
+- **keel's surfaces on other harnesses, written down and pinned** (ADR-0020). Harnesses other than
+  Claude Code get keel's skill, command and agent from the Claude Code plugin folder through
+  toolframe's adapter; keel ships no per-harness manifest or translated agent, and its surfaces do
+  not change. The new `docs/harness-portability.md` gives, for opencode 2.2.5, a row per field of
+  the agent, the command and the skill, and one for `CLAUDE_PLUGIN_ROOT`, each saying what the
+  adapter does with it and whether that is kept, changed or lost, with its source: toolframe's
+  adapter contract where it decides, a content probe of opencode 2.2.5 otherwise. The adapter
+  expands the plugin variable in bodies and folds `argument-hint` into the command's description;
+  the losses are the tier `model: opus` pins (unless the adapter's options map the alias), the
+  agent's effort, its strict tool list (opencode keeps its `skill` tool offered) and the
+  `opencode run "/keel-check-ready ..."` route. `tests/test_surface_portability.py` reads the page's
+  four tables of front-matter keys, agent tools and plugin variables, and fails when a surface uses
+  a name its table lacks or a command uses a `$` token other than `$ARGUMENTS`, so a surface edit
+  that opencode may drop cannot land without its row. `docs/plugin-reference.md` points to the
+  page.
+
 ## [0.26.0] - 2026-12-07
 
 ### Added
