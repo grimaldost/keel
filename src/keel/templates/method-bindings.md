@@ -38,11 +38,21 @@ Forms that resolve instead of pinning — record whichever this project uses in 
 
 - In a Claude Code session, `${CLAUDE_PLUGIN_ROOT}` already IS the serving bundle's path:
   `uvx --from ${CLAUDE_PLUGIN_ROOT} keel <command>`. Nothing to resolve, nothing to pin.
+  Under toolframe's adapter that variable is expanded in the plugin's own skill, command and agent
+  text, and is set in a shell command the model runs only when the session loads exactly one
+  plugin root; a command written anywhere else (a binding file, a typed shell line) in a session
+  that loads several plugin roots uses the tag form below.
 - Outside one, resolve the newest installed copy rather than naming a version:
   `uvx --from "$(ls -d ~/.claude/plugins/cache/keel/keel/* | sort -V | tail -1)" keel <command>`.
 - Where an application-control policy blocks console-script executables, the module form
   sidesteps the shim entirely — same path, `python -m keel` instead of the entry point:
   `uv run --no-project --with "<that path>" python -m keel <command>`.
+- On any machine, with no plugin installed, pin the git tag of a release:
+  `uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`, or install a
+  persistent `keel` from that tag (`uv tool install "git+https://github.com/grimaldost/keel@v<version>"`)
+  and check it with `keel --version`. A git tag is not a path a plugin update deletes: keel lays an
+  annotated tag at each release merge and never moves it, so a tag pin holds still, and moving it
+  is a recorded choice. The cache form above works only where the Claude Code plugin is installed.
 
 The install routes and the reason the module form exists live in `docs/installation.md`; this
 file records only which one this project runs.

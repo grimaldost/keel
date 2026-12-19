@@ -9,6 +9,17 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 
 ### Added
 
+- **The method-bindings template gains a harness-free resolution form.** "Invoking the kit" listed
+  three forms, one of which globs Claude Code's plugin cache and so works only where the plugin is
+  installed. The template now adds the tag-pinned git install
+  (`uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`, or a `keel`
+  installed from that tag), which needs no plugin and no `~/.claude` folder, and says the cache form
+  works only where the Claude Code plugin is installed. A line under the in-session form states
+  when `${CLAUDE_PLUGIN_ROOT}` is set under toolframe's adapter and sends a command written
+  elsewhere to the tag form. The three existing forms are unchanged and in their order;
+  `docs/installation.md` gains a section on use outside Claude Code, and
+  `tests/test_templates_valid.py` pins the tag form's stem so it cannot be dropped silently.
+
 - **keel's surfaces on other harnesses, written down and pinned** (ADR-0020). Harnesses other than
   Claude Code get keel's skill, command and agent from the Claude Code plugin folder through
   toolframe's adapter; keel ships no per-harness manifest or translated agent, and its surfaces do
