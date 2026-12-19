@@ -39,9 +39,9 @@ Forms that resolve instead of pinning — record whichever this project uses in 
 - In a Claude Code session, `${CLAUDE_PLUGIN_ROOT}` already IS the serving bundle's path:
   `uvx --from ${CLAUDE_PLUGIN_ROOT} keel <command>`. Nothing to resolve, nothing to pin.
   Under toolframe's adapter that variable is expanded in the plugin's own skill, command and agent
-  text, and is set in a model-run shell only when the session loads exactly one plugin root; a
-  command written anywhere else (a binding file, a typed shell line) in a session that loads
-  several plugin roots uses the tag form below.
+  text, and is set in a shell command the model runs only when the session loads exactly one
+  plugin root; a command written anywhere else (a binding file, a typed shell line) in a session
+  that loads several plugin roots uses the tag form below.
 - Outside one, resolve the newest installed copy rather than naming a version:
   `uvx --from "$(ls -d ~/.claude/plugins/cache/keel/keel/* | sort -V | tail -1)" keel <command>`.
 - Where an application-control policy blocks console-script executables, the module form

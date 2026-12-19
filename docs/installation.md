@@ -58,9 +58,15 @@ plugin and no `~/.claude` folder. The tag form resolves it from any shell:
 uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel --version
 ```
 
-Use it, or a `keel` installed from the same tag (`uv tool install
-"git+https://github.com/grimaldost/keel@v<version>"`), as the gate command in a project's
-method-bindings file; the plugin-cache form there works only where the Claude Code plugin is
-installed. The plugin's skill, command and agent reach another harness only through toolframe's
-adapter, which delivers them from the plugin folder; keel ships no copy of them for any other
-harness.
+Use it as the gate command in a project's method-bindings file, or install a persistent `keel`
+from the same tag:
+
+```
+uv tool install "git+https://github.com/grimaldost/keel@v<version>"
+```
+
+The plugin-cache form in that file works only where the Claude Code plugin is installed. The
+plugin's skill, command and agent reach another harness only through
+[toolframe](https://github.com/grimaldost/toolframe)'s adapter, which loads Claude Code plugins
+under other harnesses and delivers them from the plugin folder; keel ships no copy of them for any
+other harness.
