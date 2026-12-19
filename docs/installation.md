@@ -48,3 +48,25 @@ Where an application-control policy blocks console-script executables (`keel.exe
 on a locked-down Windows machine), the module entry point sidesteps the shim:
 `python -m keel <command>` (or `uv run python -m keel <command>` in a uv project)
 is equivalent to `keel <command>`.
+
+## Outside Claude Code
+
+The CLI is harness-free: it needs only Python >= 3.11 and `uv`, and runs on a machine with no
+plugin and no `~/.claude` folder. The tag form resolves it from any shell:
+
+```
+uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel --version
+```
+
+Use it as the gate command in a project's method-bindings file, or install a persistent `keel`
+from the same tag:
+
+```
+uv tool install "git+https://github.com/grimaldost/keel@v<version>"
+```
+
+The plugin-cache form in that file works only where the Claude Code plugin is installed. The
+plugin's skill, command and agent reach another harness only through
+[toolframe](https://github.com/grimaldost/toolframe)'s adapter, which loads Claude Code plugins
+under other harnesses and delivers them from the plugin folder; keel ships no copy of them for any
+other harness.

@@ -95,6 +95,7 @@ REQUIRED_SECTIONS = {
         'Gate command',
         'CLAUDE_PLUGIN_ROOT',
         'python -m keel',
+        'grimaldost/keel@v',
     ],
 }
 
