@@ -10,9 +10,10 @@ Reading ladder:
 6. [templates-reference](templates-reference.md) — the portable kit
 7. [cli-reference](cli-reference.md) — the `keel` commands
 8. [plugin-reference](plugin-reference.md) — the command, the skill, the agent
-9. [installation](installation.md) — plugin + CLI install
-10. [extension-points](extension-points.md) — how to add a gate / template / entry point / ADR
-11. [glossary](glossary.md) — the working vocabulary, one line each
+9. [harness portability](harness-portability.md) — what the command, the skill and the agent keep, change and lose on opencode
+10. [installation](installation.md) — plugin + CLI install
+11. [extension-points](extension-points.md) — how to add a gate / template / entry point / ADR
+12. [glossary](glossary.md) — the working vocabulary, one line each
 
 - [method-bindings](method-bindings.md) — keel's own filled bindings sheet (the worked example)
 
