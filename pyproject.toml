@@ -1,6 +1,6 @@
 [project]
 name = 'keel'
-version = '0.27.0'
+version = '0.27.1'
 description = 'The method: gates, templates, and doctrine for artifact-and-machine-governed development.'
 readme = 'README.md'
 requires-python = '>=3.11'
@@ -12,18 +12,18 @@ classifiers = [
     'Private :: Do Not Upload',
 ]
 dependencies = [
-    'typer>=0.12',
+    'typer>=0.29.4',
 ]
 
 [project.scripts]
 keel = 'keel.cli:main'
 
 [build-system]
-requires = ['uv_build>=0.13.6,<0.14']
+requires = ['uv_build>=0.13.10,<0.14']
 build-backend = 'uv_build'
 
 [dependency-groups]
-lint = ['ruff>=0.17.3', 'ty']
+lint = ['ruff>=0.17.6', 'ty']
 test = ['pytest>=9.2.0', 'pytest-cov']
 dev = [
     { include-group = 'lint' },
