@@ -5,6 +5,21 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [0.27.1] - 2026-12-22
+
+A dependency patch: the December Dependabot round in one change. No gate, check, template or
+command changes; the four gates and the suite pass unchanged.
+
+### Changed
+
+- **typer 0.27.3 to 0.29.4, with the floor raised to `>=0.29.4`.** typer 0.29 depends on pydantic,
+  so keel's runtime closure gains pydantic, pydantic-core, annotated-types, typing-extensions and
+  typing-inspection. The CLI's commands, options and exit codes are unchanged.
+- **filelock 4.2.4 to 4.3.0** in the lock.
+- **The build backend requirement is `uv_build>=0.13.10,<0.14`** (was `>=0.13.6`).
+- **Development tools: ruff 0.17.3 to 0.17.6 (floor `>=0.17.6`) and ty 0.0.94 to 1.4.0.**
+  `ty check src` passes under ty 1.4.0 with no code change.
+
 ## [0.27.0] - 2026-12-19
 
 ### Added
