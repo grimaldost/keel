@@ -1,4 +1,4 @@
-"""The Decompose exit gate (E3a): the generated series was reviewed before anything ran it.
+"""The Decompose exit gate (E3a): a review of the generated series is recorded before it runs.
 
 The method gates the spec and had no gate on its own executable output. One measured run says what
 that costs: ten reviewers over a generated series returned 16 BLOCKER, 18 MAJOR and 14 MINOR
@@ -97,6 +97,18 @@ MUTANTS = [
         'the two passes read different artifacts; one reviewer reading both is one pass, not two',
     ),
     (
+        # SW85a: two reviewer names one word apart over one file passed, so one pass that did both
+        # jobs was recorded as two.
+        'D1-series-artifact-is-the-certification-artifact',
+        (
+            '- **Verdict:** CERTIFIED\n',
+            '- **Verdict:** CERTIFIED\n- **Certification artifact:** sample.series-premortem.md\n',
+        ),
+        ARTIFACT,
+        {'D1'},
+        'one pass counts as the DESIGN pass only; the series review is a dispatch of its own',
+    ),
+    (
         'D1-no-artifact-named',
         ('- **Series artifact:** sample.series-premortem.md\n', ''),
         ARTIFACT,
@@ -183,6 +195,130 @@ def test_every_decompose_check_has_a_positive_control():
         for check in fires
     }
     assert covered == DECOMPOSE_CHECK_IDS, f'uncontrolled: {sorted(DECOMPOSE_CHECK_IDS - covered)}'
+
+
+def _certified_by(tmp_path: Path, lines: str, series: str = 'sample.series-premortem.md') -> Path:
+    """The clean record with `lines` after the certification's verdict, and `series` named."""
+    verdict = '- **Verdict:** CERTIFIED\n'
+    spec = _materialize(tmp_path, (verdict, verdict + lines))
+    text = spec.read_text(encoding='utf-8').replace(
+        '- **Series artifact:** sample.series-premortem.md',
+        f'- **Series artifact:** {series}',
+    )
+    spec.write_text(text, encoding='utf-8')
+    (tmp_path / 'sample.premortem.md').write_text(ARTIFACT, encoding='utf-8')
+    return spec
+
+
+@pytest.mark.parametrize(
+    ('certification', 'series', 'named'),
+    [
+        ('sample.series-premortem.md', 'sample.series-premortem.md', 'sample.series-premortem.md'),
+        (
+            './sample.series-premortem.md',
+            'sample.series-premortem.md',
+            'sample.series-premortem.md',
+        ),
+        (
+            'sample.series-premortem.md',
+            './sample.series-premortem.md',
+            './sample.series-premortem.md',
+        ),
+        (
+            '`sample.series-premortem.md`, round 2',
+            '`sample.series-premortem.md`',
+            'sample.series-premortem.md',
+        ),
+    ],
+    ids=['same-spelling', 'certification-dot-slash', 'series-dot-slash', 'backticked-with-prose'],
+)
+def test_one_file_under_two_records_is_one_d1_violation(tmp_path, certification, series, named):
+    spec = _certified_by(tmp_path, f'- **Certification artifact:** {certification}\n', series)
+    result = check_decomposition(spec)
+    [violation] = result.violations
+    assert violation.check == 'D1'
+    assert f'`{named}`' in violation.message
+    assert '`Certification artifact:`' in violation.message
+    assert '`Series artifact:`' in violation.message
+    assert 'counts as the DESIGN pass only' in violation.message
+    assert 'separate dispatch over the generated series' in violation.message
+    assert 'its own file' in violation.message
+    [d1] = [probe for probe in result.probes if probe.check == 'D1']
+    assert (d1.candidates, d1.fired) == (1, 1)
+
+
+def test_a_spelling_that_differs_in_case_is_the_same_file_where_the_system_says_so(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** SAMPLE.series-premortem.md\n')
+    if not (tmp_path / 'SAMPLE.series-premortem.md').exists():
+        pytest.skip('this file system tells the two spellings apart')
+    assert [v.check for v in check_decomposition(spec).violations] == ['D1']
+
+
+@pytest.mark.parametrize(
+    'lines',
+    [
+        '- **Certification artifact:** sample.premortem.md\n',
+        '- **Certification artifact:**\n',
+        '',
+        '\n```markdown\n- **Certification artifact:** sample.series-premortem.md\n```\n',
+        '- **Certification artifact:** absent.md\n',
+    ],
+    ids=['two-files-same-content', 'empty-field', 'no-field', 'fenced-only', 'absent-file'],
+)
+def test_a_certification_that_does_not_name_the_series_artifact_passes(tmp_path, lines):
+    result = check_decomposition(_certified_by(tmp_path, lines))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_fenced_sample_above_the_real_field_is_not_the_one_read(tmp_path):
+    fence = '\n```markdown\n- **Certification artifact:** sample.premortem.md\n```\n'
+    real = '- **Certification artifact:** sample.series-premortem.md\n'
+    spec = _certified_by(tmp_path, fence + real)
+    assert [v.check for v in check_decomposition(spec).violations] == ['D1']
+
+
+def test_a_series_artifact_that_is_absent_is_d2_alone(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** absent.md\n', 'absent.md')
+    assert [v.check for v in check_decomposition(spec).violations] == ['D2']
+
+
+def test_a_single_change_spec_naming_one_file_twice_passes(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** sample.series-premortem.md\n')
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(
+        text.replace('- **Kind:** series', '- **Kind:** single-change'), encoding='utf-8'
+    )
+    assert check_decomposition(spec).passed
+
+
+@pytest.mark.parametrize(
+    ('certification', 'messages'),
+    [
+        ('sample.premortem.md', ['is the reviewer who certified the spec']),
+        (
+            'sample.series-premortem.md',
+            ['is the reviewer who certified the spec', 'separate dispatch'],
+        ),
+    ],
+    ids=['two-files', 'one-file'],
+)
+def test_the_name_comparison_stands_beside_the_file_comparison(tmp_path, certification, messages):
+    spec = _certified_by(tmp_path, f'- **Certification artifact:** {certification}\n')
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(text.replace('a second non-author', 'a non-author'), encoding='utf-8')
+    violations = check_decomposition(spec).violations
+    assert [v.check for v in violations] == ['D1'] * len(messages)
+    for violation, expected in zip(violations, messages, strict=True):
+        assert expected in violation.message
+
+
+def test_the_cli_reference_and_the_module_say_one_file_fails_d1():
+    reference = Path(__file__).resolve().parents[1] / 'docs' / 'cli-reference.md'
+    rows = reference.read_text(encoding='utf-8').splitlines()
+    row = next(ln for ln in rows if ln.startswith('| `keel decompose-check'))
+    for text in (row, ' '.join(str(decompose_check.__doc__).split())):
+        assert 'separate dispatch' in text
+        assert 'same file' in text
 
 
 def test_the_quoted_grammar_does_not_read_as_an_authorship_check(tmp_path):

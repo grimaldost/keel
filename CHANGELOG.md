@@ -39,6 +39,14 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   held current by A12; the Confirmed and Sibling sweep cells are fold-time records. The note in the
   spec template and in its core copy is rewritten: it displaces the former note, which did not say
   which cells stay current, and keeps its length of 72 words.
+- **SW85a: `keel decompose-check` refuses a series review filed under the certification's own
+  artifact** (consumer-affecting). D1 fails when `Series artifact:` and `Certification artifact:`
+  name the same existing file, however each path is spelled, two reviewer names included. A record
+  that passed may now fail: run the SERIES pass as a separate dispatch over the generated series,
+  save it to its own file and name that file. Three limits, since only the leading token of each
+  field is read: a series artifact that is an earlier round of the certification, named in the
+  trailing prose of the field, passes; so does a copy of the certifying pass under another name;
+  and so does the file that the `### Amendment review` names.
 
 ### Fixed
 
