@@ -5,11 +5,11 @@
   recorded in `CHANGELOG.md` when they ship. Each item below carries its own **Status** line once
   worked; an item with none is untouched.
 
-## Triage of 2026-12-25 — nine rows being built, three waiting, the rest deferred
+## Triage of 2026-12-25 — fourteen rows being built, none waiting, the rest deferred
 
 - **Opened:** 2026-12-25, against the 0.27.1 tree (`0e4339c`). Row ids are those of the
   feedback triage of that day, which is maintainer-local and not published (ADR-0012).
-- **Status:** the nine rows below are being built in three pull requests; each is recorded in
+- **Status:** the fourteen rows below are being built in six pull requests; each is recorded in
   `CHANGELOG.md` under its id when it ships, except SW87a, which is tests only and has no entry.
 
 | id | change | home |
@@ -24,14 +24,22 @@
 | SW58a | a premise another section depends on is measured, cited or marked unmeasured | `src/keel/templates/spec-template.md` |
 | SW53b | the fold-ledger note says which cells are held current and which are records | `src/keel/templates/spec-template.md` and its `core/` copy |
 
-**Waiting on a design decision, not to be built before it:**
+**Three questions, answered by the maintainer on 2026-12-25:**
 
-- **K1** (SW85a, SW85b): does one dispatch that does both the DESIGN and the SERIES pass count as the
-  series review?
-- **K2** (SW70b): may a written record silence a warning?
-- **K3** (KEEL-B09): does net-new pre-mortem directive text still wait for the ablation?
+- **K1** (SW85a, SW85b): one dispatch that does both the DESIGN and the SERIES pass does not count as
+  the series review.
+- **K2** (SW70b): a saved CERTIFIED amendment review with the current hash clears W5 and W7 only.
+- **K3** (KEEL-B09): the wait ends, and new pre-mortem directive text enters by displacement.
 
-**Deferred, each with its reason in the triage:** SW4, SW28, SW51b, SW54c, SW62a, SW66b, SW72a, SW86d,
+| id | change | home |
+|---|---|---|
+| SW85a | D1 fails when the series artifact and the certification artifact are the same file | `src/keel/decompose_check.py` |
+| SW85b | the text says the series review is a dispatch of its own | `docs/doctrine.md`, `src/keel/templates/spec-template.md`, `skills/apply-method/SKILL.md`, `docs/cli-reference.md`, `docs/getting-started.md`, `docs/plugin-reference.md` |
+| SW70b | a saved CERTIFIED amendment review with the current hash clears W5 and W7 | `src/keel/check_ready.py`, `src/keel/templates/definition-of-ready.md` and its `core/` copy, `docs/cli-reference.md`, `docs/adr/0014-certification-artifact-and-round-economy.md` |
+| SW96a | new pre-mortem directive text enters by displacement, not after the ablation | `CONTRIBUTING.md`, `docs/backlog.md` |
+| SW72a | the SERIES-pass checklist asks that a held-out check accept every build the spec allows | `src/keel/templates/pre-mortem-prompt.md`, `docs/doctrine.md` |
+
+**Deferred, each with its reason in the triage:** SW4, SW28, SW51b, SW54c, SW62a, SW66b, SW86d,
 SW89a, SW90a, SW91a, SW93a, SW95a.
 
 ## Wave 4 — 2026-08-28, branches `wave4/*` (released as 0.17.0)
@@ -530,7 +538,7 @@ recorded here explicitly. `[triage]`
   were re-checking the ledger's anchors under prose semantics, so one defect reported twice.
 - **Effort:** M · **Source:** `[triage D4]` `[triage Q10a]`
 
-### KEEL-B50 — The one directive obligation the field proved, held behind the body's own gate
+### KEEL-B50 — The one directive obligation the field proved
 
 - **Cause / evidence:** "for every gate the spec introduces, enumerate the writes the spec and its
   named siblings introduce and state whether the gate admits each; a gate that would fail on the
@@ -540,12 +548,9 @@ recorded here explicitly. `[triage]`
   failing on its own planned writes (`2026-08-23-stg1-shell-phase2`, `2026-08-24-swap-report-pipe`,
   `2026-08-24-…-corrective-wave`, `2026-08-25-wave-ab-specs`; maintainer-local, unpublished).
 - **Change:** one convention line in `pre-mortem-prompt.md`.
-- **Ordering:** **gated by KEEL-B09.** The directive is 1,668 words against its 2,050 cap since
-  KEEL-B10 moved the domain lenses out, and CONTRIBUTING holds net-new directive prose behind that
-  item's pending adjudication. The headroom is now large and it changes nothing here: the gate was
-  never the cap. Using it would be exactly the "one clause per finding" growth the cap exists to
-  stop — the ablation is precisely the measurement of whether such clauses buy anything. It lands
-  the day the adjudication does, or as a rewrite that displaces.
+- **Ordering:** judged on its own evidence, the four hits above, and it lands by displacement: its
+  line enters the directive body only by displacing at least as many words of that body in the same
+  change (CONTRIBUTING, "Body budgets").
 - **Effort:** S · **Source:** `[triage D5]`
 
 ### KEEL-B51 — `spec-hash` cannot tell an amendment from an edit
@@ -605,10 +610,10 @@ recorded here explicitly. `[triage]`
   this ablation has to that arm. Record the prior in the plan: it is the effect size this design has
   to be powered to distinguish from, and if the ablation returns +0 across all three arms that is a
   reproduction rather than a surprise.
-- **Ordering:** after KEEL-B02, so there is one body to ablate. This item **gates net-new directive
-  prose**; a rewrite that displaces (KEEL-B13) may land without waiting for it.
-- **Status:** **measured; the compression it licenses is gated, and the gate has not cleared.** The
-  ablation ran on the harness as the cross-review note required. A **225-word core** scored
+- **Ordering:** after KEEL-B02, so there is one body to ablate.
+- **Status:** **closed 2026-12-25; the last entry says how**; **measured; the compression it
+  licenses is gated, and the gate has not cleared.** The ablation ran on the harness as the
+  cross-review note required. A **225-word core** scored
   identical to the full **2,429-word** body on all nine shared-ask and citation-grounding criteria,
   at **80% of the cost**, and separated on one criterion the core was never told to emit
   (a convention criterion, p = 0.0022) — which is a result about what the reviewer supplies
@@ -630,6 +635,13 @@ recorded here explicitly. `[triage]`
   body is unchanged, this row still gates net-new directive prose, and no directive is retired on
   the structural axis. The directive decision waits on the three-repeat structural run (owner
   decision D4).
+- **2026-12-25 — closed.** The maintainer ended the wait, since the ablation ran twice and settled
+  nothing. In the first run the 225-word core matched the 2,429-word body on nine criteria at 80% of
+  the cost. In the second the core held 2 of 6 on both citation-grounding checks, and the blind
+  reading found no difference in the quality of findings. What takes this item's place is a rule
+  (CONTRIBUTING, "Body budgets"): new text enters the pre-mortem directive body only by displacing
+  at least as many words of that body in the same change. The three-repeat structural run that the
+  entry of 2026-09-27 waits on is dropped.
 - **Effort:** L · **Source:** `[review]` `[research]` `[cross-review]`
 
 ### KEEL-B10 — Move the domain lenses out of the always-on bodies into a selected profile file
@@ -864,9 +876,9 @@ recorded here explicitly. `[triage]`
   counted set pins that set's inventory, so a vanished deliverable goes red; and a check never
   regenerates in place what it validates, with "observed baseline" distinguished from "verified
   invariant".
-- **Ordering:** behind KEEL-B50's gate for anything that lands in the directive. The
-  spec-template's contract notes are at 499 of their 500-word cap, so the DoD is the affordable
-  home and the displacement has to be named.
+- **Ordering:** anything that lands in the directive is judged on its own evidence and enters by
+  displacement (CONTRIBUTING, "Body budgets"). The spec-template's contract notes are at 499 of
+  their 500-word cap, so the DoD is the affordable home and the displacement has to be named.
 - **Status:** **partly shipped** 2026-08-28 (wave 4, 0.17.0). The four authoring rules landed in
   `definition-of-done.md`, which is where acceptance criteria are written and which is not a capped
   body. The blind post-execution audit that produced the evidence is still **KEEL-B58**, held for
@@ -1176,8 +1188,9 @@ recorded here explicitly. `[triage]`
   (`2026-08-24-swap-calc-wave2`). Plus one intake-README line: from round 3 on, a summarised round
   record is acceptable if the full text is retrievable and the deviation is stamped
   (`2026-08-23-calc-run-phase3`, on a ~150KB artifact trail).
-- **Ordering:** the first three are directive or doctrine prose and sit behind KEEL-B50's gate. The
-  intake-README line is not, and is the cheap half.
+- **Ordering:** the first three are directive or doctrine prose: each is judged on its own evidence,
+  and what lands in the directive enters by displacement. The intake-README line is neither, and is
+  the cheap half.
 - **Effort:** S · **Source:** `[triage D9]`
 
 ### KEEL-B58 — The blind post-execution gate audit, offered as a closing phase

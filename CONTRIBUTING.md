@@ -102,9 +102,10 @@ per finding — because nothing made the cost visible at edit time. A cap is not
 that lands under it still owes the displacement.
 
 Raising a cap is a recorded decision with its reason in the CHANGELOG, not the way to make a red
-suite green. And the directive body carries one further constraint: **net-new** directive prose
-waits for the ablation that measures the body's marginal effect (backlog KEEL-B09); a rewrite that
-displaces existing text does not.
+suite green. The pre-mortem directive body carries one further constraint: new text enters it only by
+displacing at least as many words of that body in the same change, so its word count never rises;
+review holds this, since the suite enforces only the cap. This replaces the wait on the ablation of
+backlog KEEL-B09, which ran twice and settled nothing.
 
 ## Release discipline
 

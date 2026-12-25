@@ -39,6 +39,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   held current by A12; the Confirmed and Sibling sweep cells are fold-time records. The note in the
   spec template and in its core copy is rewritten: it displaces the former note, which did not say
   which cells stay current, and keeps its length of 72 words.
+- **SW96a: new pre-mortem directive text enters by displacement.** `CONTRIBUTING.md` ("Body
+  budgets") says new text enters the directive body only by displacing at least as many words of
+  that body in the same change; review holds this, the suite enforces only the cap. It displaces the
+  sentence that held net-new directive prose for the ablation of backlog KEEL-B09, which is now
+  closed: the ablation ran twice and settled nothing.
 
 ### Fixed
 
