@@ -17,8 +17,9 @@ removes (ADR-0014), so writing the series verdict cannot move the hash the desig
 certified against — a gate whose own record invalidated a neighbouring certification would be the
 W2 trap, where the gate's advice defeated the gate. The field labels are prefixed (`Series
 reviewer:`, not a second `Reviewer:`) so B1's one-verdict-per-block rule still reads exactly one
-Verdict line and neither check can pick up the other's field. The section is read with fenced text
-masked, as `check-ready` reads it: what a fence holds is a sample, not a record.
+Verdict line and neither check can pick up the other's field. The spec is read with fenced text
+masked, header and section alike, as `check-ready` reads it: what a fence holds is a sample, not a
+record.
 
 D1/D2 are deliberately B1/B2's shape: a record naming a reviewer and a terminal verdict
 (D1), and a saved artifact that agrees with it (D2). That raises the cost of forging this review
@@ -280,14 +281,14 @@ def check_decomposition(spec_path: Path) -> GateResult:
     `Probe` per D-check whose `candidates` is 0 exactly when the spec declares that this boundary
     is never crossed — so a run over a `single-change` spec reads as `n/a`, never as a clean gate.
     """
-    text = _read_spec_text(spec_path, purpose='decompose-check')
+    text = _mask_fenced(_read_spec_text(spec_path, purpose='decompose-check'))
     first_heading = re.search(r'^##[ \t]+', text, re.MULTILINE)
     header = text[: first_heading.start()] if first_heading else text
     relaxed = _declares_no_decomposition(header)
 
     violations: list[Violation] = []
     warnings: tuple[Warning, ...] = ()
-    cert = _find_section(_split_top_sections(_mask_fenced(text)), 'pre-mortem', 'certification')
+    cert = _find_section(_split_top_sections(text), 'pre-mortem', 'certification')
     review = _series_review(cert)
     if not relaxed:
         violations += _check_record(review, _field(cert or '', 'reviewer'))

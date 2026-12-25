@@ -45,10 +45,10 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **SW85a: `keel decompose-check` refuses a series review filed under the certification's own
   artifact, or written only in a fence** (consumer-affecting). D1 fails when `Series artifact:` and
   `Certification artifact:` name the same existing file, however each path is spelled and whatever
-  the two reviewer names. D1, D2, D3 and the certifier's name are read from the certification
-  section with fenced text masked, as `check-ready` reads it: a `### Series review` that exists only
-  in a fence is a sample, and D1 reports that no review is recorded. A record that passed may now
-  fail: take the block out of the fence, or close the fence left open above it; for one file under
+  the two reviewer names. The header declarations, D1, D2, D3 and the certifier's name are read with
+  fenced text masked, as `check-ready` reads them: a `### Series review` that exists only in a fence
+  is a sample, and D1 reports that no review is recorded; a `Kind: single-change` or
+  `Decompose: skipped` in a fence declares nothing. A record that passed may now fail: take the block out of the fence, or close the fence left open above it; for one file under
   two records, run the SERIES pass as a separate dispatch over the generated series, save it to its
   own file and name that file. A path the system cannot read leaves the file rule silent. Four
   limits. Only one path of each field is read, as B2 reads it (the first backticked token, else the
