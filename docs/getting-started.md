@@ -82,8 +82,8 @@ keel check-ready docs/design/my-feature-spec.md
 `OK` (possibly with named WARNs) means the spec is Ready: decompose it (one PR per numbered
 section, per the manifest) and implement — each PR cites its section, gates run after each. A
 multi-PR series gets the SERIES pass first: the same subagent, in a separate dispatch, pointed
-at the generated PR prompts and their DAG, with that save path named in the dispatch, its output
-saved by
+at the generated PR prompts, their DAG and their checks, with that save path named in the
+dispatch, its output saved by
 `keel save-premortem docs/design/my-feature-spec.md <source> --as docs/design/my-feature-spec.series-premortem.md`
 and recorded under `### Series review`. The series' checks are run once on the base and that run is
 saved as `docs/design/my-feature-spec.base-gate.md` and recorded as `- **Base gate run:**` in the

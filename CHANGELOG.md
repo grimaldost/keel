@@ -68,7 +68,9 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   restated what a DESIGN pass cannot see, "not merely that a base exists", "when PR prompts are
   multi-authored", "across the series" and one of the two quoted examples (a "resumable" with no
   implementing PR); the block is one word shorter. `docs/doctrine.md`'s list of the checklist's
-  topics gains held-out checks.
+  topics gains held-out checks. The doctrine note, the Decompose step of `skills/apply-method`,
+  `docs/getting-started.md` and `docs/plugin-reference.md` now say the SERIES pass is given the PR
+  prompts, their DAG and their checks.
 
 ### Fixed
 

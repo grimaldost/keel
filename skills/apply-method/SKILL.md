@@ -66,8 +66,8 @@ Follow the phases; the gates are the load-bearing part:
   recorded (Part A + Part B, B1) — a spec is not ready to decompose until it does.
 - **Decompose → the series gate.** One PR per spec section (`spec-template.md` has the PR↔section
   manifest). Score each PR → model tier. Then run the SERIES pass: the same `pre-mortem-review`
-  agent, in a separate dispatch, pointed at the GENERATED series (the PR prompts and their DAG)
-  read against the spec,
+  agent, in a separate dispatch, pointed at the GENERATED series (the PR prompts, their DAG and
+  their checks) read against the spec,
   because that artifact is the one the spec pass never saw; paste the output of `keel vocabulary`
   for the spec's folder beside what you send unless it reports `not bound` or an error (then
   paste nothing), and name the save path `<spec-stem>.series-premortem.md` in the dispatch, since
