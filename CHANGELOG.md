@@ -46,7 +46,7 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   closed: the ablation ran twice and settled nothing.
 - **SW72a: the SERIES-pass checklist asks that a held-out check accept every build the spec
   allows.** A clause on a literal accepts each form derived from the declared source, and one
-  fixture's counts agree. In the same line of the directive block it displaces the clause that
+  fixture's expected counts agree. In the same line of the directive block it displaces the clause that
   restated what a DESIGN pass cannot see, "not merely that a base exists", "when PR prompts are
   multi-authored", "across the series" and one of the two quoted examples (a "resumable" with no
   implementing PR); the block is one word shorter. `docs/doctrine.md`'s list of the checklist's

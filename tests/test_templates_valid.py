@@ -250,7 +250,10 @@ def test_the_series_checklist_asks_a_held_out_check_to_accept_every_allowed_buil
     checklist = next(
         line for line in _directive_block().splitlines() if line.startswith('SERIES-pass checklist')
     )
-    assert 'held-out checks — each ACCEPTS every build the spec allows' in checklist
+    assert checklist[checklist.index('held-out checks') :] == (
+        'held-out checks — each ACCEPTS every build the spec allows: a clause on a literal accepts '
+        "each form derived from the declared source, and one fixture's expected counts agree."
+    )
 
 
 def _spec_template_header() -> str:
