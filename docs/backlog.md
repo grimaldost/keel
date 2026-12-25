@@ -5,12 +5,12 @@
   recorded in `CHANGELOG.md` when they ship. Each item below carries its own **Status** line once
   worked; an item with none is untouched.
 
-## Triage of 2026-12-25 — nine rows built, three waiting, the rest deferred
+## Triage of 2026-12-25 — nine rows being built, three waiting, the rest deferred
 
 - **Opened:** 2026-12-25, against the 0.27.1 tree (`0e4339c`). Row ids are those of the
   feedback triage of that day, which is maintainer-local and not published (ADR-0012).
-- **Status:** the nine rows below are built in three pull requests. Eight are recorded in
-  `CHANGELOG.md` under their ids; SW87a is tests only and has no entry.
+- **Status:** the nine rows below are being built in three pull requests; each is recorded in
+  `CHANGELOG.md` under its id when it ships, except SW87a, which is tests only and has no entry.
 
 | id | change | home |
 |---|---|---|
