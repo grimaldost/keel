@@ -2658,6 +2658,62 @@ def _verdict_head(raw: str) -> str:
     return match.group(1).upper() if match else ''
 
 
+def _saved_verdict_head(artifact_text: str) -> str | None:
+    """The token of a saved pass's LAST line-anchored `PREMORTEM-VERDICT:` line; None with none."""
+    anchored = [
+        line
+        for line in artifact_text.splitlines()
+        if line.lstrip().startswith('PREMORTEM-VERDICT:')
+    ]
+    return _verdict_head(anchored[-1].split(':', 1)[1]) if anchored else None
+
+
+def _saved_spec_hash(artifact_text: str) -> str | None:
+    """The hash a saved pass records as `Spec-hash:`, lowercased; None when it records none."""
+    recorded = _field(artifact_text, 'spec-hash')
+    return recorded.split()[0].strip('`').lower() if recorded else None
+
+
+# The last sentence of W7 and of W5, save on an operator close.
+_CLEARS_HASH_MISMATCH = (
+    'A certification artifact that records the current `Spec-hash` clears this, and so does a '
+    'CERTIFIED pass that records it, named as the `Amendment artifact:` of the latest '
+    "`### Amendment review`, with that review's `Amendment verdict:` CERTIFIED and its "
+    '`Amendment reviewer:` filled.'
+)
+
+
+def _amendment_review_covers(cert_body: str, spec_path: Path, current_hash: str) -> bool:
+    """SW70b: whether the latest `### Amendment review` records a saved CERTIFIED pass on this spec.
+
+    `cert_body` has its fenced text masked. Only the latest subsection is read. A condition that
+    fails, or cannot be read, returns False, which leaves W5 or W7 in place.
+    """
+    reviews = [
+        body
+        for title, body in _subsections(cert_body)
+        if re.match(r'amendment[ \t]+review\b', title, re.IGNORECASE)
+    ]
+    if not reviews:
+        return False
+    review = reviews[-1]
+    ref = _first_path_token(_field(review, 'amendment artifact'))
+    if (
+        not ref
+        or _verdict_head(_field(review, 'amendment verdict')) != 'CERTIFIED'
+        or not _field(review, 'amendment reviewer')
+    ):
+        return False
+    target = _resolve_base(spec_path) / ref
+    try:
+        if not target.is_file():
+            return False
+        saved = target.read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        return False
+    return _saved_verdict_head(saved) == 'CERTIFIED' and _saved_spec_hash(saved) == current_hash
+
+
 def _check_certification_artifact(
     cert_body: str, spec_path: Path
 ) -> tuple[list[Violation], list[Warning]]:
@@ -2669,8 +2725,9 @@ def _check_certification_artifact(
     occurrence's leading token equals the recorded Verdict's (a column-0 schema quote above the
     real verdict is inert); its `Spec-hash:` — when recorded — is compared against the current
     canonical hash, and a mismatch WARNs ("certified against an earlier revision") rather than
-    fails, because a post-certification edit is exactly what a mismatch looks like. B2 raises the
-    forgery cost from one typed line to a consistent saved artifact; it does NOT prove a blind
+    fails, because a post-certification edit is exactly what a mismatch looks like. An amendment
+    review that covers the current spec clears that warning (`_amendment_review_covers`). B2 raises
+    the forgery cost from one typed line to a consistent saved artifact; it does NOT prove a blind
     pass ran — that residual trust stays named (ADR-0002, ADR-0014).
     """
     ref = _first_path_token(_field(cert_body, 'certification artifact'))
@@ -2696,12 +2753,8 @@ def _check_certification_artifact(
             )
         ], []
     artifact_text = target.read_text(encoding='utf-8', errors='replace')
-    anchored = [
-        line
-        for line in artifact_text.splitlines()
-        if line.lstrip().startswith('PREMORTEM-VERDICT:')
-    ]
-    if not anchored:
+    artifact_head = _saved_verdict_head(artifact_text)
+    if artifact_head is None:
         return [
             Violation(
                 where,
@@ -2713,7 +2766,6 @@ def _check_certification_artifact(
                 'B2',
             )
         ], []
-    artifact_head = _verdict_head(anchored[-1].split(':', 1)[1])
     cert_head = _verdict_head(_field(cert_body, 'verdict'))
     violations: list[Violation] = []
     warnings: list[Warning] = []
@@ -2726,11 +2778,14 @@ def _check_certification_artifact(
                 'B2',
             )
         )
-    recorded_hash = _field(artifact_text, 'spec-hash')
-    if recorded_hash:
-        first = recorded_hash.split()[0].strip('`').lower() if recorded_hash.split() else ''
+    recorded_hash = _saved_spec_hash(artifact_text)
+    if recorded_hash is not None:
+        current_hash = spec_hash(spec_path)
         operator_close = cert_head == 'CONDITIONAL-CERTIFY' and bool(_field(cert_body, 'operator'))
-        if first != spec_hash(spec_path):
+        # An operator close keeps its W5, whatever an amendment review records.
+        if recorded_hash != current_hash and (
+            operator_close or not _amendment_review_covers(cert_body, spec_path, current_hash)
+        ):
             # W7: the hash moved, and removing every declared amendment span brings it back — so
             # the CERTIFIED content is provably intact and what changed is an addition the
             # reviewer never saw. A different fact from "certified against an earlier revision",
@@ -2742,7 +2797,7 @@ def _check_certification_artifact(
             # DESIGN and the sheet calls the resulting mismatch the expected honest state of that
             # close. Since the release discipline puts a discharging change in an amendment
             # section, W7 would otherwise eat a signal the method deliberately keeps.
-            if not operator_close and first == spec_hash_without_amendments(spec_path):
+            if not operator_close and recorded_hash == spec_hash_without_amendments(spec_path):
                 return violations, [
                     *warnings,
                     Warning(
@@ -2750,9 +2805,8 @@ def _check_certification_artifact(
                         'WARN: the spec hash moved by a DECLARED amendment — removing the '
                         '`## Amendment` section(s) reproduces the hash the artifact recorded, so '
                         'the certified content is intact and what changed was added after the '
-                        'pass. The reviewer has not seen it (B2). Only a certification artifact '
-                        'that records the current `Spec-hash` (a pass over the current spec) '
-                        'clears this; a filled `### Amendment review` does not.',
+                        'pass. The reviewer has not seen it (B2). '
+                        f'{_CLEARS_HASH_MISMATCH}',
                     ),
                 ]
             declared_edits = declared_amendment_edits(spec_path)
@@ -2782,6 +2836,8 @@ def _check_certification_artifact(
                     'state — a condition discharged after the pass (the operator close, '
                     'definition-of-ready.md Part B).'
                 )
+            else:
+                warning += f' {_CLEARS_HASH_MISMATCH}'
             warnings.append(Warning('W5', warning))
     return violations, warnings
 

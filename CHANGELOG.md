@@ -39,6 +39,19 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   held current by A12; the Confirmed and Sibling sweep cells are fold-time records. The note in the
   spec template and in its core copy is rewritten: it displaces the former note, which did not say
   which cells stay current, and keeps its length of 72 words.
+- **SW70b: a saved amendment review clears W5 and W7.** A `Spec-hash` mismatch raises neither when
+  the latest `### Amendment review` of the certification reads `Amendment verdict:` CERTIFIED with
+  `Amendment reviewer:` filled, and the file its `Amendment artifact:` names ends on a CERTIFIED
+  `PREMORTEM-VERDICT:` line and records the current `Spec-hash`. Nothing clears, and the warning
+  stays as it was, when the spec changes again after that pass; the file records another hash or
+  none, is absent or cannot be read; its last verdict is NEEDS-REVISION or CONDITIONAL-CERTIFY, or
+  it has none; the recorded verdict is not CERTIFIED, "not yet reviewed" included; the reviewer is
+  empty; a later `### Amendment review` follows the filled one, which is not fallen back to; or the
+  review sits in a fence or outside the certification section. An operator-accepted
+  CONDITIONAL-CERTIFY keeps its W5. The W5 and W7 messages end by naming both records, and the W5
+  line of the Definition-of-Ready sheet and of its core copy says the same. It displaces the rule
+  that only a certification artifact cleared them and that a filled `### Amendment review` did not.
+  No exit code changes.
 
 ### Fixed
 
