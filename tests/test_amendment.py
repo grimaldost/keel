@@ -617,10 +617,10 @@ _SECOND_LINES = {
             ('unspaced-heading', '###'),
         )
     },
-    # A label with words after the field's name is one more line of that field.
+    # A label with a parenthesis after the field's name is one more line of that field.
     'qualified-verdict': '- **Amendment verdict (round 2):** NEEDS-REVISION\n',
     'qualified-artifact': '- **Amendment artifact (round 2):** `spec.amendment-r2.md`\n',
-    'qualified-reviewer': '- **Amendment reviewer** of round 2: another reviewer\n',
+    'qualified-reviewer': '- **Amendment reviewer** (round 2): another reviewer\n',
 }
 
 
@@ -812,6 +812,34 @@ def test_a_comparison_the_system_cannot_make_leaves_the_warning(tmp_path, monkey
     _assert_stays(spec, 'pure-addition')
 
 
+@every_shape
+@pytest.mark.parametrize(
+    'label', ['Amendment verdict source', 'Amendment reviewer model', 'Amendment verdicts']
+)
+@pytest.mark.parametrize(
+    'where', ['', '### Amendment pass — round 2'], ids=['in-the-review', 'later-subsection']
+)
+def test_another_label_that_begins_with_a_field_name_counts_for_nothing(
+    tmp_path, shape, label, where
+):
+    line = f'{NL}{where}{NL}{NL}- **{label}:** NEEDS-REVISION{NL}'
+    spec = _changed_after_certification(tmp_path, shape, _review() + line)
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+def test_a_hard_link_to_the_series_file_is_the_same_file(tmp_path):
+    series = _series('spec.series-premortem.md')
+    spec = _changed_after_certification(tmp_path, 'pure-addition', series + _review())
+    _save_amendment_pass(spec)
+    amendment = spec.parent / 'spec.amendment-r1.md'
+    try:
+        os.link(amendment, spec.parent / 'spec.series-premortem.md')
+    except OSError:
+        pytest.skip('this file system makes no hard link')
+    _assert_stays(spec, 'pure-addition')
+
+
 def test_a_qualified_verdict_label_is_not_a_second_b1_verdict(tmp_path):
     spec = _ready(tmp_path)
     verdict = '- **Verdict:** CERTIFIED'
@@ -823,7 +851,8 @@ def test_a_qualified_verdict_label_is_not_a_second_b1_verdict(tmp_path):
 
 _WHAT_CLEARS = (
     'A certification artifact that records the current `Spec-hash` clears this, and so does a '
-    'CERTIFIED pass that records it, named as the `Amendment artifact:` of the latest '
+    "CERTIFIED pass that is not the series review's and records it, named as the "
+    '`Amendment artifact:` of the latest '
     "`### Amendment review`, with that review's `Amendment verdict:` CERTIFIED and its "
     '`Amendment reviewer:` filled.'
 )

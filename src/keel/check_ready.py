@@ -849,9 +849,10 @@ def _field(body: str, name: str) -> str:
 def _field_lines(body: str, name: str, *, qualified: bool = False) -> list[str]:
     """Every line of a block that writes the `name` field: two leave its value ambiguous.
 
-    `qualified` counts a label with words after the name too, as in `Amendment verdict (round 2):`.
+    `qualified` counts a label with a parenthesis after the name too, as in
+    `Amendment verdict (round 2):`.
     """
-    label_end = r'(?!\w)[^:]*:' if qualified else r'[\s*]*:'
+    label_end = r'[\s*]*(?:\(.*)?:' if qualified else r'[\s*]*:'
     return [
         line
         for line in body.splitlines()
@@ -2696,7 +2697,8 @@ def _saved_spec_hash(artifact_text: str) -> str | None:
 # The last sentence of W7 and of W5, save on an operator close.
 _CLEARS_HASH_MISMATCH = (
     'A certification artifact that records the current `Spec-hash` clears this, and so does a '
-    'CERTIFIED pass that records it, named as the `Amendment artifact:` of the latest '
+    "CERTIFIED pass that is not the series review's and records it, named as the "
+    '`Amendment artifact:` of the latest '
     "`### Amendment review`, with that review's `Amendment verdict:` CERTIFIED and its "
     '`Amendment reviewer:` filled.'
 )

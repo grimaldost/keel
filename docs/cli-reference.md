@@ -79,7 +79,8 @@ name that pass: the certification's `Certification artifact:`, or, except on an 
 CONDITIONAL-CERTIFY, the `Amendment artifact:` of the latest `### Amendment review`, when the pass
 and that review's `Amendment verdict:` are both CERTIFIED, its `Amendment reviewer:` is filled, each
 of those three fields is written once, no later subsection titles an amendment review another way or
-writes an `Amendment verdict:` line, and no `Series artifact:` of the certification names that file.
+writes an `Amendment verdict:` line, and that file is not the series review's: one path of each
+`Series artifact:` line of the certification is read.
 0.14.0 → 0.15.0 is such a change: the header `Status:` line left the hashed span, so that W2's
 advice ("update the Status field") stopped invalidating the certification the same run had just
 verified.

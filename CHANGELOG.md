@@ -67,13 +67,15 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `PREMORTEM-VERDICT:` line and records the current `Spec-hash`. The review read is the last
   subsection that titles an amendment review or writes an `Amendment verdict:` line, and it clears
   only as `### Amendment review`, outside a fence. Each of its three fields is written once; a label
-  such as `Amendment verdict (round 2):` counts as a line of its field and is never read. Its file
-  is not one that a `Series artifact:` of the section names, so a SERIES pass that no
-  `Series artifact:` names is not recognised. Anything else, or anything that cannot be read, leaves
-  the warning, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The W5 and W7 messages
-  end by naming both records, except on that close, and the W5 line of the Definition-of-Ready
-  sheet and of its core copy names both. It displaces the rule that only a certification artifact
-  cleared them and that a filled `### Amendment review` did not. No exit code changes.
+  with a parenthesis, such as `Amendment verdict (round 2):`, counts as a line of its field and is
+  never read. Its file is not the series review's: one path of each `Series artifact:` line of the
+  section is read, so a SERIES pass that no such line names first is not recognised. A verdict that
+  is not written as a field line (`-`, `*` or no mark) is not seen, as in B1. A file the system
+  cannot read leaves the warning, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The W5
+  and W7 messages end by naming both records, except on that close, and the W5 line of the
+  Definition-of-Ready sheet and of its core copy names both. It displaces the rule that only a
+  certification artifact cleared them and that a filled `### Amendment review` did not. No exit code
+  changes.
 - **SW96a: new pre-mortem directive text enters by displacement.** `CONTRIBUTING.md` ("Body
   budgets") says new text enters the directive body only by displacing at least as many words of
   that body in the same change; review holds this, the suite enforces only the cap. It displaces the

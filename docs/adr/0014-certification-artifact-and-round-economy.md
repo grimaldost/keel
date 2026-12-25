@@ -35,14 +35,15 @@ silent when the latest `### Amendment review` of the certification reads `Amendm
 CERTIFIED with its `Amendment reviewer:` filled, and the file its `Amendment artifact:` names ends
 on a CERTIFIED verdict line and records the current `Spec-hash`. Each of those three fields is
 written once, and no later subsection titles an amendment review another way or writes an
-`Amendment verdict:` line. That file is not one a `Series artifact:` of the section names, since one
-pass counts once; a SERIES pass that no `Series artifact:` names is not recognised. Anything less,
-or unreadable, leaves the warning. Two cases are excluded: an amendment pass that returned
-NEEDS-REVISION or CONDITIONAL-CERTIFY clears nothing, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The
-hash covers the whole spec, so a body edit that no `Edits sections:` line declares is cleared too,
-as a new certification artifact would clear it; that the reviewer read more than the amendment is
-not checked. W11 reads the certification artifact only, so an `Unverified-offline:` count in the
-amendment's pass is not reported.*
+`Amendment verdict:` line. That file is not the series review's, since one pass counts once: one
+path of each `Series artifact:` line of the section is read, so a SERIES pass that no such line
+names first is not recognised. A verdict that is not written as a field line (`-`, `*` or no mark)
+is not seen, as in B1. A file the system cannot read leaves the warning. Two cases are excluded: an
+amendment pass that returned NEEDS-REVISION or CONDITIONAL-CERTIFY clears nothing, and an
+operator-accepted CONDITIONAL-CERTIFY keeps its W5. The hash covers the whole spec, so a body edit
+that no `Edits sections:` line declares is cleared too, as a new certification artifact would clear
+it; that the reviewer read more than the amendment is not checked. W11 reads the certification
+artifact only, so an `Unverified-offline:` count in the amendment's pass is not reported.*
 
 `check-ready` B2 — **verify-when-present in 0.12.0**: when the certification names an artifact, B2
 fails the gate if the artifact is missing or carries no `PREMORTEM-VERDICT:` line, fails if the
