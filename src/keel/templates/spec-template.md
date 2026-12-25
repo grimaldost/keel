@@ -231,8 +231,9 @@ the certifying reviewer already read is certified content, and a later addition 
 not W7.
 
 The gate parses three things. The heading is exactly `## Amendment` or `## Amendments`. The
-`Edits sections:` line lists the certified sections the amendment edits, each as `§N`, or `none`; every
-`§N` on that line counts, so it carries no other, and a bare number declares nothing. And
+`Edits sections:` line lists the numbered certified sections the amendment edits, each as `§N`,
+or `none`; an unnumbered one it edits is named in the amendment's text. Every `§N` on that line
+counts, so it carries no other, and a bare number declares nothing. And
 `### Amendment review` above takes free text after its name, the latest one superseding the earlier.
 An amendment's own heading does not begin with `§N`, which the gate would read as that section. An
 amendment moves `keel spec-hash`; who approves which kind of change is the project's rule.
@@ -246,7 +247,7 @@ amendment moves `keel spec-hash`; who approves which kind of change is the proje
 - **Evidence:** <the run, report or line that motivates it>
 - **Written:** <before or after that evidence>
 
-<What changes, with its acceptance criterion.>
+<what changes, with its acceptance criterion.>
 ```
 
 ---

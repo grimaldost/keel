@@ -89,6 +89,8 @@ REQUIRED_SECTIONS = {
         'consumed library with a consumer-facing guide',
         'or is marked "unmeasured" with the section that will test it',
         'Confirmed and Sibling sweep are fold-time records, not held current',
+        "an unnumbered one it edits is named in the amendment's text",
+        'reads as W5, not W7',
     ],
     'core/spec-template.md': [
         'Confirmed and Sibling sweep are fold-time records, not held current'

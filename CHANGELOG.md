@@ -26,8 +26,9 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   it. The list goes from 18 to 19 checkable items.
 - **SW69b: the spec template ships the amendment's form.** A `### Amendments` subsection at the
   end of the certification section states what the gate parses and carries a fenced block, copied
-  out when the first amendment is written; `keel spec-hash`'s row in `docs/cli-reference.md` names
-  it, and `CONTRIBUTING.md` admits the heading `## Amendments` too. It displaces the Anchor waivers
+  out when the first amendment is written. A3 reports the block's last placeholder, the amendment's
+  own text, when it is left as shipped. `keel spec-hash`'s row in `docs/cli-reference.md` names the
+  form, and `CONTRIBUTING.md` admits the heading `## Amendments` too. It displaces the Anchor waivers
   note's pointer to a `## Amendment` section with no stated form, which now points at this one. The
   core template is unchanged.
 - **SW58a: a premise another section depends on is measured, cited or marked unmeasured.** The
