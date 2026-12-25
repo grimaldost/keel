@@ -619,3 +619,21 @@ def test_a_fenced_sample_certification_section_is_not_the_one_read(tmp_path):
     sample = f'```markdown\n{heading}\n- **Reviewer:** a sample\n```\n\n'
     result = check_decomposition(_materialize(tmp_path, (heading, sample + heading)))
     assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+@pytest.mark.parametrize(
+    'sample',
+    ['- ```\n  a sample\n  ```', '```x``` opens this line.'],
+    ids=['list-fence', 'inline-code'],
+)
+def test_a_record_below_a_list_fence_or_inline_code_is_read(tmp_path, sample):
+    heading = '### Series review'
+    result = check_decomposition(_materialize(tmp_path, (heading, f'{sample}\n\n{heading}')))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_reviewer_line_in_a_list_fence_is_not_the_certifier(tmp_path):
+    reviewer = '- **Reviewer:** a non-author\n'
+    sample = '- ```\n  - **Reviewer:** a second non-author\n'
+    result = check_decomposition(_materialize(tmp_path, (reviewer, sample + reviewer)))
+    assert result.passed, [(v.check, v.message) for v in result.violations]

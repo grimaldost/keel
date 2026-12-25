@@ -105,6 +105,14 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **`keel check-ready` no longer exits with a traceback on an edited certified spec that ends in a
   blank line or in the closing line of a fence.** The walk that reads `Edits sections:` expected as
   many lines after fence masking as before it. `keel spec-hash` prints the same value as before.
+- **Fences on a list marker's line, and inline code, are read as Markdown reads them**
+  (consumer-affecting). A fence may open on a list marker's line (`- ````, `1. ````, nested or
+  repeated) and closes on its closing line or where the list item ends. Backticks at the start of a
+  line with another backtick after them are inline code, not a fence. Results change both ways: a
+  record hidden below either shape is now read, and a sample in a list fence is no longer read as a
+  record. `keel spec-hash` finds the certification and amendment sections with the same reading, so
+  for a spec with either shape the recorded `Spec-hash` may no longer match; a new pass or a new
+  amendment review clears that. For any other spec the hash is the same value.
 
 ## [0.27.1] - 2026-12-22
 

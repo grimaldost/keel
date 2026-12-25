@@ -72,7 +72,8 @@ _DOC_CUES = frozenset({'doctrine', 'concepts', 'readme', 'adr', 'contributing'})
 # PEP8, ISO8601, or the same with a trailing space before the number, handled by the number-cue).
 _DOC_ID_CUE_RE = re.compile(r'^(?:adr|rfc|pep|iso|sec|section)[-\s]?\d*$', re.IGNORECASE)
 _CUE_STRIP = '\'"`*()[]{}.,;:'  # surrounding punctuation peeled off a preceding cue word
-_FENCE_RE = re.compile(r'^\s{0,3}(`{3,}|~{3,})(.*)$')
+# Group 1 is the list markers ahead of a fence on their line; its width is the fence's column.
+_FENCE_RE = re.compile(r'^(?:(\s*(?:(?:[-*+]|\d{1,9}[.)]) {1,4})+)|\s{0,3})(`{3,}|~{3,})(.*)$')
 _OPEN = frozenset('([{')
 _CLOSE = frozenset(')]}')
 
@@ -87,17 +88,33 @@ def _mask_fenced(text: str) -> str:
     from false-failing an honest spec. Each masked line becomes empty, so `splitlines()` still
     numbers the surviving lines exactly as the raw text did.
 
-    An UNCLOSED fence masks to end-of-file: this fails *closed* (it blanks any real certification
-    below the open fence, so B1 reports a missing block) — it can never forge a passing verdict.
+    A fence may also open on a list marker's line (`- ```` or `1. ````). It closes on a closing line
+    indented up to three spaces past the column after the marker, or where the list item ends: at
+    the first line that is not blank and is indented less than that column, which is then read as
+    any other line. A line that opens with backticks and holds another backtick after them is
+    inline code, not a fence.
+
+    An UNCLOSED fence masks to end-of-file, or to the end of its list item: this fails *closed* (it
+    blanks any real certification below the open fence, so B1 reports a missing block) — it can
+    never forge a passing verdict.
     """
     out: list[str] = []
     fence: str | None = None  # the fence char ("`"/"~") while inside a block
     fence_len = 0
+    column = 0  # of a fence on a list marker's line; 0 for one on a line of its own
     for line in text.splitlines():
-        match = _FENCE_RE.match(line)
+        inner = line
+        if column:
+            expanded = line.expandtabs(4)
+            if line.strip() and len(expanded) - len(expanded.lstrip(' ')) < column:
+                fence, column = None, 0  # the list item ended, and its fence with it
+            else:
+                inner = expanded[column:]
+        match = _FENCE_RE.match(inner)
         if fence is None:
-            if match is not None:
-                fence, fence_len = match.group(1)[0], len(match.group(1))
+            if match is not None and not (match.group(2)[0] == '`' and '`' in match.group(3)):
+                fence, fence_len = match.group(2)[0], len(match.group(2))
+                column = len((match.group(1) or '').expandtabs(4))
                 out.append('')
             else:
                 out.append(line)
@@ -105,11 +122,12 @@ def _mask_fenced(text: str) -> str:
         out.append('')  # inside a fence: blank every line, including the closing fence
         if (
             match is not None
-            and match.group(1)[0] == fence
-            and len(match.group(1)) >= fence_len
-            and not match.group(2).strip()
+            and match.group(1) is None
+            and match.group(2)[0] == fence
+            and len(match.group(2)) >= fence_len
+            and not match.group(3).strip()
         ):
-            fence = None
+            fence, column = None, 0
     return '\n'.join(out)
 
 

@@ -1027,3 +1027,12 @@ def test_the_blocks_last_placeholder_left_as_shipped_fails_a3(tmp_path):
     violations = check_spec_ready(spec).violations
     assert [v.check for v in violations] == ['A3'], violations
     assert 'with its acceptance criterion' in violations[0].message
+
+
+@every_shape
+def test_a_retraction_after_a_closed_list_fence_is_read(tmp_path, shape):
+    sample = f'{NL}- ```{NL}  a sample{NL}  ```{NL}'
+    later = f'{NL}### Second pass{NL}{NL}- **Amendment verdict:** NEEDS-REVISION{NL}'
+    spec = _changed_after_certification(tmp_path, shape, _review() + sample + later)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)

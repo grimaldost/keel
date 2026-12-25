@@ -6,7 +6,7 @@ import subprocess
 import pytest
 
 from keel import __version__, check_ready
-from keel.check_ready import check_spec_ready, spec_hash
+from keel.check_ready import _mask_fenced, check_spec_ready, spec_hash
 from keel.models import RETIRED_CHECK_IDS
 from keel.templates import templates_root
 
@@ -3525,3 +3525,117 @@ def test_the_templates_close_out_block_is_the_one_the_gate_reads_w13(tmp_path):
     result = check_spec_ready(_write(tmp_path, text))
     assert result.passed, [(v.check, v.where, v.message) for v in result.violations]
     assert [w.check for w in result.warnings if w.check != 'W4'] == ['W13'], result.warnings
+
+
+# --- One reading of fenced text ---------------------------------------------
+
+# Two specs whose fences are all ordinary ones: a fence on its own line, up to three spaces in, a
+# longer closing line, tildes around backticks, one that is never closed. Each hash is the value
+# `spec_hash` gave before the mask learned list markers and inline code.
+_ORDINARY_FENCES = {
+    'backticks': (
+        '# Spec\n\n- **Status:** draft\n\n## Numbered sections\n\n'
+        '```markdown\n## Pre-mortem certification\n```\n\n'
+        '- an item\n\n   ```\n   ## Amendment\n   ````\n\n'
+        '## Pre-mortem certification\n\n- **Verdict:** CERTIFIED\n\n'
+        '```\n## Not a section\n```\n',
+        '876616693f9e17630fd74de24ef9a9c66340ec56f5086b9ae7f91219be0247ed',
+    ),
+    'tildes': (
+        '# Spec\n\n## Numbered sections\n\n'
+        '~~~~\n```\n## Pre-mortem certification\n~~~\n~~~~\n\n'
+        '## Pre-mortem certification\n\n- **Verdict:** CERTIFIED\n\n'
+        '## Notes\n\nkept\n\n```\n## Pre-mortem certification\n',
+        '840512a9ae59527d0095197122db34569f4d0be8d90955e241111ab044972422',
+    ),
+}
+
+
+@pytest.mark.parametrize('name', list(_ORDINARY_FENCES))
+def test_the_hash_of_a_spec_with_ordinary_fences_is_the_value_it_was(tmp_path, name):
+    text, recorded = _ORDINARY_FENCES[name]
+    assert spec_hash(_write(tmp_path, text)) == recorded
+
+
+@pytest.mark.parametrize(
+    ('text', 'read'),
+    [
+        ('- ```markdown\n  a\n  ```\nlive', ['', '', '', 'live']),
+        ('- item\n  - ```\n    a\n    ```\nlive', ['- item', '', '', '', 'live']),
+        ('- - ```\n    a\n    ```\nlive', ['', '', '', 'live']),
+        ('1. ```\n   a\n   ```\nlive', ['', '', '', 'live']),
+        ('12)    ```\n       a\n       ```\nlive', ['', '', '', 'live']),
+        ('* ~~~\n  a\n  ~~~\n+ ```\n  b\n  ```\nlive', ['', '', '', '', '', '', 'live']),
+        ('- ```\n     ```\nlive', ['', '', 'live']),
+        ('- ```\n      ```\n  a\nlive', ['', '', '', 'live']),
+        ('- ```\n  a\n\n  b\nlive', ['', '', '', '', 'live']),
+        ('- ```\n  a\n```\nhidden\n```\nlive', ['', '', '', '', '', 'live']),
+    ],
+    ids=[
+        'closed-by-its-line',
+        'nested',
+        'repeated-marker',
+        'ordered-dot',
+        'ordered-paren-four-spaces',
+        'star-and-plus',
+        'closer-three-past-the-column',
+        'four-past-the-column-is-content',
+        'closed-by-the-end-of-the-item',
+        'the-line-that-ends-the-item-opens-a-fence',
+    ],
+)
+def test_a_fence_may_open_on_a_list_markers_line(text, read):
+    assert _mask_fenced(text).split('\n') == read
+
+
+def test_five_spaces_after_a_list_marker_open_no_fence():
+    assert _mask_fenced('-     ```\nlive') == '-     ```\nlive'
+
+
+@pytest.mark.parametrize(
+    ('text', 'read'),
+    [
+        ('```\na\n\nb', ['', '', '', '']),
+        ('- ```\n  a\n\n  b', ['', '', '', '']),
+    ],
+    ids=['own-line', 'list-item'],
+)
+def test_what_is_unclosed_hides_the_rest(text, read):
+    assert _mask_fenced(text).split('\n') == read
+
+
+@pytest.mark.parametrize(
+    'line',
+    ['```x``` is inline code', '``` `x`', '- ```x``` in a list item', '````a ` b'],
+)
+def test_backticks_with_another_backtick_after_them_open_no_fence(line):
+    assert _mask_fenced(f'{line}\nlive') == f'{line}\nlive'
+
+
+def test_a_tilde_fence_may_name_a_backtick():
+    assert _mask_fenced('~~~ `x`\nhidden\n~~~\nlive') == '\n\n\nlive'
+
+
+@pytest.mark.parametrize(
+    'sample',
+    [
+        '- ```\n  TODO: a sample\n  ```',
+        '- item\n  - ```\n    TODO: a sample\n    ```',
+        '1. ```\n   TODO: a sample\n   ```',
+        '- ```\n  TODO: a sample',
+        '```make()``` returns a widget.',
+    ],
+    ids=['closed-by-its-line', 'nested', 'ordered', 'closed-by-the-end-of-the-item', 'inline-code'],
+)
+def test_the_gate_reads_on_after_a_list_fence_and_after_inline_code(tmp_path, sample):
+    heading = '### §2 Wire the widget into the CLI'
+    spec = READY_SPEC.replace(heading, f'{sample}\n\n{heading}')
+    result = check_spec_ready(_write(tmp_path, spec))
+    assert result.passed, [(v.where, v.message) for v in result.violations]
+
+
+def test_a_sample_in_a_list_fence_is_not_a_record(tmp_path):
+    verdict = '- **Verdict:** CERTIFIED'
+    sample = '- ```\n  - **Verdict:** NEEDS-REVISION\n  ```'
+    result = check_spec_ready(_write(tmp_path, READY_SPEC.replace(verdict, f'{verdict}\n{sample}')))
+    assert result.passed, [(v.where, v.message) for v in result.violations]
