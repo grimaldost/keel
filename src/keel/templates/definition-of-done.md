@@ -52,6 +52,10 @@ The stub — bind the concrete commands per project in `method-bindings.md`:
 ## Review gate
 
 - [ ] Reviewer verdict is APPROVE (or the salvage round closed every finding).
+- [ ] Where the change reads or writes credentials, decides a permission, or moves data across a
+      trust boundary, the reviewer attacked that boundary with cases of their own, and each confirmed
+      finding became a check before the merge. For such a change a green held-out test is not proof: it
+      covers only the cases someone wrote.
 - [ ] No blocking item open on the project review checklist
       (`review-checklist.md`).
 - [ ] The change is single-concern and cites exactly one spec section.

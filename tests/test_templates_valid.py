@@ -42,6 +42,7 @@ REQUIRED_SECTIONS = {
         'Review gate',
         'git ls-files',
         'Release notes in wave',  # followed the fact here from spec-template.md (T0.5)
+        'attacked that boundary with cases of their own',
     ],
     'pre-mortem-profiles.md': [
         'Experiment design (Part B)',
@@ -343,17 +344,17 @@ def test_review_checklist_has_exactly_ten_items():
     )
 
 
-def test_definition_of_done_has_exactly_seventeen_items():
-    """The Definition of Done carries exactly 17 checkable items (E4b).
+def test_definition_of_done_has_exactly_eighteen_items():
+    """The Definition of Done carries exactly 18 checkable items (E4b).
 
     When the measured count changes, this test must be updated and the change
     recorded in CHANGELOG.md under an appropriate entry (Added/Changed/Fixed).
-    The count of 17 is measured from the template's `- [ ]` markers.
+    The count of 18 is measured from the template's `- [ ]` markers.
     """
     text = (templates_root() / 'definition-of-done.md').read_text(encoding='utf-8')
     items = len(re.findall(r'^\s*-\s*\[\s*\]\s', text, re.MULTILINE))
-    assert items == 17, (
-        f'definition-of-done.md has {items} checkable items; expected 17. '
+    assert items == 18, (
+        f'definition-of-done.md has {items} checkable items; expected 18. '
         'If the count changed intentionally, update this test and record the change in CHANGELOG.md'
     )
 

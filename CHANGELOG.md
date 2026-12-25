@@ -13,6 +13,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   (consumer-affecting). It used to write into the current folder. A value with a folder part,
   `./name` included, still resolves from the current folder, and every message that names the
   target now prints its absolute path.
+- **SW92a: the Definition of Done asks for an attack on a trust boundary.** The Review gate gains
+  one box for a change that reads or writes credentials, decides a permission or moves data across
+  a trust boundary. It merges into that gate, after the APPROVE line, and removes no text; what it
+  displaces is reading an APPROVE and a green held-out test as proof for such a change. The list
+  goes from 17 to 18 checkable items.
 
 ### Fixed
 
