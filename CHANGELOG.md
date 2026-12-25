@@ -58,21 +58,18 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `docs/getting-started.md` and `docs/plugin-reference.md` say the SERIES pass is a separate
   dispatch. What it displaces: the reading in which one dispatch counts for both passes.
 - **SW70b: a saved amendment review clears W5 and W7.** A `Spec-hash` mismatch raises neither when
-  the latest `### Amendment review` of the certification reads `Amendment verdict:` CERTIFIED with
+  the amendment review of the certification reads `Amendment verdict:` CERTIFIED with
   `Amendment reviewer:` filled, and the file its `Amendment artifact:` names ends on a CERTIFIED
-  `PREMORTEM-VERDICT:` line and records the current `Spec-hash`. Nothing clears, and the warning
-  stays as it was, when the spec changes again after that pass; the file records another hash or
-  none, is absent or cannot be read; its last verdict is NEEDS-REVISION or CONDITIONAL-CERTIFY, or
-  it has none; the recorded verdict is not CERTIFIED, "not yet reviewed" included; the reviewer is
-  empty; a later `### Amendment review` follows the filled one, which is not fallen back to; the
-  review writes `Amendment verdict:`, `Amendment artifact:` or `Amendment reviewer:` twice, as it
-  does when a later review sits under `####` or a mistyped `###` heading; a later subsection titles
-  an amendment review another way; or the review sits in a fence or outside the certification
-  section. An operator-accepted CONDITIONAL-CERTIFY keeps its W5. The W5 and W7 messages end by
-  naming both records, except on that close, and the W5 line of the Definition-of-Ready sheet and
-  of its core copy names both. It displaces the rule
-  that only a certification artifact cleared them and that a filled `### Amendment review` did not.
-  No exit code changes.
+  `PREMORTEM-VERDICT:` line and records the current `Spec-hash`. The review read is the last
+  subsection that titles an amendment review or writes an `Amendment verdict:` line, and it clears
+  only as `### Amendment review`, outside a fence. Each of its three fields is written once; a label
+  such as `Amendment verdict (round 2):` counts as a line of its field and is never read. Its file
+  is not one that a `Series artifact:` of the section names, so a SERIES pass that no
+  `Series artifact:` names is not recognised. Anything else, or anything that cannot be read, leaves
+  the warning, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The W5 and W7 messages
+  end by naming both records, except on that close, and the W5 line of the Definition-of-Ready
+  sheet and of its core copy names both. It displaces the rule that only a certification artifact
+  cleared them and that a filled `### Amendment review` did not. No exit code changes.
 - **SW96a: new pre-mortem directive text enters by displacement.** `CONTRIBUTING.md` ("Body
   budgets") says new text enters the directive body only by displacing at least as many words of
   that body in the same change; review holds this, the suite enforces only the cap. It displaces the
