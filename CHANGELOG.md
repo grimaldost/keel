@@ -30,6 +30,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   it, and `CONTRIBUTING.md` admits the heading `## Amendments` too. It displaces the Anchor waivers
   note's pointer to a `## Amendment` section with no stated form, which now points at this one. The
   core template is unchanged.
+- **SW58a: a premise another section depends on is measured, cited or marked unmeasured.** The
+  spec template's Context says so, and that a criterion quoting another program's output cites a
+  record of it in the same configuration or states the fact instead. It merges into the Context
+  prompt, after its first sentence, and removes no text; it is outside the contract-note budget,
+  and the core template is unchanged.
 
 ### Fixed
 

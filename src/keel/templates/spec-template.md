@@ -18,6 +18,9 @@ kit this spec was scaffolded from; keep it, and W1 warns on skew and on its abse
 ## Context
 
 Why this work, and what it builds on (link the relevant ADRs).
+A premise another section depends on cites a measurement or a `path:line`, or is marked "unmeasured"
+with the section that will test it. A criterion that quotes another program's output cites a record of
+it in the same configuration, or states the fact instead.
 
 Each consumed library with a consumer-facing guide: link it here; source reading verifies the mechanism, not replaces it.
 
