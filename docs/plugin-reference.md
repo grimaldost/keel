@@ -30,8 +30,9 @@ mechanisms:
   `@agent-keel:pre-mortem-review <path-to-spec.md>`, or ask Claude to run the pre-mortem on the
   spec and it delegates through the Agent tool. What the caller does with the result — fold, save
   the artifact (B2), record the certification — is `docs/getting-started.md` steps 4 to 6, with
-  `definition-of-ready.md` Part B as the reference. The same agent runs the SERIES pass when the
-  dispatch names the generated series (the PR prompts and their DAG) and the save path: save its
+  `definition-of-ready.md` Part B as the reference. The same agent runs the SERIES pass in a
+  separate dispatch, one that names the generated series (the PR prompts and their DAG) and the
+  save path: save its
   output with `keel save-premortem <spec> <source> --as <spec-stem>.series-premortem.md`, record
   it under `### Series review` in the certification block with the run of the series' checks on
   the base (`- **Base gate run:** <path>`), and run `keel decompose-check <spec>` before any PR

@@ -203,6 +203,10 @@ discharged it. W9 warns on each row not `met` or `waived`.
 
 ### Series review
 
+The series is read in a dispatch of its own. One pass that does both the DESIGN and the SERIES
+pass counts as the DESIGN pass only, and `keel decompose-check` D1 fails when `Series artifact:`
+and `Certification artifact:` name the same file.
+
 Before the SERIES pass, run the series' blocking checks once on the base (`convoy_gate`, or the
 project's gate commands run there) and save the run beside the spec as a repo-relative file, for
 example `<spec-stem>.base-gate.md`, a copy of the gate's output; never an absolute path outside the

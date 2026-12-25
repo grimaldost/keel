@@ -24,6 +24,10 @@ D1/D2 are deliberately B1/B2's shape: a record naming a reviewer and a terminal 
 to the cost of forging the other one; it does not prove the pass was blind, and that residual
 trust stays named rather than hidden (ADR-0002).
 
+D1 also asks that the review have a file of its own. The SERIES pass is a separate dispatch, and D1
+fails when `Series artifact:` and the certification's `Certification artifact:` name the same file:
+one pass that does both counts as the DESIGN pass only (SW85a).
+
 D3 asks for the run of the series' blocking checks on the base, recorded as a file the review
 names (`- **Base gate run:** <path>`). Certified by reading and first run by an implementer, those
 checks reached implementers red on a clean base, unable to run on the shell they met, or unable to
@@ -35,6 +39,7 @@ format belongs to the orchestrator that runs it, so the method gates the review'
 the reviewer read is named in the record rather than parsed here.
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -43,6 +48,7 @@ from keel.check_ready import (
     _field,
     _find_section,
     _first_path_token,
+    _mask_fenced,
     _read_spec_text,
     _resolve_base,
     _split_top_sections,
@@ -161,6 +167,41 @@ def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
     return violations
 
 
+def _check_own_artifact(text: str, spec_path: Path) -> list[Violation]:
+    """D1: the series artifact is not the file the certification names.
+
+    Both fields are read from `text` with fenced text masked, as B2 reads the certification's.
+    Silent when either file is absent, which D2 or B2 reports, or cannot be read (`OSError`).
+    """
+    sections = _split_top_sections(_mask_fenced(text))
+    cert = _find_section(sections, 'pre-mortem', 'certification') or ''
+    series_ref = _first_path_token(_field(_series_review(cert) or '', 'series artifact'))
+    cert_ref = _first_path_token(_field(cert, 'certification artifact'))
+    if not series_ref or not cert_ref:
+        return []
+    base = _resolve_base(spec_path)
+    series, certification = base / series_ref, base / cert_ref
+    try:
+        same = (
+            series.is_file() and certification.is_file() and os.path.samefile(series, certification)
+        )
+    except OSError:
+        return []
+    if not same:
+        return []
+    other = f' (the certification spells it `{cert_ref}`)' if cert_ref != series_ref else ''
+    return [
+        Violation(
+            WHERE,
+            f"`Series artifact:` and the certification's `Certification artifact:` both name "
+            f'`{series_ref}`{other}: one pass counts as the DESIGN pass only. Run a separate '
+            'dispatch over the generated series, save its output to its own file and name that '
+            'file in `- **Series artifact:** <path>`.',
+            'D1',
+        )
+    ]
+
+
 def _check_artifact(review: str, spec_path: Path) -> list[Violation]:
     """D2: the named artifact exists, is a saved pass, and its verdict agrees with the record."""
     ref = _first_path_token(_field(review, 'series artifact'))
@@ -255,6 +296,7 @@ def check_decomposition(spec_path: Path) -> GateResult:
     if not relaxed:
         violations += _check_record(review, _field(cert or '', 'reviewer'))
         if review is not None:
+            violations += _check_own_artifact(text, spec_path)
             violations += _check_artifact(review, spec_path)
             violations += _check_base_run(review, spec_path)
 
