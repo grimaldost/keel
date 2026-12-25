@@ -5,6 +5,30 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Changed
+
+- **SW86c: `keel save-premortem --as <bare file name>` writes beside the spec**
+  (consumer-affecting). It used to write into the current folder. A value with a folder part,
+  `./name` included, still resolves from the current folder, and every message that names the
+  target now prints its absolute path.
+
+### Fixed
+
+- **SW86b: a refused `keel init` no longer points `AGENTS.md` at a bindings file that is not
+  there.** The line is appended only when `method-bindings.md` is in the target; otherwise init says
+  that no pointer was written. Exit codes are unchanged.
+- **SW86a: B1's and D1's messages no longer read as an authorship check.** B1's two messages state
+  the rule (a reviewer other than the author) and that the gate cannot check authorship, the second
+  one saying the `Reviewer:` field is missing or empty, and the grammar D1 quotes writes `<name>`
+  for the series reviewer. D1's message for an absent series review, the `decompose-check` help and
+  the README say that a review is or is not recorded, not that the series was or was not read.
+  Verdicts and check ids are unchanged.
+- **`keel check-ready` no longer exits with a traceback on an edited certified spec that ends in a
+  blank line or in the closing line of a fence.** The walk that reads `Edits sections:` expected as
+  many lines after fence masking as before it. `keel spec-hash` prints the same value as before.
+
 ## [0.27.1] - 2026-12-22
 
 A dependency patch: the December Dependabot round in one change. No gate, check, template or

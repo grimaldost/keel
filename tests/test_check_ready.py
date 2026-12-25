@@ -2382,6 +2382,40 @@ def test_the_reviewer_rejection_prints_the_line_it_parses_b1(tmp_path):
     assert any('- **Reviewer:**' in v.message for v in result.violations)
 
 
+@pytest.mark.parametrize(
+    ('spec', 'says'),
+    [
+        (
+            READY_SPEC.split('## Pre-mortem certification')[0],
+            (
+                'no "## Pre-mortem certification" block is recorded',
+                'a reviewer other than the author certifies the spec (ADR-0002)',
+            ),
+        ),
+        *(
+            (
+                READY_SPEC.replace('- **Reviewer:** review-panel (non-author)\n', line),
+                (
+                    'the `Reviewer:` field is missing or empty',
+                    '`- **Reviewer:** <name>`',
+                    'a reviewer other than the author certifies the spec (ADR-0002)',
+                ),
+            )
+            for line in ('- **Reviewer:**\n', '', '- **Reviewer (non-author):** Alice\n')
+        ),
+    ],
+    ids=['no-block', 'empty-reviewer', 'absent-line', 'parenthesised-label'],
+)
+def test_neither_b1_message_reads_as_an_authorship_check(tmp_path, spec, says):
+    result = check_spec_ready(_write(tmp_path, spec))
+    [message] = [
+        v.message for v in result.violations if v.check == 'B1' and 'Verdict' not in v.message
+    ]
+    for phrase in (*says, 'cannot check authorship'):
+        assert phrase in message
+    assert 'must be a non-author' not in message
+
+
 def test_the_concept_map_rejection_prints_its_header_a5(tmp_path):
     # A header whose module column does not name both words is read as a data row, and the gate
     # then complained that the word "Module" is not a path.

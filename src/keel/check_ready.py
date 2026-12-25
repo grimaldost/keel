@@ -268,7 +268,11 @@ def declared_amendment_edits(spec_path: Path) -> list[str]:
     refs: list[str] = []
     review_refs: list[str] = []
     in_amendment = in_cert = in_review = False
-    for masked, line in zip(_mask_fenced(raw).splitlines(), raw.splitlines(), strict=True):
+    raw_lines = raw.splitlines()
+    # By index over the masked lines, as `_hash_over` walks: masking drops a last line that is
+    # empty once masked (a final blank line or closing fence), so the two lists can differ.
+    for i, masked in enumerate(_mask_fenced(raw).splitlines()):
+        line = raw_lines[i]
         if re.match(r'^##[ \t]+\S', masked):
             in_amendment = _AMENDMENT_HEADING_RE.match(masked) is not None
             low = masked.lower()
@@ -2847,8 +2851,9 @@ def _check_premortem(cert_body: str | None) -> tuple[list[Violation], list[Warni
         return [
             Violation(
                 'Pre-mortem certification',
-                'no "## Pre-mortem certification" block; a non-author pre-mortem '
-                'must certify the spec (ADR-0002).',
+                'no "## Pre-mortem certification" block is recorded; the rule is that a reviewer '
+                'other than the author certifies the spec (ADR-0002). This gate reads the record '
+                'and cannot check authorship.',
                 'B1',
             )
         ], []
@@ -2914,9 +2919,11 @@ def _check_premortem(cert_body: str | None) -> tuple[list[Violation], list[Warni
         violations.append(
             Violation(
                 'Pre-mortem certification',
-                'pre-mortem certification names no reviewer (must be a non-author) — the line '
-                'this gate parses is `- **Reviewer:** <name> (non-author)`, the label without a '
-                'parenthesis of its own.',
+                'pre-mortem certification: the `Reviewer:` field is missing or empty — the line '
+                'this gate parses is `- **Reviewer:** <name>`, the label without a parenthesis of '
+                'its own. '
+                'The rule that a reviewer other than the author certifies the spec (ADR-0002) is '
+                "the author's to keep: this gate cannot check authorship.",
                 'B1',
             )
         )

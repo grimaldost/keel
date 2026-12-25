@@ -169,3 +169,43 @@ def test_the_method_line_names_no_consumer_toolkit():
     from keel.cli import _agents_pointer_line
 
     assert _agents_pointer_line('docs/method/method-bindings.md') == POINTER
+
+
+def _refused_without_bindings(isolated: Path, monkeypatch: pytest.MonkeyPatch, agents: str):
+    """A target the kit cannot be copied into (it has a README.md) and no bindings file."""
+    root = isolated / 'project'
+    (root / 'docs').mkdir(parents=True)
+    _git_init(root)
+    (root / 'docs' / 'README.md').write_text('# Docs\n', encoding='utf-8')
+    (root / 'AGENTS.md').write_bytes(agents.encode('utf-8'))
+    monkeypatch.chdir(root)
+
+    result = runner.invoke(app, ['init', 'docs'])
+    assert result.exit_code == 2, result.output
+    assert not (root / 'docs' / 'method-bindings.md').exists()
+    assert (root / 'AGENTS.md').read_bytes() == agents.encode('utf-8')
+    return result
+
+
+def test_a_refused_init_writes_no_pointer_to_an_absent_bindings_file(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+):
+    result = _refused_without_bindings(isolated, monkeypatch, AGENTS)
+    assert 'no pointer was written' in result.output.lower()
+    assert 'method-bindings.md' in result.output.split('No pointer was written')[-1]
+
+
+def test_a_line_already_present_is_reported_before_the_missing_bindings_file(
+    isolated: Path, monkeypatch: pytest.MonkeyPatch
+):
+    carried = f'{AGENTS}{POINTER.replace("docs/method/", "docs/")}\n'
+    result = _refused_without_bindings(isolated, monkeypatch, carried)
+    assert 'unchanged' in result.output
+
+
+def test_the_cli_reference_says_when_the_pointer_is_written():
+    reference = Path(__file__).resolve().parents[1] / 'docs' / 'cli-reference.md'
+    rows = reference.read_text(encoding='utf-8').splitlines()
+    row = next(ln for ln in rows if ln.startswith('| `keel init '))
+    assert 'only when the bindings file exists' in row
+    assert 'no pointer is written' in row

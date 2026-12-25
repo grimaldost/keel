@@ -1,4 +1,4 @@
-"""The Decompose exit gate: the generated series was reviewed before anything ran it.
+"""The Decompose exit gate: a review of the generated series is recorded before anything runs it.
 
 keel gates the spec and had no gate on its own executable output. The evidence is the corpus's
 one controlled measurement: ten reviewers over a generated series returned 16 BLOCKER, 18 MAJOR
@@ -19,7 +19,7 @@ W2 trap, where the gate's advice defeated the gate. The field labels are prefixe
 reviewer:`, not a second `Reviewer:`) so B1's one-verdict-per-block rule still reads exactly one
 Verdict line and neither check can pick up the other's field.
 
-D1/D2 are deliberately B1/B2's shape: a record naming a non-author reviewer and a terminal verdict
+D1/D2 are deliberately B1/B2's shape: a record naming a reviewer and a terminal verdict
 (D1), and a saved artifact that agrees with it (D2). That raises the cost of forging this review
 to the cost of forging the other one; it does not prove the pass was blind, and that residual
 trust stays named rather than hidden (ADR-0002).
@@ -59,7 +59,7 @@ _TERMINAL = ('CERTIFIED', 'CONDITIONAL-CERTIFY')
 # iteration in one rite, each costing its own run-read-fix cycle (0.19.0).
 _GRAMMAR = (
     'a `### Series review` sub-block of `## Pre-mortem certification` carrying '
-    '`- **Series reviewer:** <non-author>`, `- **Series verdict:** CERTIFIED` (or '
+    '`- **Series reviewer:** <name>`, `- **Series verdict:** CERTIFIED` (or '
     '`CONDITIONAL-CERTIFY`) and `- **Series artifact:** <path>`, each on a line of its own'
 )
 
@@ -102,9 +102,9 @@ def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
         return [
             Violation(
                 WHERE,
-                'no series review is recorded: the decomposition this spec produced has not been '
-                'read by a fresh reviewer, which is the defect class a spec pre-mortem '
-                f'structurally cannot reach. The gate parses {_GRAMMAR}.',
+                'no series review is recorded: the rule is that a fresh reviewer reads the '
+                'decomposition this spec produced, since a spec pre-mortem structurally cannot '
+                f'reach that defect class. The gate parses {_GRAMMAR}.',
                 'D1',
             )
         ]
@@ -237,7 +237,7 @@ def _check_base_run(review: str, spec_path: Path) -> list[Violation]:
 
 
 def check_decomposition(spec_path: Path) -> GateResult:
-    """Assert the generated series was reviewed, by a named non-author, before execution.
+    """Assert a review of the generated series, by a named reviewer, is recorded before execution.
 
     Returns a `GateResult` in `check_spec_ready`'s own contract: pass with no violations, and one
     `Probe` per D-check whose `candidates` is 0 exactly when the spec declares that this boundary
