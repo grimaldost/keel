@@ -1027,6 +1027,9 @@ def _point_agents_md(target: Path) -> str:
     text = raw.decode('utf-8', errors='replace')
     if any('keel method' in line and bindings in line for line in text.splitlines()):
         return f'{agents} already names the keel method and {bindings}; unchanged.'
+    if not (target / 'method-bindings.md').is_file():
+        # A refused copy can leave no bindings file, and the line would point at nothing (SW86b).
+        return f'No pointer was written: method-bindings.md is not in {target}.'
     newline = b'\r\n' if b'\r\n' in raw else b'\n'
     addition = _agents_pointer_line(bindings).encode('utf-8') + newline
     if raw and not raw.endswith(b'\n'):

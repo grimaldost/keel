@@ -14,6 +14,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `./name` included, still resolves from the current folder, and every message that names the
   target now prints its absolute path.
 
+### Fixed
+
+- **SW86b: a refused `keel init` no longer points `AGENTS.md` at a bindings file that is not
+  there.** The line is appended only when `method-bindings.md` is in the target; otherwise init says
+  that no pointer was written. Exit codes are unchanged.
+
 ## [0.27.1] - 2026-12-22
 
 A dependency patch: the December Dependabot round in one change. No gate, check, template or
