@@ -146,7 +146,7 @@ These operating notes carry sharpening 5 into practice:
   17% of a pre-mortem round, three of them structural defects seven spec rounds could not reach.
   The SERIES pass carries its own first-class checklist (`pre-mortem-prompt.md`): base-branch
   content reality, per-PR gate × contract-test interactions, cross-prompt contract drift,
-  decomposition completeness. It is **not** blast-radius-scaled, which is what it was until the
+  decomposition completeness, held-out checks. It is **not** blast-radius-scaled, which is what it was until the
   measurement: a review a wave decides it does not need is a review nothing runs, and the sweep
   that exists while nothing invokes it is this repo's own most-repeated finding. A round that
   crosses no such boundary says so in the header (`Kind: single-change`,
