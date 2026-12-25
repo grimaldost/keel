@@ -183,6 +183,21 @@ def test_every_decompose_check_has_a_positive_control():
     assert covered == DECOMPOSE_CHECK_IDS, f'uncontrolled: {sorted(DECOMPOSE_CHECK_IDS - covered)}'
 
 
+def test_the_quoted_grammar_does_not_read_as_an_authorship_check(tmp_path):
+    spec = _materialize(tmp_path, ('### Series review\n\n', '### Not the review\n\n'))
+    [violation] = check_decomposition(spec).violations
+    assert '`- **Series reviewer:** <name>`' in violation.message
+    assert '<non-author>' not in violation.message
+
+
+def test_the_cli_reference_says_the_series_review_is_recorded():
+    reference = Path(__file__).resolve().parents[1] / 'docs' / 'cli-reference.md'
+    rows = reference.read_text(encoding='utf-8').splitlines()
+    row = next(ln for ln in rows if ln.startswith('| `keel decompose-check'))
+    assert 'is recorded before anything runs it' in row
+    assert 'non-author' not in row
+
+
 def test_a_base_gate_run_naming_no_file_fires_d3(tmp_path):
     # The record is a file the reviewer reads; a path to nothing is a run nobody can read back.
     spec = _materialize(tmp_path, None)
