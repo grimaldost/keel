@@ -93,8 +93,8 @@ every check; unfenced, it false-fails A3 or shadows the certification.*
 Only for an anchor that cannot resolve by design: its file is in a repository this gate cannot
 read, or a section of this spec moves the line it cites. A6 does not fail an anchor listed here
 by its exact `path:line` text, and a row that names no reason fails. On a certified spec, add the table
-as `### Anchor waivers` inside a `## Amendment` section instead, so the certified body does not
-change and W7 reports the addition.
+as `### Anchor waivers` inside the `## Amendments` section instead (its form is at the end of the
+certification section), so the certified body does not change and W7 reports the addition.
 
 | Anchor | Reason |
 |---|---|
@@ -219,6 +219,32 @@ that the named file exists.
 - **State reviewed:** <optional: as-design | as-built at <commit>>
 - **Amendment artifact:** <the saved amendment pass output's path>
 - **Edits sections:** <section numbers edited after the pass, if any; the latest dated subsection supersedes earlier ones>
+
+### Amendments
+
+A change made after the certification goes in a section of its own, right after this one. Copy the
+block below out of its fence when the first amendment is written, not before: a `## Amendments` section
+the certifying reviewer already read is certified content, and a later addition to it reads as W5,
+not W7.
+
+The gate parses three things. The heading is exactly `## Amendment` or `## Amendments`. The
+`Edits sections:` line lists the certified sections the amendment edits, each as `§N`, or `none`; every
+`§N` on that line counts, so it carries no other, and a bare number declares nothing. And
+`### Amendment review` above takes free text after its name, the latest one superseding the earlier.
+An amendment's own heading does not begin with `§N`, which the gate would read as that section. An
+amendment moves `keel spec-hash`; who approves which kind of change is the project's rule.
+
+```markdown
+## Amendments
+
+### Amendment <n> — <date>
+
+- **Edits sections:** <each edited section as §N, or none>
+- **Evidence:** <the run, report or line that motivates it>
+- **Written:** <before or after that evidence>
+
+<What changes, with its acceptance criterion.>
+```
 
 ---
 *Most Definition-of-Ready checks pass by construction here — numbered sections, per-section

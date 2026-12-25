@@ -15,7 +15,13 @@ import re
 import pytest
 from typer.testing import CliRunner
 
-from keel.check_ready import check_spec_ready, spec_hash, spec_hash_without_amendments
+from keel.check_ready import (
+    _AMENDMENT_HEADING_RE,
+    _mask_fenced,
+    check_spec_ready,
+    spec_hash,
+    spec_hash_without_amendments,
+)
 from keel.cli import app
 from keel.templates import templates_root
 from tests.test_check_ready import READY_SPEC
@@ -311,7 +317,7 @@ def _template_amendment_review(edits=None):
     """The template's own `### Amendment review` subsection, its Edits field filled when given."""
     template = (templates_root() / 'spec-template.md').read_text(encoding='utf-8')
     start = template.index('### Amendment review')
-    block = template[start : template.index(NL + '---', start)]
+    block = template[start : template.index(NL + '### Amendments', start)]
     if edits is None:
         return block
     block, count = _EDITS_FIELD_RE.subn(f'- **Edits sections:** {edits}', block)
@@ -451,3 +457,88 @@ def test_the_hash_of_a_spec_ending_in_a_blank_line_is_the_one_0_27_1_printed(tmp
     # and void every `Spec-hash:` recorded for such a spec.
     spec = _spec(tmp_path, tail=NOTES + '\n')
     assert spec_hash(spec) == 'bcb9f9de1c5fed79a56834de1e3dcd29013793315301bbbe9ff8e088c96f9ecc'
+
+
+# --- the amendment scaffold the template ships (SW69b) ---------------------------------------
+# The scaffold is a fenced block at the end of the certification section, copied out when the first
+# amendment is written. Both the section and the block are read from the shipped template, so the
+# documented form cannot drift from the one the gate reads.
+
+_SCAFFOLD_RE = re.compile(r'(?ms)^```markdown\n(## Amendments\n.*?)^```$')
+
+
+def test_the_template_ships_no_live_amendments_heading():
+    template = (templates_root() / 'spec-template.md').read_text(encoding='utf-8')
+    assert _SCAFFOLD_RE.search(template), 'spec-template.md ships no fenced amendment block'
+    assert _AMENDMENT_HEADING_RE.search(_mask_fenced(template)) is None
+
+
+def _certified_with_the_scaffold(tmp_path):
+    """A certified spec whose certification section is the stamped template's, block included.
+
+    The body is READY_SPEC's: the template's own body is all placeholders. The fields above the
+    block are filled as an author would fill them.
+    """
+    (tmp_path / '.git').mkdir()
+    spec = tmp_path / 'spec.md'
+    result = CliRunner().invoke(app, ['new-spec', str(spec)])
+    assert result.exit_code == 0, result.output
+    stamped = spec.read_text(encoding='utf-8')
+    certification = stamped[stamped.index(NL + '## Pre-mortem certification') :]
+    found = _SCAFFOLD_RE.search(certification)
+    assert found, 'spec-template.md ships no fenced amendment block'
+    fields, fence, rest = certification.partition(found.group(0))
+    fields = re.sub(r'(?m)^- \*\*(Operator|Base):\*\*.*\n', '', fields)
+    fields = re.sub(r'(?m)^(- \*\*[^*\n]+:\*\*) <.*>$', r'\1 none', fields)
+    for old, new in (
+        ('- **Reviewer:**', '- **Reviewer:** review-panel (non-author)'),
+        ('- **Verdict:** not yet certified', '- **Verdict:** CERTIFIED'),
+        ('- **Certification artifact:** none', '- **Certification artifact:** `spec.premortem.md`'),
+        ('— <date>, round <N>', '— 2026-01-01, round 1'),
+    ):
+        assert fields.count(old) == 1, old
+        fields = fields.replace(old, new)
+    body = READY_SPEC[: READY_SPEC.index('## Pre-mortem certification')]
+    spec.write_text(body + fields.lstrip(NL) + fence + rest, encoding='utf-8')
+    _certify(spec, spec_hash(spec))
+    assert not {'W5', 'W7'} & _warns(spec)
+    return spec, found.group(1)
+
+
+def _filled(block, edits):
+    for placeholder, value in (
+        ('<n>', '1'),
+        ('<date>', '2026-01-02'),
+        ('<each edited section as §N, or none>', edits),
+        ('<the run, report or line that motivates it>', 'a failing run'),
+        ('<before or after that evidence>', 'after'),
+        (
+            '<What changes, with its acceptance criterion.>',
+            'The widget gains a name. **Acceptance criterion:** `make()` returns a named widget.',
+        ),
+    ):
+        assert block.count(placeholder) == 1, placeholder
+        block = block.replace(placeholder, value)
+    return block
+
+
+def _check_amended(spec, block):
+    spec.write_text(spec.read_text(encoding='utf-8') + NL + block, encoding='utf-8')
+    result = CliRunner().invoke(app, ['check-ready', str(spec)])
+    assert result.exit_code == 0, (result.output, result.exception)
+
+
+def test_the_copied_amendment_block_reads_as_w7(tmp_path):
+    spec, block = _certified_with_the_scaffold(tmp_path)
+    _check_amended(spec, _filled(block, 'none'))
+    warns = _warns(spec)
+    assert 'W7' in warns and 'W5' not in warns
+
+
+def test_the_copied_block_names_a_declared_body_edit_in_w5(tmp_path):
+    spec, block = _certified_with_the_scaffold(tmp_path)
+    text = spec.read_text(encoding='utf-8')
+    assert 'Introduce' in text
+    spec.write_text(text.replace('Introduce', 'Rework'), encoding='utf-8')
+    _check_amended(spec, _filled(block, '§1'))
+    assert 'declared amendment editing §1 ' in _w5_message(spec)
