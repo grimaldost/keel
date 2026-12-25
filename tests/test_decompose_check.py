@@ -419,3 +419,41 @@ def test_a_check_never_fires_without_a_counted_candidate(tmp_path):
         result = check_decomposition(_materialize(tmp_path / mutant_id, edit, artifact))
         for probe in result.probes:
             assert probe.fired == 0 or probe.candidates > 0, (mutant_id, probe)
+
+
+def _flat(path: str) -> str:
+    """A repository file as one line, so a sentence is matched however it wraps."""
+    root = Path(__file__).resolve().parents[1]
+    return ' '.join((root / path).read_text(encoding='utf-8').split())
+
+
+def test_the_doctrine_says_the_two_passes_are_separate_dispatches():
+    assert (
+        'The two are separate dispatches: one pass that does both counts as the DESIGN pass only, '
+        'and D1 fails when both records name the same file. '
+        "The SERIES pass's input is the GENERATED series"
+    ) in _flat('docs/doctrine.md')
+
+
+def test_the_spec_template_opens_the_series_review_with_the_rule():
+    assert (
+        '### Series review The series is read in a dispatch of its own. One pass that does both '
+        'the DESIGN and the SERIES pass counts as the DESIGN pass only, and `keel decompose-check` '
+        'D1 fails when `Series artifact:` and `Certification artifact:` name the same file.'
+    ) in _flat('src/keel/templates/spec-template.md')
+
+
+@pytest.mark.parametrize(
+    ('path', 'phrase'),
+    [
+        (
+            'skills/apply-method/SKILL.md',
+            'the same `pre-mortem-review` agent, in a separate dispatch,',
+        ),
+        ('docs/getting-started.md', 'the same subagent, in a separate dispatch,'),
+        ('docs/plugin-reference.md', 'The same agent runs the SERIES pass in a separate dispatch'),
+        ('CONTRIBUTING.md', "The generated series' review is recorded before execution"),
+    ],
+)
+def test_the_pages_that_describe_the_series_pass_say_it_is_its_own(path, phrase):
+    assert phrase in _flat(path)

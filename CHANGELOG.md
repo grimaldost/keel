@@ -47,6 +47,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   field is read: a series artifact that is an earlier round of the certification, named in the
   trailing prose of the field, passes; so does a copy of the certifying pass under another name;
   and so does the file that the `### Amendment review` names.
+- **SW85b: the series review is a dispatch of its own.** The doctrine's two-pass note and the
+  spec template's Series review block say that one pass that does both the DESIGN and the SERIES
+  pass counts as the DESIGN pass only; the Decompose step of `skills/apply-method`,
+  `docs/getting-started.md` and `docs/plugin-reference.md` say the SERIES pass is a separate
+  dispatch. What it displaces: the reading in which one dispatch counts for both passes.
 
 ### Fixed
 
