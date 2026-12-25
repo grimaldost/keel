@@ -30,6 +30,19 @@ and `Spec-hash: <sha256>` of the spec **as reviewed**. The certification block g
 The `Certification artifact:` field leads with the LATEST round's file, because B2 reads the field's
 leading path token and ignores what follows, so earlier rounds are named after it.*
 
+*Note (2026-12-25): a saved amendment review also clears a `Spec-hash:` mismatch. W5 and W7 are
+silent when the latest `### Amendment review` of the certification reads `Amendment verdict:`
+CERTIFIED with its `Amendment reviewer:` filled, and the file its `Amendment artifact:` names ends
+on a CERTIFIED verdict line and records the current `Spec-hash`. Each of those three fields is
+written once, and no later subsection titles an amendment review another way. Anything less, or
+unreadable, leaves the warning. Two cases are excluded: an amendment pass that returned
+NEEDS-REVISION or
+CONDITIONAL-CERTIFY clears nothing, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The
+hash covers the whole spec, so a body edit that no `Edits sections:` line declares is cleared too,
+as a new certification artifact would clear it; that the reviewer read more than the amendment is
+not checked. W11 reads the certification artifact only, so an `Unverified-offline:` count in the
+amendment's pass is not reported.*
+
 `check-ready` B2 — **verify-when-present in 0.12.0**: when the certification names an artifact, B2
 fails the gate if the artifact is missing or carries no `PREMORTEM-VERDICT:` line, fails if the
 artifact's verdict token disagrees with the recorded `Verdict:`, and **WARNs** (not fails) when the
