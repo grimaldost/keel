@@ -840,6 +840,15 @@ def _field(body: str, name: str) -> str:
     return ''
 
 
+def _field_lines(body: str, name: str) -> list[str]:
+    """Every line of a block that writes the `name` field: two leave its value ambiguous."""
+    return [
+        line
+        for line in body.splitlines()
+        if re.match(rf'^[\-*\s]*{name}[\s*]*:', line, re.IGNORECASE)
+    ]
+
+
 _SPEC_KINDS = ('series', 'single-change')
 _DECLARE_SMALLER = (
     'add it, or — when this spec really is one change with nothing to decompose — declare '
@@ -2686,17 +2695,23 @@ _CLEARS_HASH_MISMATCH = (
 def _amendment_review_covers(cert_body: str, spec_path: Path, current_hash: str) -> bool:
     """SW70b: whether the latest `### Amendment review` records a saved CERTIFIED pass on this spec.
 
-    `cert_body` has its fenced text masked. Only the latest subsection is read. A condition that
-    fails, or cannot be read, returns False, which leaves W5 or W7 in place.
+    `cert_body` has its fenced text masked. Only the latest subsection naming an amendment review is
+    read. A condition that fails, or cannot be read, returns False, which leaves W5 or W7 in place.
     """
     reviews = [
-        body
+        (title, body)
         for title, body in _subsections(cert_body)
-        if re.match(r'amendment[ \t]+review\b', title, re.IGNORECASE)
+        if 'amendment' in title.lower() and 'review' in title.lower()
     ]
     if not reviews:
         return False
-    review = reviews[-1]
+    title, review = reviews[-1]
+    # Titled another way, the latest one counts and is not read, so no retraction is skipped.
+    if not re.match(r'amendment[ \t]+review\b', title, re.IGNORECASE):
+        return False
+    read = ('amendment verdict', 'amendment artifact', 'amendment reviewer')
+    if any(len(_field_lines(review, name)) != 1 for name in read):
+        return False
     ref = _first_path_token(_field(review, 'amendment artifact'))
     if (
         not ref
@@ -2915,11 +2930,7 @@ def _check_premortem(cert_body: str | None) -> tuple[list[Violation], list[Warni
         ], []
     violations: list[Violation] = []
     warnings: list[Warning] = []
-    verdict_lines = [
-        ln
-        for ln in cert_body.splitlines()
-        if re.match(r'^[\-*\s]*verdict[\s*]*:', ln, re.IGNORECASE)
-    ]
+    verdict_lines = _field_lines(cert_body, 'verdict')
     if len(verdict_lines) > 1:
         violations.append(
             Violation(

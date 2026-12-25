@@ -601,6 +601,50 @@ def test_w11_reads_the_certification_pass_with_a_covering_review(tmp_path):
     assert 'Unverified-offline: 2 ' in message
 
 
+# A later review the gate does not read as a subsection of its own, or a second line of one of the
+# three fields it reads: either way the latest review says two things.
+_SECOND_LINES = {
+    'verdict-in-the-list': '- **Amendment verdict:** NEEDS-REVISION\n',
+    'verdict-as-a-plain-line': '\nAmendment verdict: NEEDS-REVISION\n',
+    'artifact': '- **Amendment artifact:** `spec.amendment-r2.md`\n',
+    'reviewer': '- **Amendment reviewer:** another reviewer (non-author)\n',
+    **{
+        name: f'\n{marker}Amendment review — round 2\n\n- **Amendment verdict:** NEEDS-REVISION\n'
+        for name, marker in (
+            ('deeper-heading', '#### '),
+            ('indented-heading', ' ### '),
+            ('unspaced-heading', '###'),
+        )
+    },
+}
+
+
+@every_shape
+@pytest.mark.parametrize('second', list(_SECOND_LINES))
+def test_a_field_written_twice_clears_nothing(tmp_path, shape, second):
+    review = _review() + _SECOND_LINES[second]
+    spec = _changed_after_certification(tmp_path, shape, review)
+    _save_amendment_pass(spec)
+    (spec.parent / 'spec.amendment-r2.md').write_text(
+        f'Spec-hash: {spec_hash(spec)}{NL}{NL}PREMORTEM-VERDICT: NEEDS-REVISION{NL}',
+        encoding='utf-8',
+    )
+    _assert_stays(spec, shape)
+
+
+@every_shape
+@pytest.mark.parametrize(
+    'heading',
+    ['### Amendment re-review', '### **Amendment review** r2', '### Second amendment review'],
+)
+def test_a_later_review_titled_another_way_clears_nothing(tmp_path, shape, heading):
+    later = _review().replace('### Amendment review', heading)
+    assert heading in later
+    spec = _changed_after_certification(tmp_path, shape, _review() + later)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
 def _assert_clears(spec):
     result = CliRunner().invoke(app, ['check-ready', str(spec)])
     assert result.exit_code == 0, (result.output, result.exception)
@@ -649,6 +693,44 @@ def test_the_templates_own_review_fields_clear_when_filled(tmp_path, shape):
     block = block.replace('<date>', '2026-10-06').replace('<N>', '1')
     block = re.sub(r'(?m)^- \*\*State reviewed:\*\*.*\n', '', block)
     spec = _changed_after_certification(tmp_path, shape, NL + block)
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+@every_shape
+def test_the_pass_is_named_from_the_repository_root(tmp_path, shape):
+    review = _review().replace('`spec.', '`docs/design/spec.')
+    spec = _changed_after_certification(tmp_path, shape, review)
+    folder = tmp_path / 'docs' / 'design'
+    folder.mkdir(parents=True)
+    (tmp_path / 'spec.premortem.md').rename(folder / 'spec.premortem.md')
+    spec = spec.rename(folder / 'spec.md')
+    text = spec.read_text(encoding='utf-8')
+    assert text.count('`spec.premortem.md`') == 1
+    text = text.replace('`spec.premortem.md`', '`docs/design/spec.premortem.md`')
+    spec.write_text(text, encoding='utf-8')
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+@every_shape
+@pytest.mark.parametrize('written', [str.upper, '`{}`'.format], ids=['upper-case', 'backticked'])
+def test_the_recorded_hash_is_read_in_either_form(tmp_path, shape, written):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    recorded = written(spec_hash(spec))
+    assert recorded != spec_hash(spec)
+    _save_amendment_pass(spec, recorded=recorded)
+    _assert_clears(spec)
+
+
+@every_shape
+def test_an_operator_line_under_a_certified_verdict_still_clears(tmp_path, shape):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    text = spec.read_text(encoding='utf-8')
+    verdict = '- **Verdict:** CERTIFIED'
+    assert text.count(verdict) == 1
+    text = text.replace(verdict, f'{verdict}{NL}- **Operator:** A. Owner')
+    spec.write_text(text, encoding='utf-8')
     _save_amendment_pass(spec)
     _assert_clears(spec)
 

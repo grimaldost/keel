@@ -77,7 +77,8 @@ artifact, which surfaces as a one-time wave of W5 "certified against an earlier 
 warnings — expected, not a defect, and a new pass on the current spec clears it. Two records may
 name that pass: the certification's `Certification artifact:`, or, except on an operator-accepted
 CONDITIONAL-CERTIFY, the `Amendment artifact:` of the latest `### Amendment review`, when the pass
-and that review's `Amendment verdict:` are both CERTIFIED and its `Amendment reviewer:` is filled.
+and that review's `Amendment verdict:` are both CERTIFIED, its `Amendment reviewer:` is filled, each
+of those three fields is written once, and no later subsection titles an amendment review another way.
 0.14.0 → 0.15.0 is such a change: the header `Status:` line left the hashed span, so that W2's
 advice ("update the Status field") stopped invalidating the certification the same run had just
 verified.

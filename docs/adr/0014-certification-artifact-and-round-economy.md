@@ -33,8 +33,10 @@ leading path token and ignores what follows, so earlier rounds are named after i
 *Note (2026-12-25): a saved amendment review also clears a `Spec-hash:` mismatch. W5 and W7 are
 silent when the latest `### Amendment review` of the certification reads `Amendment verdict:`
 CERTIFIED with its `Amendment reviewer:` filled, and the file its `Amendment artifact:` names ends
-on a CERTIFIED verdict line and records the current `Spec-hash`; anything less, or unreadable,
-leaves the warning. Two cases are excluded: an amendment pass that returned NEEDS-REVISION or
+on a CERTIFIED verdict line and records the current `Spec-hash`. Each of those three fields is
+written once, and no later subsection titles an amendment review another way. Anything less, or
+unreadable, leaves the warning. Two cases are excluded: an amendment pass that returned
+NEEDS-REVISION or
 CONDITIONAL-CERTIFY clears nothing, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The
 hash covers the whole spec, so a body edit that no `Edits sections:` line declares is cleared too,
 as a new certification artifact would clear it; that the reviewer read more than the amendment is
