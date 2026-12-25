@@ -15,10 +15,12 @@ step and holds the contract a hand copy kept breaking:
 """
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from keel.check_ready import spec_hash
@@ -236,3 +238,79 @@ def test_the_caller_docs_prefer_a_file_or_transcript_source_over_stdin():
     for path in (ROOT / 'skills' / 'apply-method' / 'SKILL.md', ROOT / 'docs' / 'cli-reference.md'):
         text = ' '.join(path.read_text(encoding='utf-8').split())
         assert '$OutputEncoding' in text, path.relative_to(ROOT)
+
+
+def _bare_name_setup(tmp_path: Path, monkeypatch, first_line: str) -> tuple[Path, Path, Path]:
+    """A spec in `design/`, a pass outside it, and the run made from an empty third folder."""
+    design = tmp_path / 'design'
+    design.mkdir()
+    spec, _ = _setup(design)
+    source = tmp_path / 'pass.txt'
+    source.write_bytes(_pass(first_line).encode('utf-8'))
+    elsewhere = tmp_path / 'elsewhere'
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    return spec, source, elsewhere
+
+
+def _save(spec: Path, source: Path, name: str):
+    return runner.invoke(app, ['save-premortem', str(spec), str(source), '--as', name])
+
+
+def test_a_bare_name_is_written_beside_the_spec(tmp_path, monkeypatch):
+    spec, source, elsewhere = _bare_name_setup(tmp_path, monkeypatch, 'spec.premortem.md')
+    result = _save(spec, source, 'spec.premortem.md')
+    assert result.exit_code == 0, result.output
+    out = spec.parent / 'spec.premortem.md'
+    assert out.read_bytes() == _expected(spec, _pass('spec.premortem.md'))
+    assert list(elsewhere.iterdir()) == []
+    assert f'saved {os.path.abspath(out)} (Spec-hash: ' in result.output
+
+
+@pytest.mark.parametrize('name', ['./spec.premortem.md', 'sub/spec.premortem.md'])
+def test_a_name_with_a_folder_part_resolves_from_the_current_folder(tmp_path, monkeypatch, name):
+    spec, source, elsewhere = _bare_name_setup(tmp_path, monkeypatch, 'spec.premortem.md')
+    (elsewhere / 'sub').mkdir()
+    result = _save(spec, source, name)
+    assert result.exit_code == 0, result.output
+    assert (elsewhere / name).is_file()
+    assert not (spec.parent / 'spec.premortem.md').exists()
+    assert f'saved {os.path.abspath(name)} (Spec-hash: ' in result.output
+
+
+def test_a_bare_name_that_exists_beside_the_spec_is_refused(tmp_path, monkeypatch):
+    spec, source, elsewhere = _bare_name_setup(tmp_path, monkeypatch, 'spec.premortem.md')
+    out = spec.parent / 'spec.premortem.md'
+    out.write_bytes(b'already here\n')
+    result = _save(spec, source, 'spec.premortem.md')
+    assert result.exit_code == 1, result.output
+    assert f'{os.path.abspath(out)} already exists' in result.output
+    assert out.read_bytes() == b'already here\n'
+    assert list(elsewhere.iterdir()) == []
+
+
+def test_the_first_line_refusal_names_the_file_and_gives_its_absolute_path(tmp_path, monkeypatch):
+    spec, source, _ = _bare_name_setup(tmp_path, monkeypatch, 'spec.premortem-r2.md')
+    result = _save(spec, source, 'spec.premortem.md')
+    out = spec.parent / 'spec.premortem.md'
+    assert result.exit_code == 1, result.output
+    assert 'does not name spec.premortem.md on its first line' in result.output
+    assert os.path.abspath(out) in result.output
+    assert not out.exists()
+
+
+def test_an_unwritable_target_is_named_by_its_absolute_path(tmp_path, monkeypatch):
+    spec, source, _ = _bare_name_setup(tmp_path, monkeypatch, 'spec.premortem.md')
+    result = _save(spec, source, 'absent/spec.premortem.md')
+    assert result.exit_code == 2, result.output
+    assert f'{os.path.abspath("absent/spec.premortem.md")} cannot be written' in result.output
+
+
+def test_the_docs_say_where_a_bare_name_lands():
+    reference = (ROOT / 'docs' / 'cli-reference.md').read_text(encoding='utf-8')
+    row = next(ln for ln in reference.splitlines() if ln.startswith('| `keel save-premortem'))
+    assert 'beside the spec' in row and 'absolute path' in row
+    skill = (ROOT / 'skills' / 'apply-method' / 'SKILL.md').read_text(encoding='utf-8')
+    assert 'beside the spec' in ' '.join(skill.split()).split('- **Decompose')[0]
+    help_text = runner.invoke(app, ['save-premortem', '--help'], env={'COLUMNS': '200'}).output
+    assert 'beside the spec' in ' '.join(help_text.replace('│', ' ').split())

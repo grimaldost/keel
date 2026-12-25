@@ -844,7 +844,10 @@ def _last_handback(transcript: str) -> str | None:
 
 
 _SAVE_AS_OPTION = typer.Option(
-    ..., '--as', metavar='PATH', help='The file to write; it must not exist.'
+    ...,
+    '--as',
+    metavar='PATH',
+    help='The file to write; it must not exist. A bare file name is written beside the spec.',
 )
 
 
@@ -854,7 +857,7 @@ def save_premortem_cmd(
     source: str = typer.Argument(
         ..., help='The pass: a file, `-` for stdin, or a subagent transcript (.jsonl).'
     ),
-    target: Path = _SAVE_AS_OPTION,
+    target: str = _SAVE_AS_OPTION,
 ) -> None:
     """Save a pre-mortem pass verbatim under its `Spec-hash:` header (B2's artifact)."""
     try:
@@ -886,11 +889,17 @@ def save_premortem_cmd(
             )
         )
         raise typer.Exit(code=2) from exc
+    # SW86c: a bare name is written beside the spec. The test reads the text as typed, since
+    # `Path` drops the `./` that asks for the current folder.
+    path = Path(target) if os.path.dirname(target) else spec.parent / target
+    shown = os.path.abspath(path)
+    name = Path(target).name
     first_line = text.split('\n', 1)[0]
-    if target.name not in first_line:
+    if name not in first_line:
         typer.echo(
             format_error(
-                what=f'The pass does not name {target.name} on its first line; nothing written.',
+                what=f'The pass does not name {name} on its first line; nothing written to '
+                f'{shown}.',
                 why='A pass names its save path on its first line (SW12), so a pass meant for '
                 f'another round or file cannot land here. Its first line reads: {first_line!r}.',
                 fix='Save it under the path its first line names, or name this path in the '
@@ -899,12 +908,12 @@ def save_premortem_cmd(
         )
         raise typer.Exit(code=1)
     try:
-        with open(target, 'xb') as handle:
+        with open(path, 'xb') as handle:
             handle.write(f'Spec-hash: {digest}\n\n{text}'.encode())
     except FileExistsError as exc:
         typer.echo(
             format_error(
-                what=f'{target} already exists; nothing written.',
+                what=f'{shown} already exists; nothing written.',
                 why='A saved pass is the record (B2), and save-premortem never overwrites one.',
                 fix='A later round saves to `<spec-stem>.premortem-r<N>.md`.',
             )
@@ -913,13 +922,13 @@ def save_premortem_cmd(
     except OSError as exc:
         typer.echo(
             format_error(
-                what=f'{target} cannot be written.',
+                what=f'{shown} cannot be written.',
                 why=f'The save failed ({exc}).',
                 fix='Pass a path in an existing, writable folder.',
             )
         )
         raise typer.Exit(code=2) from exc
-    typer.echo(f'saved {target} (Spec-hash: {digest})')
+    typer.echo(f'saved {shown} (Spec-hash: {digest})')
 
 
 @app.command('survey')

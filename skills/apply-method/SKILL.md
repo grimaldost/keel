@@ -58,9 +58,10 @@ Follow the phases; the gates are the load-bearing part:
   the spec unless that output reports `not bound` or an error (then paste nothing, and the
   reviewer raises no noun findings) — fold the findings back in, save its returned output verbatim
   with `keel save-premortem <spec> <source> --as <spec-stem>.premortem[-r<N>].md` after the last
-  fold the pass read (it writes the `Spec-hash:` header; pass the subagent transcript or a file as
-  `<source>` rather than `-` for stdin, since a Windows PowerShell pipe re-encodes stdin unless
-  `$OutputEncoding` is UTF-8), and record the certification block, `Post-fold coherence:` included,
+  fold the pass read (it writes the `Spec-hash:` header; a bare file name, here and in the series
+  save below, lands beside the spec; pass the subagent transcript or a file as `<source>` rather
+  than `-` for stdin, since a Windows PowerShell pipe re-encodes stdin unless `$OutputEncoding` is
+  UTF-8), and record the certification block, `Post-fold coherence:` included,
   naming that file (B2). The full `keel check-ready` passes only once that certification is
   recorded (Part A + Part B, B1) — a spec is not ready to decompose until it does.
 - **Decompose → the series gate.** One PR per spec section (`spec-template.md` has the PR↔section

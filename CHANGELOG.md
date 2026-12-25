@@ -5,6 +5,15 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Changed
+
+- **SW86c: `keel save-premortem --as <bare file name>` writes beside the spec**
+  (consumer-affecting). It used to write into the current folder. A value with a folder part,
+  `./name` included, still resolves from the current folder, and every message that names the
+  target now prints its absolute path.
+
 ## [0.27.1] - 2026-12-22
 
 A dependency patch: the December Dependabot round in one change. No gate, check, template or
