@@ -596,3 +596,26 @@ def test_a_fenced_reviewer_line_is_not_the_certifier(tmp_path):
     sample = '```markdown\n- **Reviewer:** a second non-author\n```\n'
     result = check_decomposition(_materialize(tmp_path, (reviewer, sample + reviewer)))
     assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_base_gate_run_written_only_in_a_fence_is_not_read(tmp_path):
+    line = '- **Base gate run:** sample.base-gate.md\n'
+    spec = _materialize(tmp_path, (line, f'```markdown\n{line}```\n'))
+    assert [v.check for v in check_decomposition(spec).violations] == ['D3']
+
+
+@pytest.mark.parametrize('closer', ['```\n', ''], ids=['closed-inside', 'never-closed'])
+def test_a_fence_opened_above_the_section_hides_the_record(tmp_path, closer):
+    heading = '## Pre-mortem certification\n'
+    spec = _materialize(tmp_path, (heading, f'```markdown\n{heading}'))
+    spec.write_text(spec.read_text(encoding='utf-8') + closer, encoding='utf-8')
+    [violation] = check_decomposition(spec).violations
+    assert violation.check == 'D1'
+    assert 'no series review is recorded' in violation.message
+
+
+def test_a_fenced_sample_certification_section_is_not_the_one_read(tmp_path):
+    heading = '## Pre-mortem certification\n'
+    sample = f'```markdown\n{heading}\n- **Reviewer:** a sample\n```\n\n'
+    result = check_decomposition(_materialize(tmp_path, (heading, sample + heading)))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
