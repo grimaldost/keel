@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from keel import __version__
+from keel import __version__, check_ready
 from keel.check_ready import check_spec_ready, spec_hash
 from keel.models import RETIRED_CHECK_IDS
 from keel.templates import templates_root
@@ -540,13 +540,6 @@ def _wrapped(tmp_path, cite: str):
     return check_spec_ready(_write(tmp_path, spec))
 
 
-def test_a_wrong_snippet_wrapped_to_the_next_line_fails_a6(tmp_path):
-    # SW68a: a snippet that opens the line right after an anchor ending its line is the snippet
-    # the sheet promises to check; before, it was never compared and the anchor passed.
-    result = _wrapped(tmp_path, 'See `mod.py:2`\n`return 42` for the body.')
-    assert [v.where for v in result.violations if v.check == 'A6'] == ['mod.py:2']
-
-
 def test_a_wrong_wrapped_snippet_fails_a6_in_a_crlf_spec(tmp_path):
     # Written as bytes: on Windows, write_text would turn \r\n into \r\r\n, a blank line.
     (tmp_path / '.git').mkdir()
@@ -565,30 +558,130 @@ def test_a_right_snippet_wrapped_to_the_next_line_passes_a6(tmp_path):
     assert result.passed, [v.message for v in result.violations]
 
 
-def test_a_code_term_opening_the_next_sentence_is_not_a_snippet_a6(tmp_path):
-    # SW68a's negative control: the anchor's line ends its sentence, so the backticked term that
-    # opens the next line starts a new sentence and is never read as the anchor's snippet.
-    result = _wrapped(tmp_path, 'See `mod.py:2`.\n`return 42` is unchanged.')
-    assert result.passed, [v.message for v in result.violations]
+_ANCHOR_POSITIONS = {
+    'same line': 'See `mod.py:2` `{}` for the body.',
+    'next line': 'See `mod.py:2`\n`{}` for the body.',
+    'after a full stop': 'See `mod.py:2`.\n`{}` is unchanged.',
+    'after a blank line': 'See `mod.py:2`\n\n`{}` is unchanged.',
+    'under a heading': '\n\n#### The body `mod.py:2`\n`{}` is unchanged.',
+}
+
+# Each second token in each position after a first anchor `mod.py:2`, with the snippet A6 reads
+# there, or None. A snippet sits on the anchor's line, or opens the next line when the anchor ends
+# its own (SW68a). Another anchor, a range or a `host:port` is never one, nor is a code term that
+# starts a new sentence or block: after a full stop, a blank line or a heading.
+_ANCHOR_SHAPES = (
+    ('mod.py:3', 'same line', None),
+    ('mod.py:3', 'next line', None),
+    ('mod.py:3', 'after a full stop', None),
+    ('mod.py:3', 'after a blank line', None),
+    ('mod.py:3', 'under a heading', None),
+    ('mod.py:2-3', 'same line', None),
+    ('mod.py:2-3', 'next line', None),
+    ('mod.py:2-3', 'after a full stop', None),
+    ('mod.py:2-3', 'after a blank line', None),
+    ('mod.py:2-3', 'under a heading', None),
+    ('localhost:8080', 'same line', None),
+    ('localhost:8080', 'next line', None),
+    ('localhost:8080', 'after a full stop', None),
+    ('localhost:8080', 'after a blank line', None),
+    ('localhost:8080', 'under a heading', None),
+    ('return 42', 'same line', 'return 42'),
+    ('return 42', 'next line', 'return 42'),
+    ('return 42', 'after a full stop', None),
+    ('return 42', 'after a blank line', None),
+    ('return 42', 'under a heading', None),
+)
 
 
-def test_a_code_term_after_a_blank_line_is_not_a_snippet_a6(tmp_path):
-    result = _wrapped(tmp_path, 'See `mod.py:2`\n\n`return 42` is unchanged.')
-    assert result.passed, [v.message for v in result.violations]
+def _shape_violations(tmp_path, token: str, position: str):
+    return _wrapped(tmp_path, _ANCHOR_POSITIONS[position].format(token)).violations
 
 
-def test_a_range_anchor_opening_the_next_line_is_not_a_snippet_a6(tmp_path):
-    # A range anchor is a citation of its own, never the previous anchor's snippet; read as one, it
-    # failed a spec whose two citations were both right (found by the blind review).
-    result = _wrapped(tmp_path, 'See `mod.py:2`\n`mod.py:2-3` holds the body.')
-    assert result.passed, [v.message for v in result.violations]
+def _is_stated_shape(violations, snippet: str | None) -> bool:
+    if snippet is None:
+        return not violations
+    return [(v.check, v.where) for v in violations] == [('A6', 'mod.py:2')] and (
+        repr(snippet) in violations[0].message
+    )
 
 
-def test_a_code_term_under_a_heading_anchor_is_not_a_snippet_a6(tmp_path):
-    # A heading is a block of one line, so the code term opening the line under it starts the next
-    # block, not the heading anchor's wrapped snippet.
-    result = _wrapped(tmp_path, '\n\n#### The body `mod.py:2`\n`return 42` is unchanged.')
-    assert result.passed, [v.message for v in result.violations]
+@pytest.mark.parametrize(('token', 'position', 'snippet'), _ANCHOR_SHAPES)
+def test_anchor_shape_by_position(tmp_path, token, position, snippet):
+    violations = _shape_violations(tmp_path, token, position)
+    assert _is_stated_shape(violations, snippet), [
+        (v.check, v.where, v.message) for v in violations
+    ]
+
+
+@pytest.mark.parametrize(
+    ('fragment', 'changed', 'expected'),
+    [
+        (
+            r'(?:-\d+)?',
+            '',
+            {('mod.py:2-3', 'same line'), ('mod.py:2-3', 'next line')},
+        ),
+        (
+            r'(?!\S*:\d+(?:-\d+)?`)',
+            '',
+            {
+                ('mod.py:3', 'same line'),
+                ('mod.py:3', 'next line'),
+                ('mod.py:2-3', 'same line'),
+                ('mod.py:2-3', 'next line'),
+                ('localhost:8080', 'same line'),
+                ('localhost:8080', 'next line'),
+            },
+        ),
+        (r'[ \t]*\r?\n', r'\.?[ \t]*\r?\n', {('return 42', 'after a full stop')}),
+        (r'\r?\n[ \t]*', r'\r?\n\s*', {('return 42', 'after a blank line')}),
+        (None, None, {('return 42', 'under a heading')}),
+    ],
+    ids=[
+        'range-not-excluded',
+        'no-exclusion',
+        'after-a-full-stop',
+        'after-a-blank-line',
+        'no-heading-rule',
+    ],
+)
+def test_anchor_shape_table_bites(tmp_path, monkeypatch, fragment, changed, expected):
+    if fragment is None:
+        monkeypatch.setattr(check_ready, '_wrapped_under_heading', lambda text, match: False)
+    else:
+        pattern = check_ready._ANCHOR_RE.pattern
+        assert pattern.count(fragment) == 1
+        altered = re.compile(pattern.replace(fragment, changed))
+        monkeypatch.setattr(check_ready, '_ANCHOR_RE', altered)
+    missed = set()
+    for index, (token, position, snippet) in enumerate(_ANCHOR_SHAPES):
+        row_path = tmp_path / str(index)
+        row_path.mkdir()
+        if not _is_stated_shape(_shape_violations(row_path, token, position), snippet):
+            missed.add((token, position))
+    assert missed == expected
+
+
+# `_LEDGER_ANCHOR_RE` over one fold-ledger cell: (path, first line, range end, snippet). The
+# expression ends at the cell's end, so a second anchor in the same cell is read as the first one's
+# snippet and the row fails A12. That is today's reading: recorded here, not endorsed.
+@pytest.mark.parametrize(
+    ('cell', 'groups'),
+    [
+        ('`mod.py:3`', ('mod.py', '3', None, None)),
+        ('`mod.py:2-3`', ('mod.py', '2', '3', None)),
+        ('`localhost:8080`', None),
+        ('`return 42`', None),
+        ('`mod.py:2` `mod.py:3`', ('mod.py', '2', None, 'mod.py:3')),
+        ('`mod.py:2` `mod.py:2-3`', ('mod.py', '2', None, 'mod.py:2-3')),
+        ('`mod.py:2` `localhost:8080`', ('mod.py', '2', None, 'localhost:8080')),
+        ('`mod.py:2` `return 42`', ('mod.py', '2', None, 'return 42')),
+    ],
+)
+def test_ledger_anchor_shape(cell, groups):
+    match = check_ready._LEDGER_ANCHOR_RE.match(cell)
+    assert (match.groups() if match else None) == groups
 
 
 def test_dotfile_anchor_resolves_passes_a6(tmp_path):
