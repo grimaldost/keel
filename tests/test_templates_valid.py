@@ -44,6 +44,7 @@ REQUIRED_SECTIONS = {
         'Release notes in wave',  # followed the fact here from spec-template.md (T0.5)
         'attacked that boundary with cases of their own',
         'ran once on the commit that merges',
+        'a saved pre-mortem pass never is',
     ],
     'pre-mortem-profiles.md': [
         'Experiment design (Part B)',
