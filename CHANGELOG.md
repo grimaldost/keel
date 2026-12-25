@@ -22,6 +22,9 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **SW86a: B1's and D1's messages no longer read as an authorship check.** B1's two messages state
   the rule (a reviewer other than the author) and that the gate cannot check authorship, and the
   grammar D1 quotes writes `<name>` for the series reviewer. Verdicts and check ids are unchanged.
+- **`keel check-ready` no longer exits with a traceback on an edited certified spec that ends in a
+  blank line or in the closing line of a fence.** The walk that reads `Edits sections:` expected as
+  many lines after fence masking as before it. `keel spec-hash` prints the same value as before.
 
 ## [0.27.1] - 2026-12-22
 

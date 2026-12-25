@@ -268,7 +268,11 @@ def declared_amendment_edits(spec_path: Path) -> list[str]:
     refs: list[str] = []
     review_refs: list[str] = []
     in_amendment = in_cert = in_review = False
-    for masked, line in zip(_mask_fenced(raw).splitlines(), raw.splitlines(), strict=True):
+    raw_lines = raw.splitlines()
+    # By index over the masked lines, as `_hash_over` walks: masking drops a last line that is
+    # empty once masked (a final blank line or closing fence), so the two lists can differ.
+    for i, masked in enumerate(_mask_fenced(raw).splitlines()):
+        line = raw_lines[i]
         if re.match(r'^##[ \t]+\S', masked):
             in_amendment = _AMENDMENT_HEADING_RE.match(masked) is not None
             low = masked.lower()

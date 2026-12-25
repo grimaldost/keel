@@ -12,8 +12,13 @@ pressure this exists to relieve.
 
 import re
 
+import pytest
+from typer.testing import CliRunner
+
 from keel.check_ready import check_spec_ready, spec_hash, spec_hash_without_amendments
+from keel.cli import app
 from keel.templates import templates_root
+from tests.test_check_ready import READY_SPEC
 
 NL = chr(10)
 
@@ -402,3 +407,47 @@ def test_the_sheets_w5_and_w7_lines_say_what_clears_them():
             assert re.search(r'current `?Spec-hash', line), (name, line)
         assert 'Amendment review' in w5 + w7, name
         assert 'recertif' in (w5 + w7).lower(), name
+
+
+# --- the walk in `declared_amendment_edits` over a file whose last line masks to nothing --------
+# Fence masking drops a last line that is empty once masked, so the masked view has one line less
+# than the file when it ends in a blank line or in the closing line of a fence.
+
+NOTES = '\n## Notes\n\nA note.\n'
+
+
+@pytest.mark.parametrize(
+    'ending',
+    ['', '\n', '\n\n', '\n## Notes\n\n```text\nexample\n```\n'],
+    ids=['one-newline', 'two-newlines', 'three-newlines', 'closing-fence'],
+)
+def test_an_edited_body_reads_w5_however_the_file_ends(tmp_path, ending):
+    (tmp_path / '.git').mkdir()
+    reviewer = '- **Reviewer:** review-panel (non-author)'
+    spec = tmp_path / 'spec.md'
+    spec.write_text(
+        READY_SPEC.replace(
+            reviewer, f'{reviewer}\n- **Certification artifact:** `spec.premortem.md`'
+        )
+        + ending,
+        encoding='utf-8',
+    )
+    _edit_body(spec)
+    result = CliRunner().invoke(app, ['check-ready', str(spec)])
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert 'W5' in _warns(spec)
+
+
+def _edit_body(spec):
+    certified_hash = spec_hash(spec)
+    text = spec.read_text(encoding='utf-8')
+    assert 'Introduce' in text
+    spec.write_text(text.replace('Introduce', 'Rework'), encoding='utf-8')
+    _certify(spec, certified_hash)
+
+
+def test_the_hash_of_a_spec_ending_in_a_blank_line_is_the_one_0_27_1_printed(tmp_path):
+    # The last section is hashed, so a mask that kept the final blank line would move this hash
+    # and void every `Spec-hash:` recorded for such a spec.
+    spec = _spec(tmp_path, tail=NOTES + '\n')
+    assert spec_hash(spec) == 'bcb9f9de1c5fed79a56834de1e3dcd29013793315301bbbe9ff8e088c96f9ecc'
