@@ -167,30 +167,36 @@ def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
     return violations
 
 
-def _check_own_artifact(review: str, text: str, spec_path: Path) -> list[Violation]:
-    """D1: the series artifact is not the file the certification names, read from `text` as B2 does.
+def _check_own_artifact(text: str, spec_path: Path) -> list[Violation]:
+    """D1: the series artifact is not the file the certification names.
 
-    Silent when either file is absent: D2 or B2 reports that.
+    Both fields are read from `text` with fenced text masked, as B2 reads the certification's.
+    Silent when either file is absent, which D2 or B2 reports, or cannot be read (`OSError`).
     """
     sections = _split_top_sections(_mask_fenced(text))
     cert = _find_section(sections, 'pre-mortem', 'certification') or ''
-    series_ref = _first_path_token(_field(review, 'series artifact'))
+    series_ref = _first_path_token(_field(_series_review(cert) or '', 'series artifact'))
     cert_ref = _first_path_token(_field(cert, 'certification artifact'))
     if not series_ref or not cert_ref:
         return []
     base = _resolve_base(spec_path)
     series, certification = base / series_ref, base / cert_ref
-    if not (series.is_file() and certification.is_file()):
+    try:
+        same = (
+            series.is_file() and certification.is_file() and os.path.samefile(series, certification)
+        )
+    except OSError:
         return []
-    if not os.path.samefile(series, certification):
+    if not same:
         return []
+    other = f' (the certification spells it `{cert_ref}`)' if cert_ref != series_ref else ''
     return [
         Violation(
             WHERE,
             f"`Series artifact:` and the certification's `Certification artifact:` both name "
-            f'`{series_ref}`: one pass counts as the DESIGN pass only. Run a separate dispatch '
-            'over the generated series, save its output to its own file and name that file in '
-            '`- **Series artifact:** <path>`.',
+            f'`{series_ref}`{other}: one pass counts as the DESIGN pass only. Run a separate '
+            'dispatch over the generated series, save its output to its own file and name that '
+            'file in `- **Series artifact:** <path>`.',
             'D1',
         )
     ]
@@ -290,7 +296,7 @@ def check_decomposition(spec_path: Path) -> GateResult:
     if not relaxed:
         violations += _check_record(review, _field(cert or '', 'reviewer'))
         if review is not None:
-            violations += _check_own_artifact(review, text, spec_path)
+            violations += _check_own_artifact(text, spec_path)
             violations += _check_artifact(review, spec_path)
             violations += _check_base_run(review, spec_path)
 

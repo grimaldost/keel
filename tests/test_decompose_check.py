@@ -19,6 +19,7 @@ check that must make exactly that check fire — set equality, never membership.
 `check_spec_ready`, which does not run these checks.
 """
 
+import errno
 import os
 from pathlib import Path
 
@@ -214,21 +215,27 @@ def _certified_by(tmp_path: Path, lines: str, series: str = 'sample.series-premo
 @pytest.mark.parametrize(
     ('certification', 'series', 'named'),
     [
-        ('sample.series-premortem.md', 'sample.series-premortem.md', 'sample.series-premortem.md'),
+        (
+            'sample.series-premortem.md',
+            'sample.series-premortem.md',
+            '`sample.series-premortem.md`',
+        ),
         (
             './sample.series-premortem.md',
             'sample.series-premortem.md',
-            'sample.series-premortem.md',
+            '`sample.series-premortem.md` (the certification spells it '
+            '`./sample.series-premortem.md`)',
         ),
         (
             'sample.series-premortem.md',
             './sample.series-premortem.md',
-            './sample.series-premortem.md',
+            '`./sample.series-premortem.md` (the certification spells it '
+            '`sample.series-premortem.md`)',
         ),
         (
             '`sample.series-premortem.md`, round 2',
             '`sample.series-premortem.md`',
-            'sample.series-premortem.md',
+            '`sample.series-premortem.md`',
         ),
     ],
     ids=['same-spelling', 'certification-dot-slash', 'series-dot-slash', 'backticked-with-prose'],
@@ -238,7 +245,7 @@ def test_one_file_under_two_records_is_one_d1_violation(tmp_path, certification,
     result = check_decomposition(spec)
     [violation] = result.violations
     assert violation.check == 'D1'
-    assert f'`{named}`' in violation.message
+    assert f'both name {named}: one pass' in violation.message
     assert '`Certification artifact:`' in violation.message
     assert '`Series artifact:`' in violation.message
     assert 'counts as the DESIGN pass only' in violation.message
@@ -305,6 +312,71 @@ def test_a_second_name_for_the_certification_file_is_the_same_file(tmp_path):
     except OSError:
         pytest.skip('this file system makes no hard link')
     assert [v.check for v in check_decomposition(spec).violations] == ['D1']
+
+
+def _with_a_fenced_series_sample(spec: Path, named: str) -> Path:
+    """`spec` with a fenced `### Series review` sample naming `named` above the real block."""
+    sample = (
+        '```markdown\n'
+        '### Series review\n\n'
+        '- **Series reviewer:** a second non-author\n'
+        '- **Series verdict:** CERTIFIED\n'
+        f'- **Series artifact:** {named}\n'
+        '- **Base gate run:** sample.base-gate.md\n'
+        '```\n\n'
+    )
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(text.replace('### Series review', f'{sample}### Series review'), 'utf-8')
+    return spec
+
+
+def test_a_fenced_series_sample_naming_the_certification_file_is_not_read(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** sample.premortem.md\n')
+    result = check_decomposition(_with_a_fenced_series_sample(spec, 'sample.premortem.md'))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_fenced_series_sample_does_not_hide_a_record_of_one_file(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** sample.series-premortem.md\n')
+    result = check_decomposition(_with_a_fenced_series_sample(spec, 'sample.premortem.md'))
+    [violation] = result.violations
+    assert violation.check == 'D1'
+    assert 'separate dispatch' in violation.message
+
+
+@pytest.mark.parametrize(
+    ('certification', 'unreadable'),
+    [
+        ('sample.premortem.md', 'sample.premortem.md'),
+        ('sample.series-premortem.md', 'sample.series-premortem.md'),
+        ('sample.series-premortem.md', None),
+    ],
+    ids=['certification-file', 'series-file', 'comparison'],
+)
+def test_a_path_the_system_cannot_read_leaves_the_rule_silent(
+    tmp_path, monkeypatch, certification, unreadable
+):
+    spec = _certified_by(tmp_path, f'- **Certification artifact:** {certification}\n')
+    is_file = Path.is_file
+    refused = []
+
+    def refuse(*_args):
+        refused.append(True)
+        raise OSError(errno.ENAMETOOLONG, 'File name too long')
+
+    def refuse_the_first_look(path):
+        # The first one only: the rule looks before D2 does, and D2 is not this rule.
+        if path.name == unreadable and not refused:
+            refuse()
+        return is_file(path)
+
+    if unreadable:
+        monkeypatch.setattr(Path, 'is_file', refuse_the_first_look)
+    else:
+        monkeypatch.setattr(os.path, 'samefile', refuse)
+    result = check_decomposition(spec)
+    assert refused, 'the patched call was never reached'
+    assert result.passed, [(v.check, v.message) for v in result.violations]
 
 
 def test_a_series_artifact_that_is_absent_is_d2_alone(tmp_path):

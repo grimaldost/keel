@@ -43,10 +43,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   artifact** (consumer-affecting). D1 fails when `Series artifact:` and `Certification artifact:`
   name the same existing file, however each path is spelled, two reviewer names included. A record
   that passed may now fail: run the SERIES pass as a separate dispatch over the generated series,
-  save it to its own file and name that file. Three limits, since only the leading token of each
-  field is read: a series artifact that is an earlier round of the certification, named in the
-  trailing prose of the field, passes; so does a copy of the certifying pass under another name;
-  and so does the file that the `### Amendment review` names.
+  save it to its own file and name that file. Both fields are read with fenced text masked, and a
+  path the system cannot read leaves the rule silent. Three limits, since only one path of each
+  field is read, as B2 reads it (the first backticked token, else the first word): a series
+  artifact that is an earlier round of the certification, named elsewhere in the field, passes; so
+  does a copy of the certifying pass under another name, and so does the file that the
+  `### Amendment review` names.
 - **SW85b: the series review is a dispatch of its own.** The doctrine's two-pass note and the
   spec template's Series review block say that one pass that does both the DESIGN and the SERIES
   pass counts as the DESIGN pass only; the Decompose step of `skills/apply-method`,
