@@ -10,6 +10,7 @@ block stays tamper-evident — and the list of spans the hash removes stays at t
 pressure this exists to relieve.
 """
 
+import os
 import re
 from pathlib import Path
 
@@ -616,6 +617,10 @@ _SECOND_LINES = {
             ('unspaced-heading', '###'),
         )
     },
+    # A label with a parenthesis after the field's name is one more line of that field.
+    'qualified-verdict': '- **Amendment verdict (round 2):** NEEDS-REVISION\n',
+    'qualified-artifact': '- **Amendment artifact (round 2):** `spec.amendment-r2.md`\n',
+    'qualified-reviewer': '- **Amendment reviewer** (round 2): another reviewer\n',
 }
 
 
@@ -640,6 +645,21 @@ def test_a_field_written_twice_clears_nothing(tmp_path, shape, second):
 def test_a_later_review_titled_another_way_clears_nothing(tmp_path, shape, heading):
     later = _review().replace('### Amendment review', heading)
     assert heading in later
+    spec = _changed_after_certification(tmp_path, shape, _review() + later)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
+# A later subsection that writes an `Amendment verdict:` line is a review, whatever its title.
+@every_shape
+@pytest.mark.parametrize(
+    'heading', ['### Amendment pass — round 2', '### Second pass'], ids=['amendment', 'neither']
+)
+@pytest.mark.parametrize(
+    'label', ['Amendment verdict', 'Amendment verdict (round 2)'], ids=['plain', 'qualified']
+)
+def test_a_later_subsection_writing_a_verdict_clears_nothing(tmp_path, shape, heading, label):
+    later = f'{NL}{heading}{NL}{NL}- **{label}:** NEEDS-REVISION{NL}'
     spec = _changed_after_certification(tmp_path, shape, _review() + later)
     _save_amendment_pass(spec)
     _assert_stays(spec, shape)
@@ -735,9 +755,104 @@ def test_an_operator_line_under_a_certified_verdict_still_clears(tmp_path, shape
     _assert_clears(spec)
 
 
+def _series(*named):
+    lines = [f'- **Series artifact:** {name}{NL}' for name in named]
+    return f'{NL}### Series review{NL}{NL}' + ''.join(lines)
+
+
+@every_shape
+def test_a_later_subsection_with_no_verdict_line_changes_nothing(tmp_path, shape):
+    later = f'{NL}### Amendment pass — round 2{NL}{NL}A note on the amendment verdict.{NL}'
+    spec = _changed_after_certification(tmp_path, shape, _review() + later)
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+@every_shape
+@pytest.mark.parametrize(
+    'named',
+    [
+        ['spec.amendment-r1.md'],
+        ['`./spec.amendment-r1.md`, one pass'],
+        ['spec.series-premortem.md', 'spec.amendment-r1.md'],
+    ],
+    ids=['same-spelling', 'dot-slash', 'second-line'],
+)
+def test_the_series_reviews_file_is_not_an_amendment_pass(tmp_path, shape, named):
+    spec = _changed_after_certification(tmp_path, shape, _series(*named) + _review())
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
+@every_shape
+@pytest.mark.parametrize(
+    'series',
+    ['', _series(''), _series('spec.series-premortem.md'), _series('absent.md')],
+    ids=['no-series-review', 'empty-field', 'another-file', 'absent-file'],
+)
+def test_a_series_review_of_another_file_or_none_still_clears(tmp_path, shape, series):
+    spec = _changed_after_certification(tmp_path, shape, series + _review())
+    _save_amendment_pass(spec)
+    (spec.parent / 'spec.series-premortem.md').write_text(
+        (spec.parent / 'spec.amendment-r1.md').read_text(encoding='utf-8'), encoding='utf-8'
+    )
+    _assert_clears(spec)
+
+
+def test_a_comparison_the_system_cannot_make_leaves_the_warning(tmp_path, monkeypatch):
+    series = _series('spec.series-premortem.md')
+    spec = _changed_after_certification(tmp_path, 'pure-addition', series + _review())
+    _save_amendment_pass(spec)
+    (spec.parent / 'spec.series-premortem.md').write_text('another pass', encoding='utf-8')
+
+    def refuse(*_args):
+        raise OSError('refused')
+
+    monkeypatch.setattr(os.path, 'samefile', refuse)
+    _assert_stays(spec, 'pure-addition')
+
+
+@every_shape
+@pytest.mark.parametrize(
+    'label', ['Amendment verdict source', 'Amendment reviewer model', 'Amendment verdicts']
+)
+@pytest.mark.parametrize(
+    'where', ['', '### Amendment pass — round 2'], ids=['in-the-review', 'later-subsection']
+)
+def test_another_label_that_begins_with_a_field_name_counts_for_nothing(
+    tmp_path, shape, label, where
+):
+    line = f'{NL}{where}{NL}{NL}- **{label}:** NEEDS-REVISION{NL}'
+    spec = _changed_after_certification(tmp_path, shape, _review() + line)
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+def test_a_hard_link_to_the_series_file_is_the_same_file(tmp_path):
+    series = _series('spec.series-premortem.md')
+    spec = _changed_after_certification(tmp_path, 'pure-addition', series + _review())
+    _save_amendment_pass(spec)
+    amendment = spec.parent / 'spec.amendment-r1.md'
+    try:
+        os.link(amendment, spec.parent / 'spec.series-premortem.md')
+    except OSError:
+        pytest.skip('this file system makes no hard link')
+    _assert_stays(spec, 'pure-addition')
+
+
+def test_a_qualified_verdict_label_is_not_a_second_b1_verdict(tmp_path):
+    spec = _ready(tmp_path)
+    verdict = '- **Verdict:** CERTIFIED'
+    earlier = f'{verdict}{NL}- **Verdict (round 1):** NEEDS-REVISION'
+    text = spec.read_text(encoding='utf-8').replace(verdict, earlier)
+    spec.write_text(text, encoding='utf-8')
+    assert 'B1' not in {v.check for v in check_spec_ready(spec).violations}
+
+
 _WHAT_CLEARS = (
     'A certification artifact that records the current `Spec-hash` clears this, and so does a '
-    'CERTIFIED pass that records it, named as the `Amendment artifact:` of the latest '
+    "CERTIFIED pass that is not the series review's and records it, named as the "
+    '`Amendment artifact:` of the latest '
     "`### Amendment review`, with that review's `Amendment verdict:` CERTIFIED and its "
     '`Amendment reviewer:` filled.'
 )

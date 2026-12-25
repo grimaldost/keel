@@ -570,3 +570,52 @@ def test_the_spec_template_opens_the_series_review_with_the_rule():
 )
 def test_the_pages_that_describe_the_series_pass_say_it_is_its_own(path, phrase):
     assert phrase in _flat(path)
+
+
+@pytest.mark.parametrize('fence', ['```', '~~~'], ids=['backticks', 'tildes'])
+def test_a_series_review_only_inside_a_fence_is_no_record(tmp_path, fence):
+    block = CLEAN[CLEAN.index('### Series review') :]
+    spec = _materialize(tmp_path, (block, f'{fence}markdown\n{block}{fence}\n'))
+    result = check_decomposition(spec)
+    [violation] = result.violations
+    assert violation.check == 'D1'
+    assert 'no series review is recorded' in violation.message
+    assert 'fenced text is not read' in violation.message
+    assert {p.check: p.candidates for p in result.probes} == {'D1': 1, 'D2': 0, 'D3': 0}
+
+
+def test_a_live_review_after_a_fenced_sample_is_the_one_read(tmp_path):
+    result = check_decomposition(
+        _with_a_fenced_series_sample(_materialize(tmp_path, None), 'absent.md')
+    )
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_fenced_reviewer_line_is_not_the_certifier(tmp_path):
+    reviewer = '- **Reviewer:** a non-author\n'
+    sample = '```markdown\n- **Reviewer:** a second non-author\n```\n'
+    result = check_decomposition(_materialize(tmp_path, (reviewer, sample + reviewer)))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_base_gate_run_written_only_in_a_fence_is_not_read(tmp_path):
+    line = '- **Base gate run:** sample.base-gate.md\n'
+    spec = _materialize(tmp_path, (line, f'```markdown\n{line}```\n'))
+    assert [v.check for v in check_decomposition(spec).violations] == ['D3']
+
+
+@pytest.mark.parametrize('closer', ['```\n', ''], ids=['closed-inside', 'never-closed'])
+def test_a_fence_opened_above_the_section_hides_the_record(tmp_path, closer):
+    heading = '## Pre-mortem certification\n'
+    spec = _materialize(tmp_path, (heading, f'```markdown\n{heading}'))
+    spec.write_text(spec.read_text(encoding='utf-8') + closer, encoding='utf-8')
+    [violation] = check_decomposition(spec).violations
+    assert violation.check == 'D1'
+    assert 'no series review is recorded' in violation.message
+
+
+def test_a_fenced_sample_certification_section_is_not_the_one_read(tmp_path):
+    heading = '## Pre-mortem certification\n'
+    sample = f'```markdown\n{heading}\n- **Reviewer:** a sample\n```\n\n'
+    result = check_decomposition(_materialize(tmp_path, (heading, sample + heading)))
+    assert result.passed, [(v.check, v.message) for v in result.violations]

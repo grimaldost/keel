@@ -17,7 +17,8 @@ removes (ADR-0014), so writing the series verdict cannot move the hash the desig
 certified against — a gate whose own record invalidated a neighbouring certification would be the
 W2 trap, where the gate's advice defeated the gate. The field labels are prefixed (`Series
 reviewer:`, not a second `Reviewer:`) so B1's one-verdict-per-block rule still reads exactly one
-Verdict line and neither check can pick up the other's field.
+Verdict line and neither check can pick up the other's field. The section is read with fenced text
+masked, as `check-ready` reads it: what a fence holds is a sample, not a record.
 
 D1/D2 are deliberately B1/B2's shape: a record naming a reviewer and a terminal verdict
 (D1), and a saved artifact that agrees with it (D2). That raises the cost of forging this review
@@ -39,7 +40,6 @@ format belongs to the orchestrator that runs it, so the method gates the review'
 the reviewer read is named in the record rather than parsed here.
 """
 
-import os
 import re
 from pathlib import Path
 
@@ -51,6 +51,7 @@ from keel.check_ready import (
     _mask_fenced,
     _read_spec_text,
     _resolve_base,
+    _same_file,
     _split_top_sections,
     _subsections,
     _verdict_head,
@@ -108,7 +109,8 @@ def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
         return [
             Violation(
                 WHERE,
-                'no series review is recorded: the rule is that a fresh reviewer reads the '
+                'no series review is recorded (fenced text is not read): the rule is that a '
+                'fresh reviewer reads the '
                 'decomposition this spec produced, since a spec pre-mortem structurally cannot '
                 f'reach that defect class. The gate parses {_GRAMMAR}.',
                 'D1',
@@ -167,24 +169,18 @@ def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
     return violations
 
 
-def _check_own_artifact(text: str, spec_path: Path) -> list[Violation]:
+def _check_own_artifact(cert: str, review: str, spec_path: Path) -> list[Violation]:
     """D1: the series artifact is not the file the certification names.
 
-    Both fields are read from `text` with fenced text masked, as B2 reads the certification's.
     Silent when either file is absent, which D2 or B2 reports, or cannot be read (`OSError`).
     """
-    sections = _split_top_sections(_mask_fenced(text))
-    cert = _find_section(sections, 'pre-mortem', 'certification') or ''
-    series_ref = _first_path_token(_field(_series_review(cert) or '', 'series artifact'))
+    series_ref = _first_path_token(_field(review, 'series artifact'))
     cert_ref = _first_path_token(_field(cert, 'certification artifact'))
     if not series_ref or not cert_ref:
         return []
     base = _resolve_base(spec_path)
-    series, certification = base / series_ref, base / cert_ref
     try:
-        same = (
-            series.is_file() and certification.is_file() and os.path.samefile(series, certification)
-        )
+        same = _same_file(base / series_ref, base / cert_ref)
     except OSError:
         return []
     if not same:
@@ -291,12 +287,12 @@ def check_decomposition(spec_path: Path) -> GateResult:
 
     violations: list[Violation] = []
     warnings: tuple[Warning, ...] = ()
-    cert = _find_section(_split_top_sections(text), 'pre-mortem', 'certification')
+    cert = _find_section(_split_top_sections(_mask_fenced(text)), 'pre-mortem', 'certification')
     review = _series_review(cert)
     if not relaxed:
         violations += _check_record(review, _field(cert or '', 'reviewer'))
         if review is not None:
-            violations += _check_own_artifact(text, spec_path)
+            violations += _check_own_artifact(cert or '', review, spec_path)
             violations += _check_artifact(review, spec_path)
             violations += _check_base_run(review, spec_path)
 

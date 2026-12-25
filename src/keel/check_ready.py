@@ -7,6 +7,7 @@ structure alone. See docs/design/2026-06-05-dor-gate-design.md and ADR-0002.
 
 import fnmatch
 import hashlib
+import os
 import re
 import shlex
 import subprocess
@@ -697,6 +698,11 @@ def _first_path_token(value: str) -> str:
     return tokens[0].strip('`*,;()') if tokens else ''
 
 
+def _same_file(first: Path, second: Path) -> bool:
+    """Whether two paths are one existing file; `OSError` when the system cannot read one."""
+    return first.is_file() and second.is_file() and os.path.samefile(first, second)
+
+
 def _extract_path(cell: str) -> str | None:
     """The path a concept→module cell points at (first backtick token, else text)."""
     if '`' in cell:
@@ -840,12 +846,17 @@ def _field(body: str, name: str) -> str:
     return ''
 
 
-def _field_lines(body: str, name: str) -> list[str]:
-    """Every line of a block that writes the `name` field: two leave its value ambiguous."""
+def _field_lines(body: str, name: str, *, qualified: bool = False) -> list[str]:
+    """Every line of a block that writes the `name` field: two leave its value ambiguous.
+
+    `qualified` counts a label with a parenthesis after the name too, as in
+    `Amendment verdict (round 2):`.
+    """
+    label_end = r'[\s*]*(?:\(.*)?:' if qualified else r'[\s*]*:'
     return [
         line
         for line in body.splitlines()
-        if re.match(rf'^[\-*\s]*{name}[\s*]*:', line, re.IGNORECASE)
+        if re.match(rf'^[\-*\s]*{name}{label_end}', line, re.IGNORECASE)
     ]
 
 
@@ -2686,7 +2697,8 @@ def _saved_spec_hash(artifact_text: str) -> str | None:
 # The last sentence of W7 and of W5, save on an operator close.
 _CLEARS_HASH_MISMATCH = (
     'A certification artifact that records the current `Spec-hash` clears this, and so does a '
-    'CERTIFIED pass that records it, named as the `Amendment artifact:` of the latest '
+    "CERTIFIED pass that is not the series review's and records it, named as the "
+    '`Amendment artifact:` of the latest '
     "`### Amendment review`, with that review's `Amendment verdict:` CERTIFIED and its "
     '`Amendment reviewer:` filled.'
 )
@@ -2695,13 +2707,16 @@ _CLEARS_HASH_MISMATCH = (
 def _amendment_review_covers(cert_body: str, spec_path: Path, current_hash: str) -> bool:
     """SW70b: whether the latest `### Amendment review` records a saved CERTIFIED pass on this spec.
 
-    `cert_body` has its fenced text masked. Only the latest subsection naming an amendment review is
-    read. A condition that fails, or cannot be read, returns False, which leaves W5 or W7 in place.
+    `cert_body` has its fenced text masked. Only the latest subsection that names an amendment
+    review, or writes an `Amendment verdict:` line, is read, and its saved pass is not a file that a
+    `Series artifact:` names. A condition that fails, or cannot be read, returns False, which leaves
+    W5 or W7 in place.
     """
     reviews = [
         (title, body)
         for title, body in _subsections(cert_body)
-        if 'amendment' in title.lower() and 'review' in title.lower()
+        if ('amendment' in title.lower() and 'review' in title.lower())
+        or _field_lines(body, 'amendment verdict', qualified=True)
     ]
     if not reviews:
         return False
@@ -2710,7 +2725,7 @@ def _amendment_review_covers(cert_body: str, spec_path: Path, current_hash: str)
     if not re.match(r'amendment[ \t]+review\b', title, re.IGNORECASE):
         return False
     read = ('amendment verdict', 'amendment artifact', 'amendment reviewer')
-    if any(len(_field_lines(review, name)) != 1 for name in read):
+    if any(len(_field_lines(review, name, qualified=True)) != 1 for name in read):
         return False
     ref = _first_path_token(_field(review, 'amendment artifact'))
     if (
@@ -2719,9 +2734,14 @@ def _amendment_review_covers(cert_body: str, spec_path: Path, current_hash: str)
         or not _field(review, 'amendment reviewer')
     ):
         return False
-    target = _resolve_base(spec_path) / ref
+    base = _resolve_base(spec_path)
+    target = base / ref
     try:
-        if not target.is_file():
+        # One pass counts once, and the SERIES pass read the PR briefs, not this amendment.
+        if not target.is_file() or any(
+            _same_file(base / _first_path_token(_field(line, 'series artifact')), target)
+            for line in _field_lines(cert_body, 'series artifact')
+        ):
             return False
         saved = target.read_text(encoding='utf-8', errors='replace')
     except OSError:
