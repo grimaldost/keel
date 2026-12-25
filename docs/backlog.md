@@ -394,7 +394,7 @@ recorded here explicitly. `[triage]`
 - **Status:** **shipped** 2026-08-11 (wave 1). Caps recorded in CONTRIBUTING ("Body budgets")
   and enforced by `tests/test_body_budgets.py`, which also asserts the doc and the suite carry
   the same numbers: directive block 2,050 · spec-template contract notes 925 · agent wrapper
-  550. Net-new directive prose still waits on KEEL-B09.
+  550. New directive text enters by displacement (KEEL-B09, closed).
 - **Effort:** S · **Source:** `[review]` `[research]`
 
 ### KEEL-B07 — Instrument gate hit-rate so "is this check sharp or decayed ritual?" is answerable
@@ -611,7 +611,8 @@ recorded here explicitly. `[triage]`
   to be powered to distinguish from, and if the ablation returns +0 across all three arms that is a
   reproduction rather than a surprise.
 - **Ordering:** after KEEL-B02, so there is one body to ablate.
-- **Status:** **closed 2026-12-25; the last entry says how**; **measured; the compression it
+- **Status:** **closed 2026-12-25; the last entry says how**.
+- **2026-08-12 — the first run.** **Measured; the compression it
   licenses is gated, and the gate has not cleared.** The ablation ran on the harness as the
   cross-review note required. A **225-word core** scored
   identical to the full **2,429-word** body on all nine shared-ask and citation-grounding criteria,
@@ -728,7 +729,7 @@ recorded here explicitly. `[triage]`
   every enumerated mode confirmed implementable under the design's own mechanism. No fourth probe.
 - **Disagreement:** the triage treats the directive body as a live surface to widen; `[research]`
   and the audit treat it as unmeasured. This item survives that tension only because it *displaces*
-  — it is net-neutral on body size. Net-new directive prose waits for KEEL-B09.
+  — it is net-neutral on body size. New directive text enters by displacement (KEEL-B09, closed).
 - **Ordering:** after KEEL-B02 (single-file edit).
 - **Status:** **landed** 2026-10-19 under `[Unreleased]`. The clause now names the three parts
   of the domain; it replaced the old wording word for word (directive 1,668/2,050, unchanged).

@@ -78,7 +78,7 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   budgets") says new text enters the directive body only by displacing at least as many words of
   that body in the same change; review holds this, the suite enforces only the cap. It displaces the
   sentence that held net-new directive prose for the ablation of backlog KEEL-B09, which is now
-  closed: the ablation ran twice and settled nothing.
+  closed: the ablation ran twice and settled nothing. KEEL-B06 and KEEL-B13 state the new rule.
 - **SW72a: the SERIES-pass checklist asks that a held-out check accept every build the spec
   allows.** A clause on a literal accepts each form derived from the declared source, and one
   fixture's expected counts agree. In the same line of the directive block it displaces the clause that
