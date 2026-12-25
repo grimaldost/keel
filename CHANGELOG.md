@@ -18,6 +18,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   a trust boundary. It merges into that gate, after the APPROVE line, and removes no text; what it
   displaces is reading an APPROVE and a green held-out test as proof for such a change. The list
   goes from 17 to 18 checkable items.
+- **SW73a: at series close every blocking check runs once on the commit that merges.** The
+  Per-section gate of the Definition of Done gains one box for the series' last PR, and the
+  Implement step of `skills/apply-method` names it. The box merges into that gate and removes no
+  text there; the sentence of `docs/cli-reference.md` it displaces said a hash mismatch is
+  re-recorded by re-running `keel spec-hash`, and now says a new pass on the current spec clears
+  it. The list goes from 18 to 19 checkable items.
 
 ### Fixed
 

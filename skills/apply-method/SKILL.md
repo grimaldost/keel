@@ -83,7 +83,9 @@ Follow the phases; the gates are the load-bearing part:
 - **Route & Budget.** Fill the `[budget]` block in `series-toml-skeleton.md`;
   the drift gate watches the wave.
 - **Implement → Gate → Review → DoD gate.** Merge only when
-  `definition-of-done.md` is fully checked (deterministic gates + blocking review).
+  `definition-of-done.md` is fully checked (deterministic gates + blocking review). At series
+  close, on the last PR, its per-section gate asks for one run of every blocking check on the commit
+  that merges.
 - **Reflect.** Run `reflection-triage.md` — sweep the sink's open rows, then promote
   recurring traps to a checklist item, a guardrail, or a spec-template/DoR change, and
   **land** each per the template's landing rule (apply in-context, or hand off to the

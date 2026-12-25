@@ -74,10 +74,9 @@ dispositions are written in.
 **The hash's scope is pinned per gate MINOR**, exactly as W1's kit-skew semantics are. Changing
 what `spec_hash` covers invalidates every `Spec-hash:` already recorded in a saved pre-mortem
 artifact, which surfaces as a one-time wave of W5 "certified against an earlier revision"
-warnings — expected, not a defect, and re-recorded by re-running `keel spec-hash` on the current
-spec. 0.14.0 → 0.15.0 is such a change: the header `Status:` line left the hashed span, so
-that W2's advice ("update the Status field") stopped invalidating the certification the same run
-had just verified.
+warnings — expected, not a defect, and a new pass on the current spec clears it. 0.14.0 → 0.15.0
+is such a change: the header `Status:` line left the hashed span, so that W2's advice ("update the
+Status field") stopped invalidating the certification the same run had just verified.
 
 The one still-stubbed command (`keel budget-drift`) prints an actionable message and exits 2
 (ADR-0003); its recorded disposition is removal, sequenced behind a bound orchestrator's live
