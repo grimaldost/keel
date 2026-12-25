@@ -641,7 +641,7 @@ recorded here explicitly. `[triage]`
   reading found no difference in the quality of findings. What takes this item's place is a rule
   (CONTRIBUTING, "Body budgets"): new text enters the pre-mortem directive body only by displacing
   at least as many words of that body in the same change. The three-repeat structural run that the
-  entry of 2026-09-27 waits on is dropped.
+  entry of 2026-09-27 waits on is dropped. This entry does not license cutting the body to the core.
 - **Effort:** L · **Source:** `[review]` `[research]` `[cross-review]`
 
 ### KEEL-B10 — Move the domain lenses out of the always-on bodies into a selected profile file
