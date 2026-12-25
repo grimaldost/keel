@@ -570,3 +570,29 @@ def test_the_spec_template_opens_the_series_review_with_the_rule():
 )
 def test_the_pages_that_describe_the_series_pass_say_it_is_its_own(path, phrase):
     assert phrase in _flat(path)
+
+
+@pytest.mark.parametrize('fence', ['```', '~~~'], ids=['backticks', 'tildes'])
+def test_a_series_review_only_inside_a_fence_is_no_record(tmp_path, fence):
+    block = CLEAN[CLEAN.index('### Series review') :]
+    spec = _materialize(tmp_path, (block, f'{fence}markdown\n{block}{fence}\n'))
+    result = check_decomposition(spec)
+    [violation] = result.violations
+    assert violation.check == 'D1'
+    assert 'no series review is recorded' in violation.message
+    assert 'fenced text is not read' in violation.message
+    assert {p.check: p.candidates for p in result.probes} == {'D1': 1, 'D2': 0, 'D3': 0}
+
+
+def test_a_live_review_after_a_fenced_sample_is_the_one_read(tmp_path):
+    result = check_decomposition(
+        _with_a_fenced_series_sample(_materialize(tmp_path, None), 'absent.md')
+    )
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_fenced_reviewer_line_is_not_the_certifier(tmp_path):
+    reviewer = '- **Reviewer:** a non-author\n'
+    sample = '```markdown\n- **Reviewer:** a second non-author\n```\n'
+    result = check_decomposition(_materialize(tmp_path, (reviewer, sample + reviewer)))
+    assert result.passed, [(v.check, v.message) for v in result.violations]

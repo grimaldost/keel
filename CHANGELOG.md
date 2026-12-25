@@ -43,15 +43,19 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   displaces the former note, which did not say which cells stay current, and keeps its length of 72
   words.
 - **SW85a: `keel decompose-check` refuses a series review filed under the certification's own
-  artifact** (consumer-affecting). D1 fails when `Series artifact:` and `Certification artifact:`
-  name the same existing file, however each path is spelled, two reviewer names included. A record
-  that passed may now fail: run the SERIES pass as a separate dispatch over the generated series,
-  save it to its own file and name that file. Both fields are read with fenced text masked, and a
-  path the system cannot read leaves the rule silent. Three limits, since only one path of each
-  field is read, as B2 reads it (the first backticked token, else the first word): a series
-  artifact that is an earlier round of the certification, named elsewhere in the field, passes; so
-  does a copy of the certifying pass under another name, and so does the file that the
-  `### Amendment review` names.
+  artifact, or written only in a fence** (consumer-affecting). D1 fails when `Series artifact:` and
+  `Certification artifact:` name the same existing file, however each path is spelled and whatever
+  the two reviewer names. D1, D2, D3 and the certifier's name are read from the certification
+  section with fenced text masked, as `check-ready` reads it: a `### Series review` that exists only
+  in a fence is a sample, and D1 reports that no review is recorded. A record that passed may now
+  fail: take the block out of the fence, or run the SERIES pass as a separate dispatch over the
+  generated series, save it to its own file and name that file. A path the system cannot read leaves
+  the file rule silent. Four limits. Only one path of each field is read, as B2 reads it (the first
+  backticked token, else the first word), so a series artifact that is an earlier round of the
+  certification, named elsewhere in the field, passes; so does a copy of the certifying pass under
+  another name, and the file that the `### Amendment review` names. And a certification that names
+  no `Certification artifact:` cannot be compared, so the certifying pass named as the series
+  artifact passes.
 - **SW85b: the series review is a dispatch of its own.** The doctrine's two-pass note and the
   spec template's Series review block say that one pass that does both the DESIGN and the SERIES
   pass counts as the DESIGN pass only; the Decompose step of `skills/apply-method`,
