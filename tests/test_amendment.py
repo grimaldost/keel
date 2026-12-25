@@ -814,7 +814,15 @@ def test_a_comparison_the_system_cannot_make_leaves_the_warning(tmp_path, monkey
 
 @every_shape
 @pytest.mark.parametrize(
-    'label', ['Amendment verdict source', 'Amendment reviewer model', 'Amendment verdicts']
+    'label',
+    [
+        'Amendment verdict source',
+        'Amendment reviewer model',
+        'Amendment verdicts',
+        "Amendment reviewer's note",
+        'Amendment reviewer\u2019s note',
+        'Amendment artifact hash',
+    ],
 )
 @pytest.mark.parametrize(
     'where', ['', '### Amendment pass — round 2'], ids=['in-the-review', 'later-subsection']
@@ -1036,3 +1044,27 @@ def test_a_retraction_after_a_closed_list_fence_is_read(tmp_path, shape):
     spec = _changed_after_certification(tmp_path, shape, _review() + sample + later)
     _save_amendment_pass(spec)
     _assert_stays(spec, shape)
+
+
+# What follows the field's name, spaces and asterisks aside: punctuation, or the word `round`.
+_ROUND_LABELS = [' — round 2', ' [round 2]', ', round 2', ' round 2', '** - Round 2']
+
+
+@pytest.mark.parametrize('qualifier', _ROUND_LABELS)
+@pytest.mark.parametrize('name', ['verdict', 'artifact', 'reviewer'])
+def test_a_label_that_goes_on_past_the_name_is_one_more_line_of_its_field(
+    tmp_path, name, qualifier
+):
+    line = f'- **Amendment {name}{qualifier}:** NEEDS-REVISION{NL}'
+    spec = _changed_after_certification(tmp_path, 'pure-addition', _review() + line)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, 'pure-addition')
+
+
+@pytest.mark.parametrize('qualifier', _ROUND_LABELS)
+def test_a_later_subsection_writing_a_qualified_verdict_is_a_review(tmp_path, qualifier):
+    line = f'- **Amendment verdict{qualifier}:** NEEDS-REVISION{NL}'
+    later = f'{NL}### Second pass{NL}{NL}{line}'
+    spec = _changed_after_certification(tmp_path, 'pure-addition', _review() + later)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, 'pure-addition')

@@ -48,8 +48,8 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   the two reviewer names. The header declarations, D1, D2, D3 and the certifier's name are read with
   fenced text masked, as `check-ready` reads them: a `### Series review` that exists only in a fence
   is a sample, and D1 reports that no review is recorded; a `Kind: single-change` or
-  `Decompose: skipped` in a fence declares nothing. A record that passed may now fail: take the block out of the fence, or close the fence left open above it; for one file under
-  two records, run the SERIES pass as a separate dispatch over the generated series, save it to its
+  `Decompose: skipped` in a fence declares nothing. A record that passed may now fail: take the
+  block out of the fence, or close the fence left open above it; for one file under two records, run the SERIES pass as a separate dispatch over the generated series, save it to its
   own file and name that file. A path the system cannot read leaves the file rule silent. Four
   limits. Only one path of each field is read, as B2 reads it (the first backticked token, else the
   first word), so a series artifact that is an earlier round of the certification, named elsewhere
@@ -67,8 +67,9 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `PREMORTEM-VERDICT:` line and records the current `Spec-hash`. The review read is the last
   subsection that titles an amendment review or writes an `Amendment verdict:` line, and it clears
   only as `### Amendment review`, outside a fence. Each of its three fields is written once; a label
-  with a parenthesis, such as `Amendment verdict (round 2):`, counts as a line of its field and is
-  never read. Its file is not the series review's: one path of each `Series artifact:` line of the
+  that goes on past the name with punctuation (an apostrophe aside) or the word `round`, such as
+  `Amendment verdict — round 2:`, counts as a line of its field and is never read. Its file is not
+  the series review's: one path of each `Series artifact:` line of the
   section is read, so a SERIES pass that no such line names first is not recognised. A verdict that
   is not written as a field line (`-`, `*` or no mark) is not seen, as in B1. A file the system
   cannot read leaves the warning, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The W5
