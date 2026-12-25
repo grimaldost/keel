@@ -20,8 +20,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   there.** The line is appended only when `method-bindings.md` is in the target; otherwise init says
   that no pointer was written. Exit codes are unchanged.
 - **SW86a: B1's and D1's messages no longer read as an authorship check.** B1's two messages state
-  the rule (a reviewer other than the author) and that the gate cannot check authorship, and the
-  grammar D1 quotes writes `<name>` for the series reviewer. Verdicts and check ids are unchanged.
+  the rule (a reviewer other than the author) and that the gate cannot check authorship, the second
+  one saying the `Reviewer:` field is missing or empty, and the grammar D1 quotes writes `<name>`
+  for the series reviewer. D1's message for an absent series review, the `decompose-check` help and
+  the README say that a review is or is not recorded, not that the series was or was not read.
+  Verdicts and check ids are unchanged.
 - **`keel check-ready` no longer exits with a traceback on an edited certified spec that ends in a
   blank line or in the closing line of a fence.** The walk that reads `Edits sections:` expected as
   many lines after fence masking as before it. `keel spec-hash` prints the same value as before.

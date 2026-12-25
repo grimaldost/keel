@@ -2392,16 +2392,19 @@ def test_the_reviewer_rejection_prints_the_line_it_parses_b1(tmp_path):
                 'a reviewer other than the author certifies the spec (ADR-0002)',
             ),
         ),
-        (
-            READY_SPEC.replace('- **Reviewer:** review-panel (non-author)', '- **Reviewer:**'),
+        *(
             (
-                'the `Reviewer:` field is empty',
-                '`- **Reviewer:** <name>`',
-                'a reviewer other than the author certifies the spec (ADR-0002)',
-            ),
+                READY_SPEC.replace('- **Reviewer:** review-panel (non-author)\n', line),
+                (
+                    'the `Reviewer:` field is missing or empty',
+                    '`- **Reviewer:** <name>`',
+                    'a reviewer other than the author certifies the spec (ADR-0002)',
+                ),
+            )
+            for line in ('- **Reviewer:**\n', '', '- **Reviewer (non-author):** Alice\n')
         ),
     ],
-    ids=['no-block', 'empty-reviewer'],
+    ids=['no-block', 'empty-reviewer', 'absent-line', 'parenthesised-label'],
 )
 def test_neither_b1_message_reads_as_an_authorship_check(tmp_path, spec, says):
     result = check_spec_ready(_write(tmp_path, spec))

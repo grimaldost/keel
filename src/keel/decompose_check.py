@@ -1,4 +1,4 @@
-"""The Decompose exit gate: the generated series was reviewed before anything ran it.
+"""The Decompose exit gate: a review of the generated series is recorded before anything runs it.
 
 keel gates the spec and had no gate on its own executable output. The evidence is the corpus's
 one controlled measurement: ten reviewers over a generated series returned 16 BLOCKER, 18 MAJOR
@@ -102,9 +102,9 @@ def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
         return [
             Violation(
                 WHERE,
-                'no series review is recorded: the decomposition this spec produced has not been '
-                'read by a fresh reviewer, which is the defect class a spec pre-mortem '
-                f'structurally cannot reach. The gate parses {_GRAMMAR}.',
+                'no series review is recorded: the rule is that a fresh reviewer reads the '
+                'decomposition this spec produced, since a spec pre-mortem structurally cannot '
+                f'reach that defect class. The gate parses {_GRAMMAR}.',
                 'D1',
             )
         ]

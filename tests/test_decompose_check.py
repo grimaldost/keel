@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from keel import decompose_check
+from keel.cli import decompose_check_cmd
 from keel.decompose_check import check_decomposition
 from keel.models import DECOMPOSE_CHECK_IDS
 
@@ -188,6 +190,23 @@ def test_the_quoted_grammar_does_not_read_as_an_authorship_check(tmp_path):
     [violation] = check_decomposition(spec).violations
     assert '`- **Series reviewer:** <name>`' in violation.message
     assert '<non-author>' not in violation.message
+
+
+def test_an_absent_series_review_is_not_reported_as_an_unread_series(tmp_path):
+    spec = _materialize(tmp_path, ('### Series review\n\n', '### Not the review\n\n'))
+    [violation] = check_decomposition(spec).violations
+    assert 'no series review is recorded' in violation.message
+    assert 'the rule is that a fresh reviewer reads the decomposition' in violation.message
+    assert 'structurally cannot reach' in violation.message
+    assert 'has not been read' not in violation.message
+
+
+def test_the_help_the_module_and_the_readme_say_a_review_is_recorded():
+    readme = (Path(__file__).resolve().parents[1] / 'README.md').read_text(encoding='utf-8')
+    row = next(ln for ln in readme.splitlines() if ln.startswith('- `keel decompose-check'))
+    module = str(decompose_check.__doc__).splitlines()[0]
+    for text in (str(decompose_check_cmd.__doc__), module, row):
+        assert 'a review of the generated series is recorded before anything runs it' in text
 
 
 def test_the_cli_reference_says_the_series_review_is_recorded():

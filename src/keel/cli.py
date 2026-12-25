@@ -289,7 +289,7 @@ def _judge_vocabulary_blocks(spec: Path) -> list[str]:
 
 @app.command('decompose-check')
 def decompose_check_cmd(spec: Path) -> None:
-    """Decompose exit gate: the generated series was reviewed before execution."""
+    """Decompose exit gate: a review of the generated series is recorded before anything runs it."""
     # Deliberately not ledgered: the ledger's `mode` is a closed enum over the DoR gate's two
     # modes, so a third one is a schema bump and belongs with the next ledger change, not smuggled
     # in here. Until then `gate-health` reads DoR runs only, which is what it says it reads.

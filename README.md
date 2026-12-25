@@ -37,7 +37,7 @@ uvx --from git+https://github.com/grimaldost/keel keel --help
 
 - `keel init ./my-kit` — drop the template kit (DoR, DoD, checklists, spec/ADR templates) into a project.
 - `keel check-ready spec.md` — Definition-of-Ready gate: spec well-formedness + a recorded blind pre-mortem.
-- `keel decompose-check spec.md` — Decompose exit gate: the generated series was reviewed before anything ran it.
+- `keel decompose-check spec.md` — Decompose exit gate: a review of the generated series is recorded before anything runs it.
 - In Claude Code, ask to apply the method here: the `apply-method` skill loads, and plan mode
   shows the phases before anything is edited. The blind pre-mortem is the bundled subagent,
   `@agent-keel:pre-mortem-review <spec>`.

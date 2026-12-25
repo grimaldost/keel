@@ -2919,8 +2919,9 @@ def _check_premortem(cert_body: str | None) -> tuple[list[Violation], list[Warni
         violations.append(
             Violation(
                 'Pre-mortem certification',
-                'pre-mortem certification: the `Reviewer:` field is empty — the line this gate '
-                'parses is `- **Reviewer:** <name>`, the label without a parenthesis of its own. '
+                'pre-mortem certification: the `Reviewer:` field is missing or empty — the line '
+                'this gate parses is `- **Reviewer:** <name>`, the label without a parenthesis of '
+                'its own. '
                 'The rule that a reviewer other than the author certifies the spec (ADR-0002) is '
                 "the author's to keep: this gate cannot check authorship.",
                 'B1',
