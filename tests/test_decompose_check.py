@@ -19,6 +19,7 @@ check that must make exactly that check fire — set equality, never membership.
 `check_spec_ready`, which does not run these checks.
 """
 
+import os
 from pathlib import Path
 
 import pytest
@@ -274,6 +275,35 @@ def test_a_fenced_sample_above_the_real_field_is_not_the_one_read(tmp_path):
     fence = '\n```markdown\n- **Certification artifact:** sample.premortem.md\n```\n'
     real = '- **Certification artifact:** sample.series-premortem.md\n'
     spec = _certified_by(tmp_path, fence + real)
+    assert [v.check for v in check_decomposition(spec).violations] == ['D1']
+
+
+def test_both_fields_resolve_from_the_repository_root_and_compare_as_files(tmp_path):
+    # The spec sits below the root and names both files from it, one of them through `..`.
+    (tmp_path / '.git').mkdir()
+    name = 'docs/sample.series-premortem.md'
+    spec = _certified_by(
+        tmp_path / 'docs',
+        '- **Certification artifact:** docs/../docs/sample.series-premortem.md\n',
+        name,
+    )
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(
+        text.replace('run:** sample.base-gate.md', 'run:** docs/sample.base-gate.md'),
+        encoding='utf-8',
+    )
+    [violation] = check_decomposition(spec).violations
+    assert violation.check == 'D1'
+    assert f'`{name}`' in violation.message
+
+
+def test_a_second_name_for_the_certification_file_is_the_same_file(tmp_path):
+    # A hard link: no rewriting of either path text makes the two names equal.
+    spec = _certified_by(tmp_path, '- **Certification artifact:** linked.md\n')
+    try:
+        os.link(tmp_path / 'sample.series-premortem.md', tmp_path / 'linked.md')
+    except OSError:
+        pytest.skip('this file system makes no hard link')
     assert [v.check for v in check_decomposition(spec).violations] == ['D1']
 
 
