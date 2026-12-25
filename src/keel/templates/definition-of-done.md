@@ -52,6 +52,10 @@ The stub — bind the concrete commands per project in `method-bindings.md`:
 ## Review gate
 
 - [ ] Reviewer verdict is APPROVE (or the salvage round closed every finding).
+- [ ] Where the change reads or writes credentials, decides a permission, or moves data across a
+      trust boundary, the reviewer attacked that boundary with cases of their own, and each confirmed
+      finding became a check before the merge. For such a change a green held-out test is not proof: it
+      covers only the cases someone wrote.
 - [ ] No blocking item open on the project review checklist
       (`review-checklist.md`).
 - [ ] The change is single-concern and cites exactly one spec section.
@@ -67,5 +71,10 @@ The stub — bind the concrete commands per project in `method-bindings.md`:
 ## Per-section gate
 
 - [ ] The cited spec section's acceptance criterion is met.
+- [ ] On the series' last PR (not applicable before it): every blocking check, the held-out ones
+      included, ran once on the commit that merges. A change after an acceptance run voids that
+      acceptance for what it touches, and a file that pins `keel spec-hash` (a series file, an
+      oracle manifest) is re-stamped after a fold that moves the hash; a saved pre-mortem pass
+      never is, since its hash records what it read.
 
 **Merge only when every box is checked.**

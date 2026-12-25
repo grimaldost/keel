@@ -239,6 +239,9 @@ def test_cli_body_flag_warns_that_the_hash_moved(tmp_path):
     spec = _spec(tmp_path, DRIFTED, body_extra=extra, verdict=UNCERTIFIED)
     result = runner.invoke(app, ['re-anchor', str(spec), '--body'])
     assert 'spec-hash` has moved' in result.output
+    # A re-stamp is not what clears it: the saved pass records the hash it read.
+    assert result.output.rstrip().endswith('A new pass on the current spec clears it.')
+    assert 'stamp' not in result.output.lower()
 
 
 def test_cli_missing_spec_exits_two(tmp_path):

@@ -18,6 +18,9 @@ kit this spec was scaffolded from; keep it, and W1 warns on skew and on its abse
 ## Context
 
 Why this work, and what it builds on (link the relevant ADRs).
+A premise another section depends on cites a measurement or a `path:line`, or is marked "unmeasured"
+with the section that will test it. A criterion that quotes another program's output cites a record of
+it in the same configuration, or states the fact instead.
 
 Each consumed library with a consumer-facing guide: link it here; source reading verifies the mechanism, not replaces it.
 
@@ -93,8 +96,8 @@ every check; unfenced, it false-fails A3 or shadows the certification.*
 Only for an anchor that cannot resolve by design: its file is in a repository this gate cannot
 read, or a section of this spec moves the line it cites. A6 does not fail an anchor listed here
 by its exact `path:line` text, and a row that names no reason fails. On a certified spec, add the table
-as `### Anchor waivers` inside a `## Amendment` section instead, so the certified body does not
-change and W7 reports the addition.
+as `### Anchor waivers` inside the `## Amendments` section instead (its form is at the end of the
+certification section), so the certified body does not change and W7 reports the addition.
 
 | Anchor | Reason |
 |---|---|
@@ -173,11 +176,11 @@ certification; it does not prove the pass was blind.*
 
 ### Fold ledger
 
-*Required when the certification claims a non-trivial fold (R1); a clean certify dozes. One row per
-folded finding. A12 holds each `artifact:line` (or `artifact:lo-hi`) to an anchor that resolves onto
-a non-blank line and — pointing into this spec — inside the `§N` the row names (heading included).
-A backticked snippet after it is verified against those lines; a `.py` range must close its
-brackets. The ledger is the FIRST table here.*
+*Required when the certification claims a non-trivial fold (R1); a clean certify dozes. The FIRST
+table: one row per finding, naming its `§N`, if any. The `artifact:line` (or
+`artifact:lo-hi`) cell is held current: A12 resolves it onto a non-blank line (pointing into this
+spec, inside that `§N`, heading included), verifies a backticked snippet after it, and wants a `.py`
+range's brackets closed. Confirmed and Sibling sweep are fold-time records, not held current.*
 
 A row whose fold adds a new test instrument opens its Confirmed cell with `new-instrument:`, then
 the backticked command that read the finding's `consumed_input` chain, then what it printed. A12
@@ -219,6 +222,33 @@ that the named file exists.
 - **State reviewed:** <optional: as-design | as-built at <commit>>
 - **Amendment artifact:** <the saved amendment pass output's path>
 - **Edits sections:** <section numbers edited after the pass, if any; the latest dated subsection supersedes earlier ones>
+
+### Amendments
+
+A change made after the certification goes in a section of its own, right after this one. Copy the
+block below out of its fence when the first amendment is written, not before: a `## Amendments` section
+the certifying reviewer already read is certified content, and a later addition to it reads as W5,
+not W7.
+
+The gate parses three things. The heading is exactly `## Amendment` or `## Amendments`. The
+`Edits sections:` line lists the numbered certified sections the amendment edits, each as `§N`,
+or `none`; an unnumbered one it edits is named in the amendment's text. Every `§N` on that line
+counts, so it carries no other, and a bare number declares nothing. And
+`### Amendment review` above takes free text after its name, the latest one superseding the earlier.
+An amendment's own heading does not begin with `§N`, which the gate would read as that section. An
+amendment moves `keel spec-hash`; who approves which kind of change is the project's rule.
+
+```markdown
+## Amendments
+
+### Amendment <n> — <date>
+
+- **Edits sections:** <each edited section as §N, or none>
+- **Evidence:** <the run, report or line that motivates it>
+- **Written:** <before or after that evidence>
+
+<what changes, with its acceptance criterion.>
+```
 
 ---
 *Most Definition-of-Ready checks pass by construction here — numbered sections, per-section
