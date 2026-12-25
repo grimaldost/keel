@@ -177,7 +177,7 @@ certification; it does not prove the pass was blind.*
 ### Fold ledger
 
 *Required when the certification claims a non-trivial fold (R1); a clean certify dozes. The FIRST
-table here: one row per finding, naming its one `§N`. The `artifact:line` (or
+table: one row per finding, naming its `§N`, if any. The `artifact:line` (or
 `artifact:lo-hi`) cell is held current: A12 resolves it onto a non-blank line (pointing into this
 spec, inside that `§N`, heading included), verifies a backticked snippet after it, and wants a `.py`
 range's brackets closed. Confirmed and Sibling sweep are fold-time records, not held current.*

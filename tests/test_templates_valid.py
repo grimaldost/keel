@@ -91,9 +91,11 @@ REQUIRED_SECTIONS = {
         'Confirmed and Sibling sweep are fold-time records, not held current',
         "an unnumbered one it edits is named in the amendment's text",
         'reads as W5, not W7',
+        'one row per finding, naming its `§N`, if any',
     ],
     'core/spec-template.md': [
-        'Confirmed and Sibling sweep are fold-time records, not held current'
+        'Confirmed and Sibling sweep are fold-time records, not held current',
+        'one row per finding, naming its `§N`, if any',
     ],
     'series-toml-skeleton.md': ['Tier vocabulary', 'model-family names', 'method-bindings.md'],
     # The one binding that rots by itself: a consumer that pins a cache version names a

@@ -36,10 +36,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   record of it in the same configuration or states the fact instead. It merges into the Context
   prompt, after its first sentence, and removes no text; it is outside the contract-note budget,
   and the core template is unchanged.
-- **SW53b: the fold-ledger note says which cells are held current.** The `artifact:line` cell is
-  held current by A12; the Confirmed and Sibling sweep cells are fold-time records. The note in the
-  spec template and in its core copy is rewritten: it displaces the former note, which did not say
-  which cells stay current, and keeps its length of 72 words.
+- **SW53b: the fold-ledger note says which cells are held current.** A12 checks the `artifact:line`
+  cell on every run, and only a backticked snippet pins its content; the Confirmed and Sibling sweep
+  cells are fold-time records. The note in the spec template and in its core copy is rewritten: it
+  displaces the former note, which did not say which cells stay current, and keeps its length of 72
+  words.
 
 ### Fixed
 
