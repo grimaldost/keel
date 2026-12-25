@@ -23,7 +23,8 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   Implement step of `skills/apply-method` names it. The box merges into that gate and removes no
   text there; the sentence of `docs/cli-reference.md` it displaces said a hash mismatch is
   re-recorded by re-running `keel spec-hash`, and now says a new pass on the current spec clears
-  it. The list goes from 18 to 19 checkable items.
+  it. The list goes from 18 to 19 checkable items. The note `keel re-anchor --body` prints now ends
+  the same way, where it said to re-stamp.
 - **SW69b: the spec template ships the amendment's form.** A `### Amendments` subsection at the
   end of the certification section states what the gate parses and carries a fenced block, copied
   out when the first amendment is written. A3 reports the block's last placeholder, the amendment's
