@@ -594,8 +594,11 @@ _ANCHOR_SHAPES = (
 )
 
 
-def _has_stated_shape(tmp_path, token: str, position: str, snippet: str | None) -> bool:
-    violations = _wrapped(tmp_path, _ANCHOR_POSITIONS[position].format(token)).violations
+def _shape_violations(tmp_path, token: str, position: str):
+    return _wrapped(tmp_path, _ANCHOR_POSITIONS[position].format(token)).violations
+
+
+def _is_stated_shape(violations, snippet: str | None) -> bool:
     if snippet is None:
         return not violations
     return [(v.check, v.where) for v in violations] == [('A6', 'mod.py:2')] and (
@@ -605,17 +608,35 @@ def _has_stated_shape(tmp_path, token: str, position: str, snippet: str | None) 
 
 @pytest.mark.parametrize(('token', 'position', 'snippet'), _ANCHOR_SHAPES)
 def test_anchor_shape_by_position(tmp_path, token, position, snippet):
-    assert _has_stated_shape(tmp_path, token, position, snippet)
+    violations = _shape_violations(tmp_path, token, position)
+    assert _is_stated_shape(violations, snippet), [
+        (v.check, v.where, v.message) for v in violations
+    ]
 
 
 @pytest.mark.parametrize(
-    ('fragment', 'changed'),
+    ('fragment', 'changed', 'expected'),
     [
-        (r'(?:-\d+)?', ''),
-        (r'(?!\S*:\d+(?:-\d+)?`)', ''),
-        (r'[ \t]*\r?\n', r'\.?[ \t]*\r?\n'),
-        (r'\r?\n[ \t]*', r'\r?\n\s*'),
-        (None, None),
+        (
+            r'(?:-\d+)?',
+            '',
+            {('mod.py:2-3', 'same line'), ('mod.py:2-3', 'next line')},
+        ),
+        (
+            r'(?!\S*:\d+(?:-\d+)?`)',
+            '',
+            {
+                ('mod.py:3', 'same line'),
+                ('mod.py:3', 'next line'),
+                ('mod.py:2-3', 'same line'),
+                ('mod.py:2-3', 'next line'),
+                ('localhost:8080', 'same line'),
+                ('localhost:8080', 'next line'),
+            },
+        ),
+        (r'[ \t]*\r?\n', r'\.?[ \t]*\r?\n', {('return 42', 'after a full stop')}),
+        (r'\r?\n[ \t]*', r'\r?\n\s*', {('return 42', 'after a blank line')}),
+        (None, None, {('return 42', 'under a heading')}),
     ],
     ids=[
         'range-not-excluded',
@@ -625,7 +646,7 @@ def test_anchor_shape_by_position(tmp_path, token, position, snippet):
         'no-heading-rule',
     ],
 )
-def test_anchor_shape_table_bites(tmp_path, monkeypatch, fragment, changed):
+def test_anchor_shape_table_bites(tmp_path, monkeypatch, fragment, changed, expected):
     if fragment is None:
         monkeypatch.setattr(check_ready, '_wrapped_under_heading', lambda text, match: False)
     else:
@@ -633,13 +654,13 @@ def test_anchor_shape_table_bites(tmp_path, monkeypatch, fragment, changed):
         assert pattern.count(fragment) == 1
         altered = re.compile(pattern.replace(fragment, changed))
         monkeypatch.setattr(check_ready, '_ANCHOR_RE', altered)
-    missed = []
+    missed = set()
     for index, (token, position, snippet) in enumerate(_ANCHOR_SHAPES):
         row_path = tmp_path / str(index)
         row_path.mkdir()
-        if not _has_stated_shape(row_path, token, position, snippet):
-            missed.append((token, position))
-    assert missed
+        if not _is_stated_shape(_shape_violations(row_path, token, position), snippet):
+            missed.add((token, position))
+    assert missed == expected
 
 
 # `_LEDGER_ANCHOR_RE` over one fold-ledger cell: (path, first line, range end, snippet). The
