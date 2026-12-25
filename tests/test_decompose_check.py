@@ -555,6 +555,17 @@ def test_the_spec_template_opens_the_series_review_with_the_rule():
         ('docs/getting-started.md', 'the same subagent, in a separate dispatch,'),
         ('docs/plugin-reference.md', 'The same agent runs the SERIES pass in a separate dispatch'),
         ('CONTRIBUTING.md', "The generated series' review is recorded before execution"),
+        # What the pass is given: its checklist asks about the checks too.
+        ('docs/doctrine.md', 'the GENERATED series — the PR prompts, their DAG and their checks —'),
+        (
+            'skills/apply-method/SKILL.md',
+            'the GENERATED series (the PR prompts, their DAG and their checks)',
+        ),
+        ('docs/getting-started.md', 'the generated PR prompts, their DAG and their checks,'),
+        (
+            'docs/plugin-reference.md',
+            'the generated series (the PR prompts, their DAG and their checks)',
+        ),
     ],
 )
 def test_the_pages_that_describe_the_series_pass_say_it_is_its_own(path, phrase):

@@ -142,13 +142,14 @@ These operating notes carry sharpening 5 into practice:
   gated by `decompose-check` D1-D3 (D3: the series' checks were run once on the base, and the
   run is recorded). The two are separate dispatches: one pass that does both counts as the
   DESIGN pass only, and D1 fails when both records name the same file. The SERIES pass's input is
-  the GENERATED series — the PR prompts and their
-  DAG — read against the spec, not the spec again: that artifact is the one no phase used to read,
+  the GENERATED series — the PR prompts, their DAG and their checks —
+  read against the spec, not the spec again: that artifact is the one no phase used to read,
   and one controlled measurement priced the gap at 16 BLOCKER / 18 MAJOR / 14 MINOR findings for
   17% of a pre-mortem round, three of them structural defects seven spec rounds could not reach.
   The SERIES pass carries its own first-class checklist (`pre-mortem-prompt.md`): base-branch
   content reality, per-PR gate × contract-test interactions, cross-prompt contract drift,
-  decomposition completeness. It is **not** blast-radius-scaled, which is what it was until the
+  decomposition completeness, held-out checks. It is **not** blast-radius-scaled,
+  which is what it was until the
   measurement: a review a wave decides it does not need is a review nothing runs, and the sweep
   that exists while nothing invokes it is this repo's own most-repeated finding. A round that
   crosses no such boundary says so in the header (`Kind: single-change`,

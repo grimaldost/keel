@@ -73,6 +73,20 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   of its core copy names both. It displaces the rule
   that only a certification artifact cleared them and that a filled `### Amendment review` did not.
   No exit code changes.
+- **SW96a: new pre-mortem directive text enters by displacement.** `CONTRIBUTING.md` ("Body
+  budgets") says new text enters the directive body only by displacing at least as many words of
+  that body in the same change; review holds this, the suite enforces only the cap. It displaces the
+  sentence that held net-new directive prose for the ablation of backlog KEEL-B09, which is now
+  closed: the ablation ran twice and settled nothing.
+- **SW72a: the SERIES-pass checklist asks that a held-out check accept every build the spec
+  allows.** A clause on a literal accepts each form derived from the declared source, and one
+  fixture's expected counts agree. In the same line of the directive block it displaces the clause that
+  restated what a DESIGN pass cannot see, "not merely that a base exists", "when PR prompts are
+  multi-authored", "across the series" and one of the two quoted examples (a "resumable" with no
+  implementing PR); the block is one word shorter. `docs/doctrine.md`'s list of the checklist's
+  topics gains held-out checks. The doctrine note, the Decompose step of `skills/apply-method`,
+  `docs/getting-started.md` and `docs/plugin-reference.md` now say the SERIES pass is given the PR
+  prompts, their DAG and their checks.
 
 ### Fixed
 
