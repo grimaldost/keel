@@ -5,6 +5,35 @@
   recorded in `CHANGELOG.md` when they ship. Each item below carries its own **Status** line once
   worked; an item with none is untouched.
 
+## Triage of 2026-12-25 — nine rows built, three waiting, the rest deferred
+
+- **Opened:** 2026-12-25, against the 0.27.1 tree (`0e4339c`). Row ids are those of the
+  feedback triage of that day, which is maintainer-local and not published (ADR-0012).
+- **Status:** the nine rows below are built in three pull requests. Eight are recorded in
+  `CHANGELOG.md` under their ids; SW87a is tests only and has no entry.
+
+| id | change | home |
+|---|---|---|
+| SW86c | `keel save-premortem --as <bare filename>` writes beside the spec and prints the absolute path | `src/keel/cli.py`, `skills/apply-method/SKILL.md` |
+| SW86a | B1's and D1's messages do not read as an authorship check | `src/keel/check_ready.py`, `src/keel/decompose_check.py` |
+| SW86b | a refused `keel init` points `AGENTS.md` only at a bindings file that exists | `src/keel/cli.py` |
+| SW87a | one table test crosses the anchor shapes with their positions | `tests/test_check_ready.py` |
+| SW92a | a change on a credential, permission or trust boundary gets a reviewer who attacks it | `src/keel/templates/definition-of-done.md` |
+| SW73a | at series close every blocking check runs once on the commit that merges | `src/keel/templates/definition-of-done.md`, `skills/apply-method/SKILL.md`, `docs/cli-reference.md` |
+| SW69b | the amendment has a scaffold that states the grammar the gate parses | `src/keel/templates/spec-template.md`, `docs/cli-reference.md`, `CONTRIBUTING.md` |
+| SW58a | a premise another section depends on is measured, cited or marked unmeasured | `src/keel/templates/spec-template.md` |
+| SW53b | the fold-ledger note says which cells are held current and which are records | `src/keel/templates/spec-template.md` and its `core/` copy |
+
+**Waiting on a design decision, not to be built before it:**
+
+- **K1** (SW85a, SW85b): does one dispatch that does both the DESIGN and the SERIES pass count as the
+  series review?
+- **K2** (SW70b): may a written record silence a warning?
+- **K3** (KEEL-B09): does net-new pre-mortem directive text still wait for the ablation?
+
+**Deferred, each with its reason in the triage:** SW4, SW28, SW51b, SW54c, SW62a, SW66b, SW72a, SW86d,
+SW89a, SW90a, SW91a, SW93a, SW95a.
+
 ## Wave 4 — 2026-08-28, branches `wave4/*` (released as 0.17.0)
 
 The delivery wave, and the first one authored under the method's own full ceremony end to end: a
