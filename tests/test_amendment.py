@@ -11,6 +11,7 @@ pressure this exists to relieve.
 """
 
 import re
+from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
@@ -359,8 +360,9 @@ def test_only_the_latest_amendment_review_declares_edits(tmp_path):
 
 # --- what clears W5 and W7 (SW70a) -----------------------------------------------------------
 # W7 used to end "The reviewer has not seen it (B2)", which read as if recording a reading of the
-# amendment would clear it; the author of keel's own 0.25.0 spec wrote that into the spec. Only a
-# certification artifact recording the current `Spec-hash` clears either warning.
+# amendment would clear it; the author of keel's own 0.25.0 spec wrote that into the spec. What
+# clears either warning is a saved pass recording the current `Spec-hash`: the certification's, or
+# the one the latest amendment review names (SW70b, below). A review that only records does not.
 
 
 def _amended_with_review(tmp_path):
@@ -375,10 +377,6 @@ def _w7_message(spec):
     return ' '.join(
         next(w.message for w in check_spec_ready(spec).warnings if w.check == 'W7').split()
     )
-
-
-def test_a_filled_amendment_review_does_not_clear_w7(tmp_path):
-    assert 'W7' in _warns(_amended_with_review(tmp_path))
 
 
 def test_w7_names_what_clears_it(tmp_path):
@@ -413,6 +411,360 @@ def test_the_sheets_w5_and_w7_lines_say_what_clears_them():
             assert re.search(r'current `?Spec-hash', line), (name, line)
         assert 'Amendment review' in w5 + w7, name
         assert 'recertif' in (w5 + w7).lower(), name
+
+
+# --- a saved amendment review clears W5 and W7 (SW70b) ----------------------------------------
+# The latest `### Amendment review` covers the current spec when its verdict and the saved pass's
+# last verdict line are CERTIFIED, its reviewer is named and the pass records the current
+# `Spec-hash`. Anything less, or anything that cannot be read, leaves the warning as it is.
+
+REVIEW = """
+### Amendment review — 2026-10-06, round 1
+
+- **Amendment reviewer:** {reviewer}
+- **Amendment verdict:** {verdict}
+- **Amendment artifact:** `spec.amendment-r1.md`
+"""
+
+# The change made after the certification, and the warning it raises with no review recorded.
+SHAPES = {'pure-addition': 'W7', 'declared-edit': 'W5', 'undeclared-edit': 'W5'}
+every_shape = pytest.mark.parametrize('shape', list(SHAPES))
+
+
+def _review(reviewer='review-panel (non-author)', verdict='CERTIFIED'):
+    return REVIEW.format(reviewer=reviewer, verdict=verdict)
+
+
+def _ready(tmp_path):
+    """READY_SPEC naming its certification artifact, so only the hash warnings are in play."""
+    (tmp_path / '.git').mkdir()
+    reviewer = '- **Reviewer:** review-panel (non-author)'
+    named = f'{reviewer}{NL}- **Certification artifact:** `spec.premortem.md`'
+    spec = tmp_path / 'spec.md'
+    spec.write_text(READY_SPEC.replace(reviewer, named), encoding='utf-8')
+    return spec
+
+
+def _changed_after_certification(tmp_path, shape, review, *, operator=False):
+    """Certify, make the change `shape` names, and record `review` at the end of the section."""
+    spec = _ready(tmp_path)
+    if operator:
+        text = spec.read_text(encoding='utf-8').replace(
+            '- **Verdict:** CERTIFIED',
+            '- **Verdict:** CONDITIONAL-CERTIFY\n- **Operator:** A. Owner',
+        )
+        spec.write_text(text, encoding='utf-8')
+    certified_hash = spec_hash(spec)
+    text = spec.read_text(encoding='utf-8')
+    if shape != 'pure-addition':
+        assert 'Expose the widget.' in text
+        text = text.replace('Expose the widget.', 'Expose the new widget.')
+    tail = {'pure-addition': AMENDMENT, 'declared-edit': EDITING_AMENDMENT}.get(shape, '')
+    spec.write_text(text + review + tail, encoding='utf-8')
+    _certify(spec, certified_hash)
+    return spec
+
+
+def _save_amendment_pass(spec, verdicts=('CERTIFIED',), *, recorded=None):
+    """The amendment review's saved pass; an empty `recorded` leaves the `Spec-hash:` line out."""
+    recorded = spec_hash(spec) if recorded is None else recorded
+    lines = [f'Spec-hash: {recorded}'] if recorded else []
+    lines += ['', '# saved amendment pass', *(f'PREMORTEM-VERDICT: {v}' for v in verdicts)]
+    (spec.parent / 'spec.amendment-r1.md').write_text(NL.join(lines) + NL, encoding='utf-8')
+
+
+def _assert_stays(spec, shape):
+    assert _warns(spec) & {'W5', 'W7'} == {SHAPES[shape]}
+    assert check_spec_ready(spec).passed
+
+
+@every_shape
+def test_a_spec_changed_again_after_the_review_warns(tmp_path, shape):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    _save_amendment_pass(spec)
+    spec.write_text(spec.read_text(encoding='utf-8') + SECOND, encoding='utf-8')
+    _assert_stays(spec, shape)
+
+
+@every_shape
+@pytest.mark.parametrize('recorded', ['0' * 64, ''], ids=['another-hash', 'no-hash'])
+def test_a_pass_not_recording_the_current_hash_clears_nothing(tmp_path, shape, recorded):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    _save_amendment_pass(spec, recorded=recorded)
+    _assert_stays(spec, shape)
+
+
+@every_shape
+def test_a_review_naming_an_absent_file_clears_nothing(tmp_path, shape):
+    _assert_stays(_changed_after_certification(tmp_path, shape, _review()), shape)
+
+
+@every_shape
+@pytest.mark.parametrize(
+    'verdicts',
+    [('NEEDS-REVISION',), ('CONDITIONAL-CERTIFY',), ('CERTIFIED', 'NEEDS-REVISION'), ()],
+    ids=['needs-revision', 'conditional', 'last-line-wins', 'no-verdict-line'],
+)
+def test_a_pass_whose_last_verdict_is_not_certified_clears_nothing(tmp_path, shape, verdicts):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    _save_amendment_pass(spec, verdicts)
+    _assert_stays(spec, shape)
+
+
+@every_shape
+@pytest.mark.parametrize('verdict', ['not yet reviewed', 'CONDITIONAL-CERTIFY', ''])
+def test_a_recorded_verdict_other_than_certified_clears_nothing(tmp_path, shape, verdict):
+    spec = _changed_after_certification(tmp_path, shape, _review(verdict=verdict))
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
+@every_shape
+def test_a_review_with_no_reviewer_clears_nothing(tmp_path, shape):
+    spec = _changed_after_certification(tmp_path, shape, _review(reviewer=''))
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
+@every_shape
+def test_a_later_unfilled_review_is_the_one_read(tmp_path, shape):
+    unfilled = _review(reviewer='', verdict='not yet reviewed').replace('round 1', 'round 2')
+    unfilled = unfilled.replace('`spec.amendment-r1.md`', '')
+    spec = _changed_after_certification(tmp_path, shape, _review() + unfilled)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
+@every_shape
+def test_a_review_inside_a_fence_clears_nothing(tmp_path, shape):
+    review = NL + '```markdown' + _review() + '```' + NL
+    spec = _changed_after_certification(tmp_path, shape, review)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
+def test_a_review_outside_the_certification_section_clears_nothing(tmp_path):
+    spec = _changed_after_certification(tmp_path, 'pure-addition', '')
+    spec.write_text(spec.read_text(encoding='utf-8') + _review(), encoding='utf-8')
+    _save_amendment_pass(spec)
+    _assert_stays(spec, 'pure-addition')
+
+
+@every_shape
+def test_a_pass_that_cannot_be_read_clears_nothing(tmp_path, shape, monkeypatch):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    _save_amendment_pass(spec)
+    read_text = Path.read_text
+
+    def refuse(path, *args, **kwargs):
+        if path.name == 'spec.amendment-r1.md':
+            raise PermissionError(path.name)
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'read_text', refuse)
+    _assert_stays(spec, shape)
+
+
+_STALE = (
+    'WARN: the artifact was certified against an earlier revision of this spec '
+    '(Spec-hash mismatch) — re-run the pass on the current spec, or accept knowingly (B2).'
+)
+_DECLARED = (
+    'WARN: the spec hash changed by a declared amendment editing §2 — the reviewer has not seen '
+    'those sections as edited. The declaration is recorded, not verified: re-run the pass on the '
+    'current spec, or accept knowingly (B2).'
+)
+_OPERATOR_SUFFIX = (
+    ' On an operator-accepted CONDITIONAL-CERTIFY this mismatch is the expected state — a '
+    'condition discharged after the pass (the operator close, definition-of-ready.md Part B).'
+)
+
+
+@every_shape
+def test_an_operator_close_keeps_w5_with_a_covering_review(tmp_path, shape):
+    spec = _changed_after_certification(tmp_path, shape, _review(), operator=True)
+    _save_amendment_pass(spec)
+    assert _warns(spec) & {'W5', 'W7'} == {'W5'}
+    text = _DECLARED if shape == 'declared-edit' else _STALE
+    assert _w5_message(spec) == text + _OPERATOR_SUFFIX
+
+
+def test_w11_reads_the_certification_pass_with_a_covering_review(tmp_path):
+    spec = _changed_after_certification(tmp_path, 'pure-addition', _review())
+    _save_amendment_pass(spec)
+    for name, count in (('spec.premortem.md', 2), ('spec.amendment-r1.md', 7)):
+        saved = spec.parent / name
+        saved.write_text(
+            saved.read_text(encoding='utf-8') + f'Unverified-offline: {count}{NL}', encoding='utf-8'
+        )
+    (message,) = [w.message for w in check_spec_ready(spec).warnings if w.check == 'W11']
+    assert 'Unverified-offline: 2 ' in message
+
+
+# A later review the gate does not read as a subsection of its own, or a second line of one of the
+# three fields it reads: either way the latest review says two things.
+_SECOND_LINES = {
+    'verdict-in-the-list': '- **Amendment verdict:** NEEDS-REVISION\n',
+    'verdict-as-a-plain-line': '\nAmendment verdict: NEEDS-REVISION\n',
+    'artifact': '- **Amendment artifact:** `spec.amendment-r2.md`\n',
+    'reviewer': '- **Amendment reviewer:** another reviewer (non-author)\n',
+    **{
+        name: f'\n{marker}Amendment review — round 2\n\n- **Amendment verdict:** NEEDS-REVISION\n'
+        for name, marker in (
+            ('deeper-heading', '#### '),
+            ('indented-heading', ' ### '),
+            ('unspaced-heading', '###'),
+        )
+    },
+}
+
+
+@every_shape
+@pytest.mark.parametrize('second', list(_SECOND_LINES))
+def test_a_field_written_twice_clears_nothing(tmp_path, shape, second):
+    review = _review() + _SECOND_LINES[second]
+    spec = _changed_after_certification(tmp_path, shape, review)
+    _save_amendment_pass(spec)
+    (spec.parent / 'spec.amendment-r2.md').write_text(
+        f'Spec-hash: {spec_hash(spec)}{NL}{NL}PREMORTEM-VERDICT: NEEDS-REVISION{NL}',
+        encoding='utf-8',
+    )
+    _assert_stays(spec, shape)
+
+
+@every_shape
+@pytest.mark.parametrize(
+    'heading',
+    ['### Amendment re-review', '### **Amendment review** r2', '### Second amendment review'],
+)
+def test_a_later_review_titled_another_way_clears_nothing(tmp_path, shape, heading):
+    later = _review().replace('### Amendment review', heading)
+    assert heading in later
+    spec = _changed_after_certification(tmp_path, shape, _review() + later)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
+def _assert_clears(spec):
+    result = CliRunner().invoke(app, ['check-ready', str(spec)])
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert not {'W5', 'W7'} & _warns(spec)
+
+
+@every_shape
+def test_a_saved_certified_pass_on_the_current_spec_clears(tmp_path, shape):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+    # Only the fire goes: the certification is still the candidate the ledger counts.
+    probes = {probe.check: probe for probe in check_spec_ready(spec).probes}
+    check = SHAPES[shape]
+    assert (probes[check].candidates, probes[check].fired) == (1, 0)
+
+
+@every_shape
+def test_trailing_prose_and_the_last_verdict_line_are_read(tmp_path, shape):
+    review = _review(verdict='CERTIFIED (round 2; one advisory left)')
+    review = review.replace('### Amendment review', '### AMENDMENT REVIEW')
+    review = review.replace('`spec.amendment-r1.md`', '`spec.amendment-r1.md`, after round 0')
+    spec = _changed_after_certification(tmp_path, shape, review)
+    _save_amendment_pass(spec, ('NEEDS-REVISION', 'CERTIFIED, with one advisory'))
+    _assert_clears(spec)
+
+
+@every_shape
+def test_the_latest_review_clears_after_an_unfilled_one(tmp_path, shape):
+    unfilled = _review(reviewer='', verdict='not yet reviewed').replace('round 1', 'round 0')
+    spec = _changed_after_certification(tmp_path, shape, unfilled + _review())
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+@every_shape
+def test_the_templates_own_review_fields_clear_when_filled(tmp_path, shape):
+    block = _template_amendment_review('none')
+    for field, value in (
+        ('Amendment reviewer', 'review-panel (non-author)'),
+        ('Amendment verdict', 'CERTIFIED'),
+        ('Amendment artifact', '`spec.amendment-r1.md`'),
+    ):
+        block, count = re.subn(rf'(?m)^- \*\*{field}:\*\*.*$', f'- **{field}:** {value}', block)
+        assert count == 1, field
+    block = block.replace('<date>', '2026-10-06').replace('<N>', '1')
+    block = re.sub(r'(?m)^- \*\*State reviewed:\*\*.*\n', '', block)
+    spec = _changed_after_certification(tmp_path, shape, NL + block)
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+@every_shape
+def test_the_pass_is_named_from_the_repository_root(tmp_path, shape):
+    review = _review().replace('`spec.', '`docs/design/spec.')
+    spec = _changed_after_certification(tmp_path, shape, review)
+    folder = tmp_path / 'docs' / 'design'
+    folder.mkdir(parents=True)
+    (tmp_path / 'spec.premortem.md').rename(folder / 'spec.premortem.md')
+    spec = spec.rename(folder / 'spec.md')
+    text = spec.read_text(encoding='utf-8')
+    assert text.count('`spec.premortem.md`') == 1
+    text = text.replace('`spec.premortem.md`', '`docs/design/spec.premortem.md`')
+    spec.write_text(text, encoding='utf-8')
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+@every_shape
+@pytest.mark.parametrize('written', [str.upper, '`{}`'.format], ids=['upper-case', 'backticked'])
+def test_the_recorded_hash_is_read_in_either_form(tmp_path, shape, written):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    recorded = written(spec_hash(spec))
+    assert recorded != spec_hash(spec)
+    _save_amendment_pass(spec, recorded=recorded)
+    _assert_clears(spec)
+
+
+@every_shape
+def test_an_operator_line_under_a_certified_verdict_still_clears(tmp_path, shape):
+    spec = _changed_after_certification(tmp_path, shape, _review())
+    text = spec.read_text(encoding='utf-8')
+    verdict = '- **Verdict:** CERTIFIED'
+    assert text.count(verdict) == 1
+    text = text.replace(verdict, f'{verdict}{NL}- **Operator:** A. Owner')
+    spec.write_text(text, encoding='utf-8')
+    _save_amendment_pass(spec)
+    _assert_clears(spec)
+
+
+_WHAT_CLEARS = (
+    'A certification artifact that records the current `Spec-hash` clears this, and so does a '
+    'CERTIFIED pass that records it, named as the `Amendment artifact:` of the latest '
+    "`### Amendment review`, with that review's `Amendment verdict:` CERTIFIED and its "
+    '`Amendment reviewer:` filled.'
+)
+
+
+@every_shape
+def test_w5_and_w7_end_with_what_clears_them(tmp_path, shape):
+    spec = _changed_after_certification(tmp_path, shape, '')
+    (message,) = [w.message for w in check_spec_ready(spec).warnings if w.check == SHAPES[shape]]
+    if shape == 'pure-addition':
+        assert message.endswith(f'The reviewer has not seen it (B2). {_WHAT_CLEARS}'), message
+    else:
+        text = _DECLARED if shape == 'declared-edit' else _STALE
+        assert message == f'{text} {_WHAT_CLEARS}'
+
+
+def test_the_sheets_w5_line_names_the_two_records():
+    for name in ('definition-of-ready.md', 'core/definition-of-ready.md'):
+        assert (
+            "Cleared by an artifact recording the current `Spec-hash`: the certification's or, "
+            'that close aside, a CERTIFIED `Amendment artifact:` of the latest '
+            '`### Amendment review`; after a recertifying pass'
+        ) in _sheet_line(name, 'W5'), name
+    for check in ('W5', 'W7'):
+        assert _sheet_line('definition-of-ready.md', check) == _sheet_line(
+            'core/definition-of-ready.md', check
+        )
 
 
 # --- the walk in `declared_amendment_edits` over a file whose last line masks to nothing --------
