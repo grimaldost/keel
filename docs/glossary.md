@@ -50,6 +50,8 @@ stay the source of truth.
 - **DESIGN pass / SERIES pass** — the two blind pre-mortems: the first reads the spec and closes
   Specify (B1/B2), the second reads the GENERATED series against the spec and closes Decompose
   (D1-D3). Same reviewer contract, different artifact.
+- **held-out check** — a check of the series written from the spec before the work, kept outside
+  the workspace and not shown to the implementer, who is judged by it.
 - **dozes** — a verify-when-present check meeting its absent trigger: not skipped by error, asleep
   by design (e.g. A12 with no fold-ledger rows, A13 with no requirements register).
 - **verify-when-present vs. deliberate tightening** — the two retro-compatibility classes: a check

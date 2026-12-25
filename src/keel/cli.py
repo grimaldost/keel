@@ -768,7 +768,8 @@ def reanchor_cmd(
     if report.applied and body and not check:
         typer.echo(
             'NOTE: --body rewrote anchors outside the certification span, so `keel spec-hash` has '
-            'moved and the recorded certification now reads as stale (B2/W5). Re-stamp it.'
+            'moved and the recorded certification now reads as stale (B2/W5). A new pass on the '
+            'current spec clears it.'
         )
     raise typer.Exit(code=0)
 
