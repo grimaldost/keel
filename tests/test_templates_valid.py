@@ -88,6 +88,10 @@ REQUIRED_SECTIONS = {
         'State reviewed:',
         'consumed library with a consumer-facing guide',
         'or is marked "unmeasured" with the section that will test it',
+        'Confirmed and Sibling sweep are fold-time records, not held current',
+    ],
+    'core/spec-template.md': [
+        'Confirmed and Sibling sweep are fold-time records, not held current'
     ],
     'series-toml-skeleton.md': ['Tier vocabulary', 'model-family names', 'method-bindings.md'],
     # The one binding that rots by itself: a consumer that pins a cache version names a

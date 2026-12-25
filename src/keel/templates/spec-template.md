@@ -176,11 +176,11 @@ certification; it does not prove the pass was blind.*
 
 ### Fold ledger
 
-*Required when the certification claims a non-trivial fold (R1); a clean certify dozes. One row per
-folded finding. A12 holds each `artifact:line` (or `artifact:lo-hi`) to an anchor that resolves onto
-a non-blank line and — pointing into this spec — inside the `§N` the row names (heading included).
-A backticked snippet after it is verified against those lines; a `.py` range must close its
-brackets. The ledger is the FIRST table here.*
+*Required when the certification claims a non-trivial fold (R1); a clean certify dozes. The FIRST
+table here: one row per finding, naming its one `§N`. The `artifact:line` (or
+`artifact:lo-hi`) cell is held current: A12 resolves it onto a non-blank line (pointing into this
+spec, inside that `§N`, heading included), verifies a backticked snippet after it, and wants a `.py`
+range's brackets closed. Confirmed and Sibling sweep are fold-time records, not held current.*
 
 A row whose fold adds a new test instrument opens its Confirmed cell with `new-instrument:`, then
 the backticked command that read the finding's `consumed_input` chain, then what it printed. A12
