@@ -505,21 +505,28 @@ def _certified_with_the_scaffold(tmp_path):
     return spec, found.group(1)
 
 
-def _filled(block, edits):
+def _filled_fields(block, edits):
+    """Every placeholder of the block filled but its last, the amendment's own text."""
     for placeholder, value in (
         ('<n>', '1'),
         ('<date>', '2026-01-02'),
         ('<each edited section as §N, or none>', edits),
         ('<the run, report or line that motivates it>', 'a failing run'),
         ('<before or after that evidence>', 'after'),
-        (
-            '<What changes, with its acceptance criterion.>',
-            'The widget gains a name. **Acceptance criterion:** `make()` returns a named widget.',
-        ),
     ):
         assert block.count(placeholder) == 1, placeholder
         block = block.replace(placeholder, value)
     return block
+
+
+def _filled(block, edits):
+    placeholder = '<what changes, with its acceptance criterion.>'
+    block = _filled_fields(block, edits)
+    assert block.count(placeholder) == 1, placeholder
+    return block.replace(
+        placeholder,
+        'The widget gains a name. **Acceptance criterion:** `make()` returns a named widget.',
+    )
 
 
 def _check_amended(spec, block):
@@ -542,3 +549,14 @@ def test_the_copied_block_names_a_declared_body_edit_in_w5(tmp_path):
     spec.write_text(text.replace('Introduce', 'Rework'), encoding='utf-8')
     _check_amended(spec, _filled(block, '§1'))
     assert 'declared amendment editing §1 ' in _w5_message(spec)
+
+
+def test_the_blocks_last_placeholder_left_as_shipped_fails_a3(tmp_path):
+    spec, block = _certified_with_the_scaffold(tmp_path)
+    amended = spec.read_text(encoding='utf-8') + NL + _filled_fields(block, 'none')
+    spec.write_text(amended, encoding='utf-8')
+    result = CliRunner().invoke(app, ['check-ready', str(spec)])
+    assert result.exit_code == 1, result.output
+    violations = check_spec_ready(spec).violations
+    assert [v.check for v in violations] == ['A3'], violations
+    assert 'with its acceptance criterion' in violations[0].message
