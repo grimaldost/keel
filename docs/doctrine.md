@@ -140,7 +140,9 @@ These operating notes carry sharpening 5 into practice:
   `check-ready` B1/B2. A SERIES pass (execution mechanics, prompt-internal contradictions,
   staging×gate interactions — and it attacks the DESIGN pass's folds) closes **Decompose** and is
   gated by `decompose-check` D1-D3 (D3: the series' checks were run once on the base, and the
-  run is recorded). Its input is the GENERATED series — the PR prompts and their
+  run is recorded). The two are separate dispatches: one pass that does both counts as the
+  DESIGN pass only, and D1 fails when both records name the same file. The SERIES pass's input is
+  the GENERATED series — the PR prompts and their
   DAG — read against the spec, not the spec again: that artifact is the one no phase used to read,
   and one controlled measurement priced the gap at 16 BLOCKER / 18 MAJOR / 14 MINOR findings for
   17% of a pre-mortem round, three of them structural defects seven spec rounds could not reach.

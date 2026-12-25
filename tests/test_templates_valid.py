@@ -44,6 +44,7 @@ REQUIRED_SECTIONS = {
         'Release notes in wave',  # followed the fact here from spec-template.md (T0.5)
         'attacked that boundary with cases of their own',
         'ran once on the commit that merges',
+        'a saved pre-mortem pass never is',
     ],
     'pre-mortem-profiles.md': [
         'Experiment design (Part B)',
@@ -89,9 +90,13 @@ REQUIRED_SECTIONS = {
         'consumed library with a consumer-facing guide',
         'or is marked "unmeasured" with the section that will test it',
         'Confirmed and Sibling sweep are fold-time records, not held current',
+        "an unnumbered one it edits is named in the amendment's text",
+        'reads as W5, not W7',
+        'one row per finding, naming its `§N`, if any',
     ],
     'core/spec-template.md': [
-        'Confirmed and Sibling sweep are fold-time records, not held current'
+        'Confirmed and Sibling sweep are fold-time records, not held current',
+        'one row per finding, naming its `§N`, if any',
     ],
     'series-toml-skeleton.md': ['Tier vocabulary', 'model-family names', 'method-bindings.md'],
     # The one binding that rots by itself: a consumer that pins a cache version names a

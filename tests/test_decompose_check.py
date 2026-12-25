@@ -1,4 +1,4 @@
-"""The Decompose exit gate (E3a): the generated series was reviewed before anything ran it.
+"""The Decompose exit gate (E3a): a review of the generated series is recorded before it runs.
 
 The method gates the spec and had no gate on its own executable output. One measured run says what
 that costs: ten reviewers over a generated series returned 16 BLOCKER, 18 MAJOR and 14 MINOR
@@ -19,6 +19,8 @@ check that must make exactly that check fire — set equality, never membership.
 `check_spec_ready`, which does not run these checks.
 """
 
+import errno
+import os
 from pathlib import Path
 
 import pytest
@@ -95,6 +97,18 @@ MUTANTS = [
         ARTIFACT,
         {'D1'},
         'the two passes read different artifacts; one reviewer reading both is one pass, not two',
+    ),
+    (
+        # SW85a: two reviewer names one word apart over one file passed, so one pass that did both
+        # jobs was recorded as two.
+        'D1-series-artifact-is-the-certification-artifact',
+        (
+            '- **Verdict:** CERTIFIED\n',
+            '- **Verdict:** CERTIFIED\n- **Certification artifact:** sample.series-premortem.md\n',
+        ),
+        ARTIFACT,
+        {'D1'},
+        'one pass counts as the DESIGN pass only; the series review is a dispatch of its own',
     ),
     (
         'D1-no-artifact-named',
@@ -183,6 +197,230 @@ def test_every_decompose_check_has_a_positive_control():
         for check in fires
     }
     assert covered == DECOMPOSE_CHECK_IDS, f'uncontrolled: {sorted(DECOMPOSE_CHECK_IDS - covered)}'
+
+
+def _certified_by(tmp_path: Path, lines: str, series: str = 'sample.series-premortem.md') -> Path:
+    """The clean record with `lines` after the certification's verdict, and `series` named."""
+    verdict = '- **Verdict:** CERTIFIED\n'
+    spec = _materialize(tmp_path, (verdict, verdict + lines))
+    text = spec.read_text(encoding='utf-8').replace(
+        '- **Series artifact:** sample.series-premortem.md',
+        f'- **Series artifact:** {series}',
+    )
+    spec.write_text(text, encoding='utf-8')
+    (tmp_path / 'sample.premortem.md').write_text(ARTIFACT, encoding='utf-8')
+    return spec
+
+
+@pytest.mark.parametrize(
+    ('certification', 'series', 'named'),
+    [
+        (
+            'sample.series-premortem.md',
+            'sample.series-premortem.md',
+            '`sample.series-premortem.md`',
+        ),
+        (
+            './sample.series-premortem.md',
+            'sample.series-premortem.md',
+            '`sample.series-premortem.md` (the certification spells it '
+            '`./sample.series-premortem.md`)',
+        ),
+        (
+            'sample.series-premortem.md',
+            './sample.series-premortem.md',
+            '`./sample.series-premortem.md` (the certification spells it '
+            '`sample.series-premortem.md`)',
+        ),
+        (
+            '`sample.series-premortem.md`, round 2',
+            '`sample.series-premortem.md`',
+            '`sample.series-premortem.md`',
+        ),
+    ],
+    ids=['same-spelling', 'certification-dot-slash', 'series-dot-slash', 'backticked-with-prose'],
+)
+def test_one_file_under_two_records_is_one_d1_violation(tmp_path, certification, series, named):
+    spec = _certified_by(tmp_path, f'- **Certification artifact:** {certification}\n', series)
+    result = check_decomposition(spec)
+    [violation] = result.violations
+    assert violation.check == 'D1'
+    assert f'both name {named}: one pass' in violation.message
+    assert '`Certification artifact:`' in violation.message
+    assert '`Series artifact:`' in violation.message
+    assert 'counts as the DESIGN pass only' in violation.message
+    assert 'separate dispatch over the generated series' in violation.message
+    assert 'its own file' in violation.message
+    [d1] = [probe for probe in result.probes if probe.check == 'D1']
+    assert (d1.candidates, d1.fired) == (1, 1)
+
+
+def test_a_spelling_that_differs_in_case_is_the_same_file_where_the_system_says_so(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** SAMPLE.series-premortem.md\n')
+    if not (tmp_path / 'SAMPLE.series-premortem.md').exists():
+        pytest.skip('this file system tells the two spellings apart')
+    assert [v.check for v in check_decomposition(spec).violations] == ['D1']
+
+
+@pytest.mark.parametrize(
+    'lines',
+    [
+        '- **Certification artifact:** sample.premortem.md\n',
+        '- **Certification artifact:**\n',
+        '',
+        '\n```markdown\n- **Certification artifact:** sample.series-premortem.md\n```\n',
+        '- **Certification artifact:** absent.md\n',
+    ],
+    ids=['two-files-same-content', 'empty-field', 'no-field', 'fenced-only', 'absent-file'],
+)
+def test_a_certification_that_does_not_name_the_series_artifact_passes(tmp_path, lines):
+    result = check_decomposition(_certified_by(tmp_path, lines))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_fenced_sample_above_the_real_field_is_not_the_one_read(tmp_path):
+    fence = '\n```markdown\n- **Certification artifact:** sample.premortem.md\n```\n'
+    real = '- **Certification artifact:** sample.series-premortem.md\n'
+    spec = _certified_by(tmp_path, fence + real)
+    assert [v.check for v in check_decomposition(spec).violations] == ['D1']
+
+
+def test_both_fields_resolve_from_the_repository_root_and_compare_as_files(tmp_path):
+    # The spec sits below the root and names both files from it, one of them through `..`.
+    (tmp_path / '.git').mkdir()
+    name = 'docs/sample.series-premortem.md'
+    spec = _certified_by(
+        tmp_path / 'docs',
+        '- **Certification artifact:** docs/../docs/sample.series-premortem.md\n',
+        name,
+    )
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(
+        text.replace('run:** sample.base-gate.md', 'run:** docs/sample.base-gate.md'),
+        encoding='utf-8',
+    )
+    [violation] = check_decomposition(spec).violations
+    assert violation.check == 'D1'
+    assert f'`{name}`' in violation.message
+
+
+def test_a_second_name_for_the_certification_file_is_the_same_file(tmp_path):
+    # A hard link: no rewriting of either path text makes the two names equal.
+    spec = _certified_by(tmp_path, '- **Certification artifact:** linked.md\n')
+    try:
+        os.link(tmp_path / 'sample.series-premortem.md', tmp_path / 'linked.md')
+    except OSError:
+        pytest.skip('this file system makes no hard link')
+    assert [v.check for v in check_decomposition(spec).violations] == ['D1']
+
+
+def _with_a_fenced_series_sample(spec: Path, named: str) -> Path:
+    """`spec` with a fenced `### Series review` sample naming `named` above the real block."""
+    sample = (
+        '```markdown\n'
+        '### Series review\n\n'
+        '- **Series reviewer:** a second non-author\n'
+        '- **Series verdict:** CERTIFIED\n'
+        f'- **Series artifact:** {named}\n'
+        '- **Base gate run:** sample.base-gate.md\n'
+        '```\n\n'
+    )
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(text.replace('### Series review', f'{sample}### Series review'), 'utf-8')
+    return spec
+
+
+def test_a_fenced_series_sample_naming_the_certification_file_is_not_read(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** sample.premortem.md\n')
+    result = check_decomposition(_with_a_fenced_series_sample(spec, 'sample.premortem.md'))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_fenced_series_sample_does_not_hide_a_record_of_one_file(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** sample.series-premortem.md\n')
+    result = check_decomposition(_with_a_fenced_series_sample(spec, 'sample.premortem.md'))
+    [violation] = result.violations
+    assert violation.check == 'D1'
+    assert 'separate dispatch' in violation.message
+
+
+@pytest.mark.parametrize(
+    ('certification', 'unreadable'),
+    [
+        ('sample.premortem.md', 'sample.premortem.md'),
+        ('sample.series-premortem.md', 'sample.series-premortem.md'),
+        ('sample.series-premortem.md', None),
+    ],
+    ids=['certification-file', 'series-file', 'comparison'],
+)
+def test_a_path_the_system_cannot_read_leaves_the_rule_silent(
+    tmp_path, monkeypatch, certification, unreadable
+):
+    spec = _certified_by(tmp_path, f'- **Certification artifact:** {certification}\n')
+    is_file = Path.is_file
+    refused = []
+
+    def refuse(*_args):
+        refused.append(True)
+        raise OSError(errno.ENAMETOOLONG, 'File name too long')
+
+    def refuse_the_first_look(path):
+        # The first one only: the rule looks before D2 does, and D2 is not this rule.
+        if path.name == unreadable and not refused:
+            refuse()
+        return is_file(path)
+
+    if unreadable:
+        monkeypatch.setattr(Path, 'is_file', refuse_the_first_look)
+    else:
+        monkeypatch.setattr(os.path, 'samefile', refuse)
+    result = check_decomposition(spec)
+    assert refused, 'the patched call was never reached'
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_series_artifact_that_is_absent_is_d2_alone(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** absent.md\n', 'absent.md')
+    assert [v.check for v in check_decomposition(spec).violations] == ['D2']
+
+
+def test_a_single_change_spec_naming_one_file_twice_passes(tmp_path):
+    spec = _certified_by(tmp_path, '- **Certification artifact:** sample.series-premortem.md\n')
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(
+        text.replace('- **Kind:** series', '- **Kind:** single-change'), encoding='utf-8'
+    )
+    assert check_decomposition(spec).passed
+
+
+@pytest.mark.parametrize(
+    ('certification', 'messages'),
+    [
+        ('sample.premortem.md', ['is the reviewer who certified the spec']),
+        (
+            'sample.series-premortem.md',
+            ['is the reviewer who certified the spec', 'separate dispatch'],
+        ),
+    ],
+    ids=['two-files', 'one-file'],
+)
+def test_the_name_comparison_stands_beside_the_file_comparison(tmp_path, certification, messages):
+    spec = _certified_by(tmp_path, f'- **Certification artifact:** {certification}\n')
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(text.replace('a second non-author', 'a non-author'), encoding='utf-8')
+    violations = check_decomposition(spec).violations
+    assert [v.check for v in violations] == ['D1'] * len(messages)
+    for violation, expected in zip(violations, messages, strict=True):
+        assert expected in violation.message
+
+
+def test_the_cli_reference_and_the_module_say_one_file_fails_d1():
+    reference = Path(__file__).resolve().parents[1] / 'docs' / 'cli-reference.md'
+    rows = reference.read_text(encoding='utf-8').splitlines()
+    row = next(ln for ln in rows if ln.startswith('| `keel decompose-check'))
+    for text in (row, ' '.join(str(decompose_check.__doc__).split())):
+        assert 'separate dispatch' in text
+        assert 'same file' in text
 
 
 def test_the_quoted_grammar_does_not_read_as_an_authorship_check(tmp_path):
@@ -283,3 +521,41 @@ def test_a_check_never_fires_without_a_counted_candidate(tmp_path):
         result = check_decomposition(_materialize(tmp_path / mutant_id, edit, artifact))
         for probe in result.probes:
             assert probe.fired == 0 or probe.candidates > 0, (mutant_id, probe)
+
+
+def _flat(path: str) -> str:
+    """A repository file as one line, so a sentence is matched however it wraps."""
+    root = Path(__file__).resolve().parents[1]
+    return ' '.join((root / path).read_text(encoding='utf-8').split())
+
+
+def test_the_doctrine_says_the_two_passes_are_separate_dispatches():
+    assert (
+        'The two are separate dispatches: one pass that does both counts as the DESIGN pass only, '
+        'and D1 fails when both records name the same file. '
+        "The SERIES pass's input is the GENERATED series"
+    ) in _flat('docs/doctrine.md')
+
+
+def test_the_spec_template_opens_the_series_review_with_the_rule():
+    assert (
+        '### Series review The series is read in a dispatch of its own. One pass that does both '
+        'the DESIGN and the SERIES pass counts as the DESIGN pass only, and `keel decompose-check` '
+        'D1 fails when `Series artifact:` and `Certification artifact:` name the same file.'
+    ) in _flat('src/keel/templates/spec-template.md')
+
+
+@pytest.mark.parametrize(
+    ('path', 'phrase'),
+    [
+        (
+            'skills/apply-method/SKILL.md',
+            'the same `pre-mortem-review` agent, in a separate dispatch,',
+        ),
+        ('docs/getting-started.md', 'the same subagent, in a separate dispatch,'),
+        ('docs/plugin-reference.md', 'The same agent runs the SERIES pass in a separate dispatch'),
+        ('CONTRIBUTING.md', "The generated series' review is recorded before execution"),
+    ],
+)
+def test_the_pages_that_describe_the_series_pass_say_it_is_its_own(path, phrase):
+    assert phrase in _flat(path)

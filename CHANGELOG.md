@@ -23,11 +23,13 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   Implement step of `skills/apply-method` names it. The box merges into that gate and removes no
   text there; the sentence of `docs/cli-reference.md` it displaces said a hash mismatch is
   re-recorded by re-running `keel spec-hash`, and now says a new pass on the current spec clears
-  it. The list goes from 18 to 19 checkable items.
+  it. The list goes from 18 to 19 checkable items. The note `keel re-anchor --body` prints now ends
+  the same way, where it said to re-stamp.
 - **SW69b: the spec template ships the amendment's form.** A `### Amendments` subsection at the
   end of the certification section states what the gate parses and carries a fenced block, copied
-  out when the first amendment is written; `keel spec-hash`'s row in `docs/cli-reference.md` names
-  it, and `CONTRIBUTING.md` admits the heading `## Amendments` too. It displaces the Anchor waivers
+  out when the first amendment is written. A3 reports the block's last placeholder, the amendment's
+  own text, when it is left as shipped. `keel spec-hash`'s row in `docs/cli-reference.md` names the
+  form, and `CONTRIBUTING.md` admits the heading `## Amendments` too. It displaces the Anchor waivers
   note's pointer to a `## Amendment` section with no stated form, which now points at this one. The
   core template is unchanged.
 - **SW58a: a premise another section depends on is measured, cited or marked unmeasured.** The
@@ -35,10 +37,26 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   record of it in the same configuration or states the fact instead. It merges into the Context
   prompt, after its first sentence, and removes no text; it is outside the contract-note budget,
   and the core template is unchanged.
-- **SW53b: the fold-ledger note says which cells are held current.** The `artifact:line` cell is
-  held current by A12; the Confirmed and Sibling sweep cells are fold-time records. The note in the
-  spec template and in its core copy is rewritten: it displaces the former note, which did not say
-  which cells stay current, and keeps its length of 72 words.
+- **SW53b: the fold-ledger note says which cells are held current.** A12 checks the `artifact:line`
+  cell on every run, and only a backticked snippet pins its content; the Confirmed and Sibling sweep
+  cells are fold-time records. The note in the spec template and in its core copy is rewritten: it
+  displaces the former note, which did not say which cells stay current, and keeps its length of 72
+  words.
+- **SW85a: `keel decompose-check` refuses a series review filed under the certification's own
+  artifact** (consumer-affecting). D1 fails when `Series artifact:` and `Certification artifact:`
+  name the same existing file, however each path is spelled, two reviewer names included. A record
+  that passed may now fail: run the SERIES pass as a separate dispatch over the generated series,
+  save it to its own file and name that file. Both fields are read with fenced text masked, and a
+  path the system cannot read leaves the rule silent. Three limits, since only one path of each
+  field is read, as B2 reads it (the first backticked token, else the first word): a series
+  artifact that is an earlier round of the certification, named elsewhere in the field, passes; so
+  does a copy of the certifying pass under another name, and so does the file that the
+  `### Amendment review` names.
+- **SW85b: the series review is a dispatch of its own.** The doctrine's two-pass note and the
+  spec template's Series review block say that one pass that does both the DESIGN and the SERIES
+  pass counts as the DESIGN pass only; the Decompose step of `skills/apply-method`,
+  `docs/getting-started.md` and `docs/plugin-reference.md` say the SERIES pass is a separate
+  dispatch. What it displaces: the reading in which one dispatch counts for both passes.
 - **SW96a: new pre-mortem directive text enters by displacement.** `CONTRIBUTING.md` ("Body
   budgets") says new text enters the directive body only by displacing at least as many words of
   that body in the same change; review holds this, the suite enforces only the cap. It displaces the
