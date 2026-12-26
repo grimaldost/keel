@@ -194,9 +194,14 @@ A file that does not show which entry it was holds no code. Only a correction th
 clears it.
 
 There is a limit when two entries were recorded with one code, as when two sessions record one label
-at the same moment, when two folders are merged by hand, or when a voided label is recorded again:
-if the file of one of them, or of the correction that voided one, cannot be read or hides the code,
-what named one entry may be taken as naming the other. In the same way, a correction that was listed
-only because of what a damaged entry said, such as the rewrite of a question already answered, may
-take effect. The damaged file is listed in each case. Put that file right, from a backup for
-example, or record its fact again, before you go on.
+at the same moment, when two folders are merged by hand, or when a voided label is recorded again.
+Some file then says which of the two was meant: that of one of them, of a correction that voided
+one, or of a correction that rewrote an entry that names one. If that file cannot be read or hides
+the code, what named one entry may be taken as naming the other.
+
+In the same way, a correction may take effect that was refused only because of what a damaged entry
+said, such as the rewrite of a question already answered. That holds also when the damaged entry
+stood behind another one that is now listed, and when the correction was voided meanwhile.
+
+The damaged file is listed in each case. Put that file right, from a backup for example, or record
+its fact again, before you go on.
