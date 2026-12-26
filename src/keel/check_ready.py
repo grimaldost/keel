@@ -88,15 +88,16 @@ def _mask_fenced(text: str) -> str:
     from false-failing an honest spec. Each masked line becomes empty, so `splitlines()` still
     numbers the surviving lines exactly as the raw text did.
 
-    A fence may also open on a list marker's line (`- ```` or `1. ````). It closes on a closing line
-    indented up to three spaces past the column after the marker, or where the list item ends: at
-    the first line that is not blank and is indented less than that column, which is then read as
-    any other line. A line that opens with backticks and holds another backtick after them is
-    inline code, not a fence.
+    A fence may also open on a list marker's line (`` - ``` `` or `` 1. ``` ``; an ordered marker
+    under a paragraph is read as a list whatever its number). It closes on a closing line indented
+    up to three spaces past the column after the marker, or where the list item ends: at the first
+    line that is not blank and is indented less than that column, which is then read as any other
+    line. A line that opens with backticks and holds another backtick after them is inline code,
+    not a fence.
 
-    An UNCLOSED fence masks to end-of-file, or to the end of its list item: this fails *closed* (it
-    blanks any real certification below the open fence, so B1 reports a missing block) — it can
-    never forge a passing verdict.
+    An UNCLOSED fence on a line of its own masks to end-of-file, inside a list item too; one opened
+    on a marker's line masks to the end of its item. Both fail *closed*: a real certification below
+    is blanked, so B1 reports a missing block, and no passing verdict can be forged.
     """
     out: list[str] = []
     fence: str | None = None  # the fence char ("`"/"~") while inside a block

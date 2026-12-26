@@ -49,13 +49,14 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   fenced text masked, as `check-ready` reads them: a `### Series review` that exists only in a fence
   is a sample, and D1 reports that no review is recorded; a `Kind: single-change` or
   `Decompose: skipped` in a fence declares nothing. A record that passed may now fail: take the
-  block out of the fence, or close the fence left open above it; for one file under two records, run the SERIES pass as a separate dispatch over the generated series, save it to its
-  own file and name that file. A path the system cannot read leaves the file rule silent. Four
-  limits. Only one path of each field is read, as B2 reads it (the first backticked token, else the
-  first word), so a series artifact that is an earlier round of the certification, named elsewhere
-  in the field, passes; so does a copy of the certifying pass under another name, and the file that
-  the `### Amendment review` names. And a certification that names no `Certification artifact:`
-  cannot be compared, so the certifying pass named as the series artifact passes.
+  block out of the fence, or close the fence left open above it; for one file under two records,
+  run the SERIES pass as a separate dispatch over the generated series, save it to its own file and
+  name that file. A path the system cannot read leaves the file rule silent. Four limits. Only one
+  path of each field is read, as B2 reads it (the first backticked token, else the first word), so a
+  series artifact that is an earlier round of the certification, named elsewhere in the field,
+  passes; so does a copy of the certifying pass under another name, and the file that the
+  `### Amendment review` names. And a certification that names no `Certification artifact:` cannot
+  be compared, so the certifying pass named as the series artifact passes.
 - **SW85b: the series review is a dispatch of its own.** The doctrine's two-pass note and the
   spec template's Series review block say that one pass that does both the DESIGN and the SERIES
   pass counts as the DESIGN pass only; the Decompose step of `skills/apply-method`,
@@ -107,14 +108,16 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **`keel check-ready` no longer exits with a traceback on an edited certified spec that ends in a
   blank line or in the closing line of a fence.** The walk that reads `Edits sections:` expected as
   many lines after fence masking as before it. `keel spec-hash` prints the same value as before.
-- **Fences on a list marker's line, and inline code, are read as Markdown reads them**
-  (consumer-affecting). A fence may open on a list marker's line (`- ````, `1. ````, nested or
-  repeated) and closes on its closing line or where the list item ends. Backticks at the start of a
-  line with another backtick after them are inline code, not a fence. Results change both ways: a
+- **A fence on a list marker's line is masked, and a line of inline code opens none**
+  (consumer-affecting). A fence may open on a list marker's line (`` - ``` ``, `` 1. ``` ``, nested
+  or repeated) and closes on its closing line or where the list item ends. A line that opens with
+  backticks and holds another backtick after them is inline code: a block whose opening line is
+  such a line is not opened there, so its closing line opens one. Results change both ways: a
   record hidden below either shape is now read, and a sample in a list fence is no longer read as a
   record. `keel spec-hash` finds the certification and amendment sections with the same reading, so
   for a spec with either shape the recorded `Spec-hash` may no longer match; a new pass or a new
-  amendment review clears that. For any other spec the hash is the same value.
+  amendment review clears that. For any other spec the hash is the same value. A fence indented
+  four spaces or more on its own line, or after a tab that follows the marker, is still not seen.
 
 ## [0.27.1] - 2026-12-22
 

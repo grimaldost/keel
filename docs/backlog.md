@@ -1232,8 +1232,11 @@ recorded here explicitly. `[triage]`
 - **Cause / evidence:** `keel decompose-check` passes a `### Series review` written inside an HTML
   comment. It also reads only the first such subsection, so a later `### Series review — round 2`
   with `Series verdict:` NEEDS-REVISION does not take it back. Item D of the 2026-12-25 amendment
-  closed the second gap for amendment reviews; here it is in a gate that blocks.
-- **Change:** a commented-out review is no record, and a later review is the one read.
+  closed the second gap for amendment reviews; here it is in a gate that blocks. A header
+  declaration inside an HTML comment counts too: a commented `Kind: single-change` passes the gate
+  with no review.
+- **Change:** a commented-out review or declaration is no record, and a later review is the one
+  read.
 - **Status:** open
 - **Effort:** S · **Source:** an independent reading of keel#116
 
@@ -1247,6 +1250,16 @@ recorded here explicitly. `[triage]`
   as a `Series artifact:` line.
 - **Status:** open
 - **Effort:** S · **Source:** an independent reading of keel#116
+
+### KEEL-B62 — The mask does not follow every fence inside a list item
+
+- **Cause / evidence:** a fence on a line of its own indented four spaces or more, or after a tab
+  that follows the marker, is not seen, so a sample `Kind: single-change` in it still declares and
+  `keel decompose-check` passes with no review. And a fence on a line of its own that is left
+  unclosed inside a list item hides the rest of the file, not of the item.
+- **Change:** the mask follows the list item's column for a fence on its own line too.
+- **Status:** open
+- **Effort:** M · **Source:** an independent reading of keel#116
 
 ## Retire / fold candidates
 
