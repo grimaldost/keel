@@ -1251,23 +1251,27 @@ recorded here explicitly. `[triage]`
 - **Status:** open
 - **Effort:** S · **Source:** an independent reading of keel#116
 
-### KEEL-B62 — The mask does not follow every fence inside a list item
+### KEEL-B62 — The mask does not follow every fence
 
-- **Cause / evidence:** a fence on a line of its own indented four spaces or more is not seen, so
-  a sample `Kind: single-change` in it still declares and `keel decompose-check` passes with no
+- **Cause / evidence:** a fence on a line of its own indented four spaces or more is not seen, so a
+  sample `Kind: single-change` in it still declares and `keel decompose-check` passes with no
   review; nor is one after a list marker followed by a tab and then a space. In both forms the
-  closing line opens a fence only when it is indented three spaces or fewer, or by a tab; that
-  fence can hide a second verdict too, and a real `Edits sections:` line below it is not read, so
-  W5 names no section. A fence on a line of its own that is left unclosed inside a list item
-  hides the rest of the file, not of the item: with `- **Verdict:** CERTIFIED`, a list item with
-  an unclosed fence, then `- **Verdict:** NEEDS-REVISION`, `check-ready` passes. A closing line
-  indented four columns or more and at most three past the item's column, which Markdown accepts,
-  does not close such a fence either. The mask also reads two forms otherwise than Markdown: a
-  closing line indented by a tab closes a fence opened at the margin, and a fence line inside an
-  HTML comment opens one. And `keel re-anchor` without `--body` repairs no ledger row below a
-  sample with a heading of its own, nor a ledger that an unclosed fence hides: it then says there
-  is nothing to repoint.
-- **Change:** the mask follows the list item's column for a fence on its own line too.
+  closing line opens a fence only when it is indented three spaces or fewer, or by a tab; that fence
+  can hide a second verdict too, and a real `Edits sections:` line below it is not read, so W5 names
+  no section. A fence on a line of its own that is left unclosed inside a list item hides the rest
+  of the file, not of the item: with `- **Verdict:** CERTIFIED`, a list item with an unclosed fence,
+  then `- **Verdict:** NEEDS-REVISION`, `check-ready` passes. A closing line indented four spaces or
+  more and at most three columns past the item's column, which Markdown accepts, does not close such
+  a fence either. The mask also reads four forms otherwise than Markdown: a closing line indented by
+  a tab closes a fence opened at the margin; a fence line inside an HTML comment opens one; so does
+  a fence line indented by a tab outside any list, which Markdown reads as indented code; and so
+  does a fence on the line of an ordered marker other than 1 right below a paragraph, which Markdown
+  reads as the paragraph's text. A fence inside a block quote is not seen, so a `TODO` in it is
+  read. And where a fence is left open, by any of these forms or by a missing closing line inside a
+  list item, the next line that could close it does, even when it opens another fence, whose text is
+  then read. What this costs `keel re-anchor` is KEEL-B64.
+- **Change:** the mask reads these forms as Markdown does, starting with the list item's column for
+  a fence on its own line.
 - **Status:** open
 - **Effort:** M · **Source:** an independent reading of keel#116
 
@@ -1284,6 +1288,25 @@ recorded here explicitly. `[triage]`
 - **Change:** those six read fenced text masked.
 - **Status:** open
 - **Effort:** M · **Source:** an independent reading of the keel#118 follow-up
+
+### KEEL-B64 — `keel re-anchor` does not say what a fence made it skip
+
+- **Cause / evidence:** without `--body`, a ledger row is skipped without a word when the mask hides
+  it, because it reads some fence above the row as still open, or when the row follows, inside the
+  ledger's section, a fenced sample with a heading of level 2 to 6 other than a fold ledger's. When
+  nothing else is reported, the command exits 0 and says that every anchor with a snippet is on the
+  line it cites, which is false if a skipped row had drifted. 0.27.1 repaired the first kind and
+  skipped the second. With `--body`, a certified spec is still rewritten when the file's own text
+  reads first a sample verdict that is not certifying and the masked text does not read the real one
+  first: a fence hides the real one, or the mask does not see the sample's own fence, inside the
+  certification section too. 0.27.1 did the same.
+- **Change:** report each row the two readings disagree on as left alone, with the reason; refuse
+  `--body` when any `Verdict:` line of any certification section, in either reading, is certifying.
+  Tests: a sample above a hidden certification, a sample inside the certification section in a fence
+  the mask does not see, the fence shapes above the certification, and the value that pads the last
+  masked line, which no test holds.
+- **Status:** open
+- **Effort:** S · **Source:** the independent reading of keel#119
 
 ## Retire / fold candidates
 

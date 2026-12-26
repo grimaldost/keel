@@ -102,10 +102,10 @@ def _mask_fenced(text: str) -> str:
     on a marker's line masks to the end of its item. A certification below the first kind is
     blanked, so B1 reports it missing. A second verdict below it that takes the first back is
     blanked too: inside a list item, where Markdown ends the fence with the item, the gate then
-    passes. A fence indented four spaces or more on its own line, or after a tab and then a space,
-    is not seen; its closing line then opens one only when it is indented three spaces or fewer,
-    or by a tab. A closing line indented by a tab also closes a fence opened at the margin, which
-    Markdown does not.
+    passes. A fence indented four spaces or more on its own line, or after a list marker, a tab and
+    a space, is not seen; its closing line then opens one only when it is indented three spaces or
+    fewer, or by a tab. A closing line indented by a tab also closes a fence opened at the margin,
+    which Markdown does not.
     """
     out: list[str] = []
     fence: str | None = None  # the fence char ("`"/"~") while inside a block

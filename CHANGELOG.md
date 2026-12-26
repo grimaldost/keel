@@ -110,22 +110,22 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   many lines after fence masking as before it. `keel spec-hash` prints the same value as before.
 - **A fence on a list marker's line is masked, and a line of inline code opens none**
   (consumer-affecting). A fence may open on a list marker's line (`` - ``` ``, `` 1. ``` ``, nested
-  or repeated, after one to four spaces, or up to two spaces and one tab) and closes on its
-  closing line or where the list item ends. A line that opens with backticks and holds another
-  backtick after them is inline code: a block whose opening line is such a line is not opened
-  there, so its closing line opens one. Results change both ways: a record hidden below either
-  shape is now read, and a sample in a list fence is no longer read as a record. `keel spec-hash`
-  finds the certification and amendment sections with the same reading, so for a spec with either
-  shape the recorded `Spec-hash` may no longer match; a new pass or a new amendment review clears
-  that. For any other spec the hash is the same value. A fence indented four spaces or more on its
-  own line, or after a tab and then a space, is still not seen, and one on its own line left
-  unclosed inside a list item hides the rest of the file, a retraction included. Four more readers
-  skip fenced text: a sample `Edits sections:` declares nothing; a sample certification no longer
-  lets `keel re-anchor --body` rewrite a certified spec, and a sample reading CERTIFIED still
-  makes it refuse; without `--body`, it repairs a line only when the file's own text and the
-  masked text both put it in the fold ledger and it is visible in the masked text; and the gate
-  ledger takes kind, verdict, operator and whether a certification is present from what the gate
-  read.
+  or repeated, after one to four spaces, or up to two spaces and one tab) and closes on its closing
+  line or where the list item ends. A line that opens with backticks and holds another backtick
+  after them is inline code: a block whose opening line is such a line is not opened there, so its
+  closing line opens one. Results change both ways: a record hidden below either shape is now read,
+  and a sample in a list fence is no longer read as a record. `keel spec-hash` finds the
+  certification and amendment sections with the same reading, so for a spec with either shape the
+  recorded `Spec-hash` may no longer match; a new pass or a new amendment review clears that. For
+  any other spec the hash is the same value. The mask still does not follow every fence (KEEL-B62
+  lists forms known): a sample may still be read, and text below one hidden, a second verdict that
+  takes the first back included, and `keel check-ready` can then pass. Four more readers skip fenced
+  text: a sample `Edits sections:` declares nothing; a sample verdict read before the real one no
+  longer lets `keel re-anchor --body` rewrite a certified spec, as long as no fence the mask
+  misreads hides or exposes either (KEEL-B64), and such a sample reading CERTIFIED still makes it
+  refuse; without `--body`, it repairs a line only when the file's own text and the masked text both
+  put it in the fold ledger and it is visible in the masked text; and the gate ledger takes kind,
+  verdict, operator and whether a certification is present from what the gate read.
 
 ## [0.27.1] - 2026-12-22
 
