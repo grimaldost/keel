@@ -118,11 +118,13 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   finds the certification and amendment sections with the same reading, so for a spec with either
   shape the recorded `Spec-hash` may no longer match; a new pass or a new amendment review clears
   that. For any other spec the hash is the same value. A fence indented four spaces or more on its
-  own line, or after a tab and then a space, is still not seen, and one on its own line left
-  unclosed inside a list item hides the rest of the file, a retraction included. Four more readers
-  skip fenced text: a sample `Edits sections:` declares nothing; a sample certification no longer
-  lets `keel re-anchor --body` rewrite a certified spec, and a sample reading CERTIFIED still
-  makes it refuse; without `--body`, it repairs a line only when the file's own text and the
+  own line, or after a list marker, a tab and a space, is still not seen, and its closing line may
+  then open one; a fence on its own line left unclosed inside a list item runs to the end of the
+  file. Either can hide a second verdict that takes the first back, and `keel check-ready` then
+  passes, as before. Four more readers skip fenced text: a sample `Edits sections:` declares
+  nothing; a sample certification above the real one no longer lets `keel re-anchor --body`
+  rewrite a certified spec, unless a fence also hides the real one, and a sample reading CERTIFIED
+  still makes it refuse; without `--body`, it repairs a line only when the file's own text and the
   masked text both put it in the fold ledger and it is visible in the masked text; and the gate
   ledger takes kind, verdict, operator and whether a certification is present from what the gate
   read.

@@ -1264,9 +1264,7 @@ recorded here explicitly. `[triage]`
   indented four columns or more and at most three past the item's column, which Markdown accepts,
   does not close such a fence either. The mask also reads two forms otherwise than Markdown: a
   closing line indented by a tab closes a fence opened at the margin, and a fence line inside an
-  HTML comment opens one. And `keel re-anchor` without `--body` repairs no ledger row below a
-  sample with a heading of its own, nor a ledger that an unclosed fence hides: it then says there
-  is nothing to repoint.
+  HTML comment opens one. What this costs `keel re-anchor` is KEEL-B64.
 - **Change:** the mask follows the list item's column for a fence on its own line too.
 - **Status:** open
 - **Effort:** M · **Source:** an independent reading of keel#116
@@ -1284,6 +1282,22 @@ recorded here explicitly. `[triage]`
 - **Change:** those six read fenced text masked.
 - **Status:** open
 - **Effort:** M · **Source:** an independent reading of the keel#118 follow-up
+
+### KEEL-B64 — `keel re-anchor` does not say what a fence made it skip
+
+- **Cause / evidence:** without `--body`, a ledger row is skipped without a word when any fence the
+  mask leaves open hides it, or when it follows, inside the ledger's section, a fenced sample with
+  a heading other than a fold ledger's. When nothing else is reported, the command exits 0 and says
+  that every anchor with a snippet is on the line it cites, which is then false. 0.27.1 repaired
+  the first kind and skipped the second. With `--body`, a certified spec is still rewritten when
+  the file's own text reads a sample verdict first and a fence the mask leaves open hides the real
+  one; 0.27.1 did the same.
+- **Change:** report each row the two readings disagree on as left alone, with the reason; refuse
+  `--body` when any certification section of either reading is certified. Tests: that sample above
+  the hidden certification, the fence shapes above the certification, and the padding of the last
+  masked line, which no test holds.
+- **Status:** open
+- **Effort:** S · **Source:** the independent reading of keel#119
 
 ## Retire / fold candidates
 
