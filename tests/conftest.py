@@ -29,3 +29,17 @@ def _hermetic_vocabulary(tmp_path_factory: pytest.TempPathFactory, monkeypatch: 
     """
     vocabulary: Path = tmp_path_factory.mktemp('vocabulary') / 'vocabulary.toml'
     monkeypatch.setenv('KEEL_VOCABULARY', str(vocabulary))
+
+
+@pytest.fixture(autouse=True)
+def _hermetic_work_register(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+):
+    """Point the work register at a per-test folder that does not exist.
+
+    Without this a test of a register command would read the developer's real register, or write
+    to it. A test that sets KEEL_WORK_REGISTER itself still wins: its own `monkeypatch.setenv`
+    runs after this one.
+    """
+    root: Path = tmp_path_factory.mktemp('work-register') / 'root'
+    monkeypatch.setenv('KEEL_WORK_REGISTER', str(root))

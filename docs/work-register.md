@@ -224,3 +224,155 @@ there the printed repair can lose a fact. Before you void anything, look for the
   files back from a backup.
 
 Do not copy, rename or move files in `entries/` by hand.
+
+## Where a register is, and its rules
+
+keel looks for a register's folder, its **root**, in three places and takes the first it finds:
+
+1. The environment variable `KEEL_WORK_REGISTER`: a path, or `off`, which turns the register
+   commands off on that machine. Use it for a test or a one-off run.
+2. The key `root` of the per-machine file `keel/work-register.toml`, under `$XDG_CONFIG_HOME` when
+   that is set and under `~/.config` otherwise. Use it to say once where this machine's register is:
+
+   ```toml
+   schema = "work-register-machine/v1"
+   root = "~/work-register"
+   ```
+
+   `root` is the file's only key besides `schema`.
+3. The default: `keel/work-register` under `$XDG_DATA_HOME` when that is set, and under
+   `~/.local/share` otherwise.
+
+A leading `~/` is the home folder of the account that runs the command. A relative path is
+refused, because two sessions in two folders would read it as two registers. An empty variable
+counts as unset. The first `program` entry creates the root; nothing else does.
+
+The **rules** of a register are the optional file `register.toml` at its root, so every machine
+that reads the register renders the same page:
+
+```toml
+schema = "work-register-rules/v1"
+
+[page]
+stale_days = 45
+utc_offset = "-03:00"
+```
+
+A rule the file does not set keeps its default:
+
+| Key | Default | What it rules |
+|---|---|---|
+| `page.stale_days` | `30` | an open or returned decision first asked longer ago than this many days is marked on the page |
+| `page.quiet_days` | `7` | an `active` series is marked on the page when no entry that names it is dated within this many days |
+| `page.changed_window_days` | `7` | how many days, today included, the change list covers |
+| `page.changed_max_lines` | `15` | the most lines the change list prints before it gives a count |
+| `page.full_decisions` | `3` | how many open decisions the page prints in full; the rest take one line each |
+| `page.utc_offset` | `+00:00` | the offset from UTC at which the page's dates and its day boundaries are taken |
+| `page.labels` | English | every fixed string of the page and of the legend, by key |
+| `decision.request_max_chars` | `900` | the most characters a decision's text may hold, its `terms` included |
+
+A number is a whole number, 0 or more. An offset is a sign, hours from `00` to `23`, a colon and
+minutes from `00` to `59`. `[page.labels]` sets the labels it names and leaves the others in
+English. A label may use only the placeholders its default has, such as `{count}`, and writes any
+other brace twice.
+
+Either file is TOML in UTF-8. A file with an unknown key, a wrong or missing `schema`, or a value
+of the wrong type is refused with the file named: every register command then exits 2, and none
+writes anything.
+
+## Operating a register
+
+### One live folder, and what a copy is for
+
+A register has one live folder, and every session that records writes to that folder. Codes are
+unique only among the writers of one folder: two copies that both give codes will give the same
+code to two things, and keel does not merge them.
+
+A clone, a synced folder or a backup is a copy, and a copy is for reading. keel runs no git
+command. If the live folder is inside a repository, the owner of that repository commits it: the
+entries, the code files and the generated `STATUS.md` in the same commit, so that whoever opens a
+clone reads a page that matches its entries. No session records in the clone.
+
+### Where to put the folder
+
+Put it on a local disk of the machine where the sessions run, in a place that meets two
+conditions:
+
+- the person who reads the page can open `STATUS.md` there with the program they read Markdown in;
+- a backup already covers it. The entries are the only record of these facts, and nothing can
+  rebuild them; the page can always be rendered again.
+
+The default root is inside a hidden folder that file browsers do not show and some backups leave
+out. When that is so on your machine, name another folder in the per-machine file.
+
+### A second account on one machine
+
+Two accounts can write one register. In the per-machine file of each, write the same absolute path
+as `root`. Do not start it with `~/`, which is a different folder for each account. Then let both
+accounts write to it.
+
+On Linux, make a group both accounts belong to, and create the root with that group, group write
+and the set-group-ID bit (the leading `2` below), which gives everything created inside the root's
+group:
+
+```bash
+sudo groupadd keelwork
+sudo usermod -aG keelwork alice
+sudo usermod -aG keelwork bob
+sudo install -d -g keelwork -m 2775 /srv/keel/work-register
+```
+
+Each account logs in again to get the group. Each also needs `umask 002` in the shell that runs
+keel, for example in its shell profile: the usual `022` creates files and folders the group can
+read and not write. For a register that already exists, put its files right once:
+
+```bash
+sudo chgrp -R keelwork /srv/keel/work-register
+sudo chmod -R g+rwX /srv/keel/work-register
+sudo find /srv/keel/work-register -type d -exec chmod g+s {} +
+```
+
+On Windows, give both accounts an inherited rule on the root. `(OI)(CI)` makes the files and
+folders inside inherit it, and `M` is the right to modify:
+
+```powershell
+icacls "C:\ProgramData\keel\work-register" /grant "alice:(OI)(CI)M" "bob:(OI)(CI)M"
+```
+
+### One keel version, and clocks that agree
+
+Every account and machine that writes a register runs the same version of keel. An older one lists
+the entries of a newer one as problems when it does not know their format.
+
+Each machine keeps its clock synchronised with a time service. An entry always sorts after the
+newest one its writer had read, so a clock that runs ahead dates the entries written after it
+ahead as well, on every machine, until the true time passes it.
+
+Writing from a second machine over a network share is untested in this version. Record on the
+machine that holds the folder.
+
+### Repairing a problem
+
+`keel status PROGRAM` lists each problem of the program with its file or code and its repair; the
+[table above](#problems-and-their-repairs) has the repair of every kind. Do not edit or delete an
+entry file, a damaged one included. There are three kinds of repair:
+
+- **By a later entry**, for almost every problem: a session records a `correction` that names the
+  damaged file, the entry or the code, and then records the fact again when it was lost.
+- **By the operator, on permissions**: a file that cannot be opened needs the rights described
+  under the second account above.
+- **By the operator, on leftovers**: a temporary file, whose name starts with a dot, is left by a
+  command that was stopped. Once it is listed as a problem, delete it; it was never an entry. A
+  file in `entries/` that is not `.json` is moved out of the folder.
+
+A missing `program` entry is repaired by recording the program.
+
+### When a command gave no answer
+
+A command can be stopped, or its output lost, before or after its entry was written. Read the page
+before you record again: run `keel status PROGRAM` and look for the entry in the list of changes.
+If it is there, the fact is recorded; a second entry would only repeat it. If it is not, record it
+now. A `term` entry is not in that list: look for its code with `keel legend CODE`.
+
+A code the stopped command had taken without writing its entry is listed as a problem after a
+minute, and the new entry takes the next number.
