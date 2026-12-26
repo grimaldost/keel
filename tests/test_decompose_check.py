@@ -619,3 +619,46 @@ def test_a_fenced_sample_certification_section_is_not_the_one_read(tmp_path):
     sample = f'```markdown\n{heading}\n- **Reviewer:** a sample\n```\n\n'
     result = check_decomposition(_materialize(tmp_path, (heading, sample + heading)))
     assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+@pytest.mark.parametrize(
+    'sample',
+    ['- ```\n  a sample\n  ```', '```x``` opens this line.'],
+    ids=['list-fence', 'inline-code'],
+)
+def test_a_record_below_a_list_fence_or_inline_code_is_read(tmp_path, sample):
+    heading = '### Series review'
+    result = check_decomposition(_materialize(tmp_path, (heading, f'{sample}\n\n{heading}')))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+def test_a_reviewer_line_in_a_list_fence_is_not_the_certifier(tmp_path):
+    reviewer = '- **Reviewer:** a non-author\n'
+    sample = '- ```\n  - **Reviewer:** a second non-author\n'
+    result = check_decomposition(_materialize(tmp_path, (reviewer, sample + reviewer)))
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+
+
+_DECLARATIONS = ['- **Kind:** single-change', '- **Phases:** Decide+Specify (Decompose: skipped)']
+
+
+def _headed(tmp_path: Path, above_kind: str) -> Path:
+    """The clean record with no series review, `above_kind` above its header's `Kind:` line."""
+    spec = _materialize(tmp_path, ('### Series review\n\n', '### Not the review\n\n'))
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(text.replace('- **Kind:** series', f'{above_kind}- **Kind:** series'), 'utf-8')
+    return spec
+
+
+@pytest.mark.parametrize('declaration', _DECLARATIONS, ids=['kind', 'phases'])
+def test_a_declaration_inside_a_fence_declares_nothing(tmp_path, declaration):
+    spec = _headed(tmp_path, f'```markdown\n{declaration}\n```\n')
+    assert [v.check for v in check_decomposition(spec).violations] == ['D1']
+
+
+@pytest.mark.parametrize('declaration', _DECLARATIONS, ids=['kind', 'phases'])
+def test_a_fenced_heading_does_not_end_the_header(tmp_path, declaration):
+    spec = _headed(tmp_path, f'```markdown\n## An example\n```\n\n{declaration}\n')
+    result = check_decomposition(spec)
+    assert result.passed, [(v.check, v.message) for v in result.violations]
+    assert all(probe.candidates == 0 for probe in result.probes)

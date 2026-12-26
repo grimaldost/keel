@@ -617,7 +617,7 @@ _SECOND_LINES = {
             ('unspaced-heading', '###'),
         )
     },
-    # A label with a parenthesis after the field's name is one more line of that field.
+    # A label that qualifies the field's name, here with a parenthesis, is one more line of it.
     'qualified-verdict': '- **Amendment verdict (round 2):** NEEDS-REVISION\n',
     'qualified-artifact': '- **Amendment artifact (round 2):** `spec.amendment-r2.md`\n',
     'qualified-reviewer': '- **Amendment reviewer** (round 2): another reviewer\n',
@@ -814,7 +814,15 @@ def test_a_comparison_the_system_cannot_make_leaves_the_warning(tmp_path, monkey
 
 @every_shape
 @pytest.mark.parametrize(
-    'label', ['Amendment verdict source', 'Amendment reviewer model', 'Amendment verdicts']
+    'label',
+    [
+        'Amendment verdict source',
+        'Amendment reviewer model',
+        'Amendment verdicts',
+        "Amendment reviewer's note",
+        'Amendment reviewer\u2019s note',
+        'Amendment artifact hash',
+    ],
 )
 @pytest.mark.parametrize(
     'where', ['', '### Amendment pass — round 2'], ids=['in-the-review', 'later-subsection']
@@ -1027,3 +1035,55 @@ def test_the_blocks_last_placeholder_left_as_shipped_fails_a3(tmp_path):
     violations = check_spec_ready(spec).violations
     assert [v.check for v in violations] == ['A3'], violations
     assert 'with its acceptance criterion' in violations[0].message
+
+
+@every_shape
+def test_a_retraction_after_a_closed_list_fence_is_read(tmp_path, shape):
+    sample = f'{NL}- ```{NL}  a sample{NL}  ```{NL}'
+    later = f'{NL}### Second pass{NL}{NL}- **Amendment verdict:** NEEDS-REVISION{NL}'
+    spec = _changed_after_certification(tmp_path, shape, _review() + sample + later)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, shape)
+
+
+# What follows the field's name, spaces and asterisks aside: punctuation, a digit, or a word that
+# begins with `round`.
+_ROUND_LABELS = [
+    ' — round 2',
+    ' [round 2]',
+    ', round 2',
+    ' round 2',
+    '** - Round 2',
+    ' 2',
+    ' rounds 1-2',
+    ' round2',
+    " 'round 2'",
+    ' _(round 2)_',
+]
+
+
+@pytest.mark.parametrize('qualifier', _ROUND_LABELS)
+@pytest.mark.parametrize('name', ['verdict', 'artifact', 'reviewer'])
+def test_a_label_that_goes_on_past_the_name_is_one_more_line_of_its_field(
+    tmp_path, name, qualifier
+):
+    line = f'- **Amendment {name}{qualifier}:** NEEDS-REVISION{NL}'
+    spec = _changed_after_certification(tmp_path, 'pure-addition', _review() + line)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, 'pure-addition')
+
+
+@pytest.mark.parametrize('qualifier', _ROUND_LABELS)
+def test_a_later_subsection_writing_a_qualified_verdict_is_a_review(tmp_path, qualifier):
+    line = f'- **Amendment verdict{qualifier}:** NEEDS-REVISION{NL}'
+    later = f'{NL}### Second pass{NL}{NL}{line}'
+    spec = _changed_after_certification(tmp_path, 'pure-addition', _review() + later)
+    _save_amendment_pass(spec)
+    _assert_stays(spec, 'pure-addition')
+
+
+def test_a_word_after_a_bold_name_counts_for_nothing(tmp_path):
+    line = f'- **Amendment verdict** source: NEEDS-REVISION{NL}'
+    spec = _changed_after_certification(tmp_path, 'pure-addition', _review() + line)
+    _save_amendment_pass(spec)
+    _assert_clears(spec)

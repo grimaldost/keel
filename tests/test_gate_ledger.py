@@ -104,6 +104,30 @@ def test_the_line_carries_the_pre_registered_schema(tmp_path):
     assert len(line['spec']) == 8 and len(line['rev']) == 8
 
 
+def test_the_line_records_what_the_gate_read_past_a_fenced_sample(tmp_path):
+    spec = tmp_path / 'spec.md'
+    spec.write_text(
+        '# Spec\n\n```markdown\n- **Kind:** single-change\n```\n\n- **Kind:** series\n\n'
+        '```markdown\n## Pre-mortem certification\n\n'
+        '- **Verdict:** NEEDS-REVISION\n- **Operator:** a sample\n```\n\n'
+        '## Pre-mortem certification\n\n- **Verdict:** CERTIFIED\n\n```\na sample\n```\n',
+        encoding='utf-8',
+    )
+    line = line_for_run(spec, check_spec_ready(spec), structure_only=False)
+    assert (line.kind, line.verdict, line.operator) == ('series', 'CERTIFIED', False)
+    assert line.lines == len(spec.read_text(encoding='utf-8').splitlines())
+
+
+def test_a_certification_only_in_a_fence_is_not_recorded_as_present(tmp_path):
+    spec = tmp_path / 'spec.md'
+    spec.write_text(
+        '# Spec\n\n```markdown\n## Pre-mortem certification\n\n- **Verdict:** CERTIFIED\n```\n',
+        encoding='utf-8',
+    )
+    line = line_for_run(spec, check_spec_ready(spec), structure_only=False)
+    assert (line.cert_present, line.verdict) == (False, 'NONE')
+
+
 def test_the_spec_id_is_a_digest_not_a_stem(tmp_path):
     # Spec stems in this corpus name the project's roadmap; the id must not carry one.
     spec = _clean(tmp_path)

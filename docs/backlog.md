@@ -1218,6 +1218,96 @@ recorded here explicitly. `[triage]`
   buys its findings at the late end of the cost-of-defect curve.
 - **Effort:** M · **Source:** `[triage D7]`
 
+### KEEL-B59 — D1 to D3 do not name the fence that hides a review's fields
+
+- **Cause / evidence:** a live `### Series review` heading with its four fields inside a fence fails
+  D1 three times and D3 once, each naming a missing field. Only the message for a missing review says
+  that fenced text is not read, so the author sees the fields in the file and is told they are absent.
+- **Change:** those messages say that fenced text is not read.
+- **Status:** open
+- **Effort:** S · **Source:** an independent reading of keel#116
+
+### KEEL-B60 — `decompose-check` passes a series review that is commented out or taken back
+
+- **Cause / evidence:** `keel decompose-check` passes a `### Series review` written inside an HTML
+  comment. It also reads only the first such subsection, so a later `### Series review — round 2`
+  with `Series verdict:` NEEDS-REVISION does not take it back. Item D of the 2026-12-25 amendment
+  closed the second gap for amendment reviews; here it is in a gate that blocks. A header
+  declaration inside an HTML comment counts too: a commented `Kind: single-change` passes the gate
+  with no review.
+- **Change:** a commented-out review or declaration is no record, and a later review is the one
+  read.
+- **Status:** open
+- **Effort:** S · **Source:** an independent reading of keel#116
+
+### KEEL-B61 — Two gaps around the series review's file in the amendment rule
+
+- **Cause / evidence:** the W5 line of `definition-of-ready.md` and of its core copy names both
+  records that clear a hash mismatch, but not that an `Amendment artifact:` which is the series
+  review's file clears nothing. And `Series artifact (round 2):` is not read as a `Series artifact:`,
+  so the file it names still clears W5 and W7 when named as the amendment artifact.
+- **Change:** the two W5 lines say the exclusion, within their word cap; the qualified label counts
+  as a `Series artifact:` line.
+- **Status:** open
+- **Effort:** S · **Source:** an independent reading of keel#116
+
+### KEEL-B62 — The mask does not follow every fence
+
+- **Cause / evidence:** a fence on a line of its own indented four spaces or more is not seen, so a
+  sample `Kind: single-change` in it still declares and `keel decompose-check` passes with no
+  review; nor is one after a list marker followed by a tab and then a space. In both forms the
+  closing line opens a fence only when it is indented three spaces or fewer, or by a tab; that fence
+  can hide a second verdict too, and a real `Edits sections:` line below it is not read, so W5 names
+  no section. A fence on a line of its own that is left unclosed inside a list item hides the rest
+  of the file, not of the item: with `- **Verdict:** CERTIFIED`, a list item with an unclosed fence,
+  then `- **Verdict:** NEEDS-REVISION`, `check-ready` passes. A closing line indented four spaces or
+  more and at most three columns past the item's column, which Markdown accepts, does not close such
+  a fence either. The mask also reads four forms otherwise than Markdown: a closing line indented by
+  a tab closes a fence opened at the margin; a fence line inside an HTML comment opens one; so does
+  a fence line indented by a tab outside any list, which Markdown reads as indented code; and so
+  does a fence on the line of an ordered marker other than 1 right below a paragraph, which Markdown
+  reads as the paragraph's text. A fence inside a block quote is not seen, so a `TODO` in it is
+  read. And where a fence is left open, by any of these forms or by a missing closing line inside a
+  list item, the next line that could close it does, even when it opens another fence, whose text is
+  then read. What this costs `keel re-anchor` is KEEL-B64.
+- **Change:** the mask reads these forms as Markdown does, starting with the list item's column for
+  a fence on its own line.
+- **Status:** open
+- **Effort:** M · **Source:** an independent reading of keel#116
+
+### KEEL-B63 — Some readers still take fenced text
+
+- **Cause / evidence:** a fenced sample is read as live text by `survey` (a sample certification
+  makes an uncertified spec read as certified), the requirements register (`check-ready` counts a
+  fenced `RR-7` as declared and fails with A13), `bind-check` (a sample table is judged), the
+  vocabulary block (a sample counts as the block, which `keel vocabulary --write` replaces, and a
+  sample generated-file banner stops that write), `keel init`'s pointer (a sample line reads as
+  already written) and `re-anchor --body` (anchors inside a fence are repaired). The readers of a
+  saved pass (verdict, hash, unverified count, and `decompose-check`'s own) read raw on purpose,
+  since a pass may be saved inside a fence.
+- **Change:** those six read fenced text masked.
+- **Status:** open
+- **Effort:** M · **Source:** an independent reading of the keel#118 follow-up
+
+### KEEL-B64 — `keel re-anchor` does not say what a fence made it skip
+
+- **Cause / evidence:** without `--body`, a ledger row is skipped without a word when the mask hides
+  it, because it reads some fence above the row as still open, or when the row follows, inside the
+  ledger's section, a fenced sample with a heading of level 2 to 6 other than a fold ledger's. When
+  nothing else is reported, the command exits 0 and says that every anchor with a snippet is on the
+  line it cites, which is false if a skipped row had drifted. 0.27.1 repaired the first kind and
+  skipped the second. With `--body`, a certified spec is still rewritten when the file's own text
+  reads first a sample verdict that is not certifying and the masked text does not read the real one
+  first: a fence hides the real one, or the mask does not see the sample's own fence, inside the
+  certification section too. 0.27.1 did the same.
+- **Change:** report each row the two readings disagree on as left alone, with the reason; refuse
+  `--body` when any `Verdict:` line of any certification section, in either reading, is certifying.
+  Tests: a sample above a hidden certification, a sample inside the certification section in a fence
+  the mask does not see, the fence shapes above the certification, and the value that pads the last
+  masked line, which no test holds.
+- **Status:** open
+- **Effort:** S · **Source:** the independent reading of keel#119
+
 ## Retire / fold candidates
 
 Features the audit sentenced. Each names its replacement; nothing is removed without one.

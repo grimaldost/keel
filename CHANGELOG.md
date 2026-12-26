@@ -5,7 +5,7 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
-## [0.28.0] - 2026-12-25
+## [0.28.0] - 2026-12-26
 
 ### Changed
 
@@ -45,17 +45,18 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **SW85a: `keel decompose-check` refuses a series review filed under the certification's own
   artifact, or written only in a fence** (consumer-affecting). D1 fails when `Series artifact:` and
   `Certification artifact:` name the same existing file, however each path is spelled and whatever
-  the two reviewer names. D1, D2, D3 and the certifier's name are read from the certification
-  section with fenced text masked, as `check-ready` reads it: a `### Series review` that exists only
-  in a fence is a sample, and D1 reports that no review is recorded. A record that passed may now
-  fail: take the block out of the fence, or close the fence left open above it; for one file under
-  two records, run the SERIES pass as a separate dispatch over the generated series, save it to its
-  own file and name that file. A path the system cannot read leaves the file rule silent. Four
-  limits. Only one path of each field is read, as B2 reads it (the first backticked token, else the
-  first word), so a series artifact that is an earlier round of the certification, named elsewhere
-  in the field, passes; so does a copy of the certifying pass under another name, and the file that
-  the `### Amendment review` names. And a certification that names no `Certification artifact:`
-  cannot be compared, so the certifying pass named as the series artifact passes.
+  the two reviewer names. The header declarations, D1, D2, D3 and the certifier's name are read with
+  fenced text masked, as `check-ready` reads them: a `### Series review` that exists only in a fence
+  is a sample, and D1 reports that no review is recorded; a `Kind: single-change` or
+  `Decompose: skipped` in a fence declares nothing. A record that passed may now fail: take the
+  block out of the fence, or close the fence left open above it; for one file under two records,
+  run the SERIES pass as a separate dispatch over the generated series, save it to its own file and
+  name that file. A path the system cannot read leaves the file rule silent. Four limits. Only one
+  path of each field is read, as B2 reads it (the first backticked token, else the first word), so a
+  series artifact that is an earlier round of the certification, named elsewhere in the field,
+  passes; so does a copy of the certifying pass under another name, and the file that the
+  `### Amendment review` names. And a certification that names no `Certification artifact:` cannot
+  be compared, so the certifying pass named as the series artifact passes.
 - **SW85b: the series review is a dispatch of its own.** The doctrine's two-pass note and the
   spec template's Series review block say that one pass that does both the DESIGN and the SERIES
   pass counts as the DESIGN pass only; the Decompose step of `skills/apply-method`,
@@ -67,9 +68,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `PREMORTEM-VERDICT:` line and records the current `Spec-hash`. The review read is the last
   subsection that titles an amendment review or writes an `Amendment verdict:` line, and it clears
   only as `### Amendment review`, outside a fence. Each of its three fields is written once; a label
-  with a parenthesis, such as `Amendment verdict (round 2):`, counts as a line of its field and is
-  never read. Its file is not the series review's: one path of each `Series artifact:` line of the
-  section is read, so a SERIES pass that no such line names first is not recognised. A verdict that
+  that goes on past the name, spaces and asterisks aside, with punctuation other than a possessive
+  `'s`, a digit, or a word that begins with `round`, such as `Amendment verdict — round 2:`, counts
+  as a line of its field and is never read; any other word before or after the name is not seen.
+  Its file is not the series review's: one path of each `Series artifact:` line of the section is
+  read, so a SERIES pass that no such line names first is not recognised. A verdict that
   is not written as a field line (`-`, `*` or no mark) is not seen, as in B1. A file the system
   cannot read leaves the warning, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The W5
   and W7 messages end by naming both records, except on that close, and the W5 line of the
@@ -105,6 +108,24 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **`keel check-ready` no longer exits with a traceback on an edited certified spec that ends in a
   blank line or in the closing line of a fence.** The walk that reads `Edits sections:` expected as
   many lines after fence masking as before it. `keel spec-hash` prints the same value as before.
+- **A fence on a list marker's line is masked, and a line of inline code opens none**
+  (consumer-affecting). A fence may open on a list marker's line (`` - ``` ``, `` 1. ``` ``, nested
+  or repeated, after one to four spaces, or up to two spaces and one tab) and closes on its closing
+  line or where the list item ends. A line that opens with backticks and holds another backtick
+  after them is inline code: a block whose opening line is such a line is not opened there, so its
+  closing line opens one. Results change both ways: a record hidden below either shape is now read,
+  and a sample in a list fence is no longer read as a record. `keel spec-hash` finds the
+  certification and amendment sections with the same reading, so for a spec with either shape the
+  recorded `Spec-hash` may no longer match; a new pass or a new amendment review clears that. For
+  any other spec the hash is the same value. The mask still does not follow every fence (KEEL-B62
+  lists forms known): a sample may still be read, and text below one hidden, a second verdict that
+  takes the first back included, and `keel check-ready` can then pass. Four more readers skip fenced
+  text: a sample `Edits sections:` declares nothing; a sample verdict read before the real one no
+  longer lets `keel re-anchor --body` rewrite a certified spec, as long as no fence the mask
+  misreads hides or exposes either (KEEL-B64), and such a sample reading CERTIFIED still makes it
+  refuse; without `--body`, it repairs a line only when the file's own text and the masked text both
+  put it in the fold ledger and it is visible in the masked text; and the gate ledger takes kind,
+  verdict, operator and whether a certification is present from what the gate read.
 
 ## [0.27.1] - 2026-12-22
 

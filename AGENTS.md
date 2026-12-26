@@ -42,3 +42,9 @@ Each recurring lesson becomes exactly one of: a template/doctrine edit, a new ga
 `src/keel/`, or an ADR in `docs/adr/`. Record it in `CHANGELOG.md` under `## [Unreleased]`;
 the release cut bumps the version.
 See `CONTRIBUTING.md` and `src/keel/templates/reflection-triage.md`.
+
+<!-- keel:vocabulary begin digest=4302f69a8d4a -->
+Work-unit nouns: program, series, task, wave, phase, round, window.
+When no listed noun fits, use the nearest listed noun with a description and ask whoever owns the project's vocabulary.
+Senses, allowed terms and sources: run `keel vocabulary`.
+<!-- keel:vocabulary end -->

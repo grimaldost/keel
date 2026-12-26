@@ -6,7 +6,12 @@ import subprocess
 import pytest
 
 from keel import __version__, check_ready
-from keel.check_ready import check_spec_ready, spec_hash
+from keel.check_ready import (
+    _mask_fenced,
+    check_spec_ready,
+    declared_amendment_edits,
+    spec_hash,
+)
 from keel.models import RETIRED_CHECK_IDS
 from keel.templates import templates_root
 
@@ -3525,3 +3530,215 @@ def test_the_templates_close_out_block_is_the_one_the_gate_reads_w13(tmp_path):
     result = check_spec_ready(_write(tmp_path, text))
     assert result.passed, [(v.check, v.where, v.message) for v in result.violations]
     assert [w.check for w in result.warnings if w.check != 'W4'] == ['W13'], result.warnings
+
+
+# --- One reading of fenced text ---------------------------------------------
+
+# Two specs whose fences are all ordinary ones: a fence on its own line, up to three spaces in, a
+# longer closing line, tildes around backticks, one that is never closed. Each hash is the value
+# `spec_hash` gave before the mask learned list markers and inline code.
+_ORDINARY_FENCES = {
+    'backticks': (
+        '# Spec\n\n- **Status:** draft\n\n## Numbered sections\n\n'
+        '```markdown\n## Pre-mortem certification\n```\n\n'
+        '- an item\n\n   ```\n   ## Amendment\n   ````\n\n'
+        '## Pre-mortem certification\n\n- **Verdict:** CERTIFIED\n\n'
+        '```\n## Not a section\n```\n',
+        '876616693f9e17630fd74de24ef9a9c66340ec56f5086b9ae7f91219be0247ed',
+    ),
+    'tildes': (
+        '# Spec\n\n## Numbered sections\n\n'
+        '~~~~\n```\n## Pre-mortem certification\n~~~\n~~~~\n\n'
+        '## Pre-mortem certification\n\n- **Verdict:** CERTIFIED\n\n'
+        '## Notes\n\nkept\n\n```\n## Pre-mortem certification\n',
+        '840512a9ae59527d0095197122db34569f4d0be8d90955e241111ab044972422',
+    ),
+}
+
+
+@pytest.mark.parametrize('name', list(_ORDINARY_FENCES))
+def test_the_hash_of_a_spec_with_ordinary_fences_is_the_value_it_was(tmp_path, name):
+    text, recorded = _ORDINARY_FENCES[name]
+    assert spec_hash(_write(tmp_path, text)) == recorded
+
+
+@pytest.mark.parametrize(
+    ('text', 'read'),
+    [
+        ('- ```markdown\n  a\n  ```\nlive', ['', '', '', 'live']),
+        ('- item\n  - ```\n    a\n    ```\nlive', ['- item', '', '', '', 'live']),
+        ('- - ```\n    a\n    ```\nlive', ['', '', '', 'live']),
+        ('1. ```\n   a\n   ```\nlive', ['', '', '', 'live']),
+        ('12)    ```\n       a\n       ```\nlive', ['', '', '', 'live']),
+        ('* ~~~\n  a\n  ~~~\n+ ```\n  b\n  ```\nlive', ['', '', '', '', '', '', 'live']),
+        ('- ```\n     ```\nlive', ['', '', 'live']),
+        ('- ```\n      ```\n  a\nlive', ['', '', '', 'live']),
+        ('- ```\n  a\n\n  b\nlive', ['', '', '', '', 'live']),
+        ('- ```\n  a\n```\nhidden\n```\nlive', ['', '', '', '', '', 'live']),
+        ('-\t```\n\ta\n\t```\nlive', ['', '', '', 'live']),
+    ],
+    ids=[
+        'closed-by-its-line',
+        'nested',
+        'repeated-marker',
+        'ordered-dot',
+        'ordered-paren-four-spaces',
+        'star-and-plus',
+        'closer-three-past-the-column',
+        'four-past-the-column-is-content',
+        'closed-by-the-end-of-the-item',
+        'the-line-that-ends-the-item-opens-a-fence',
+        'tab-after-the-marker',
+    ],
+)
+def test_a_fence_may_open_on_a_list_markers_line(text, read):
+    assert _mask_fenced(text).split('\n') == read
+
+
+def test_five_spaces_after_a_list_marker_open_no_fence():
+    assert _mask_fenced('-     ```\nlive') == '-     ```\nlive'
+
+
+@pytest.mark.parametrize(
+    ('text', 'read'),
+    [
+        ('```\na\n\nb', ['', '', '', '']),
+        ('- ```\n  a\n\n  b', ['', '', '', '']),
+    ],
+    ids=['own-line', 'list-item'],
+)
+def test_what_is_unclosed_hides_the_rest(text, read):
+    assert _mask_fenced(text).split('\n') == read
+
+
+@pytest.mark.parametrize(
+    'line',
+    ['```x``` is inline code', '``` `x`', '- ```x``` in a list item', '````a ` b'],
+)
+def test_backticks_with_another_backtick_after_them_open_no_fence(line):
+    assert _mask_fenced(f'{line}\nlive') == f'{line}\nlive'
+
+
+def test_a_tilde_fence_may_name_a_backtick():
+    assert _mask_fenced('~~~ `x`\nhidden\n~~~\nlive') == '\n\n\nlive'
+
+
+@pytest.mark.parametrize(
+    'sample',
+    [
+        '- ```\n  TODO: a sample\n  ```',
+        '- item\n  - ```\n    TODO: a sample\n    ```',
+        '1. ```\n   TODO: a sample\n   ```',
+        '- ```\n  TODO: a sample',
+        '```make()``` returns a widget.',
+        '-\t```\n\tTODO: a sample\n\t```',
+    ],
+    ids=[
+        'closed-by-its-line',
+        'nested',
+        'ordered',
+        'closed-by-the-end-of-the-item',
+        'inline-code',
+        'tab-after-the-marker',
+    ],
+)
+def test_the_gate_reads_on_after_a_list_fence_and_after_inline_code(tmp_path, sample):
+    heading = '### §2 Wire the widget into the CLI'
+    spec = READY_SPEC.replace(heading, f'{sample}\n\n{heading}')
+    result = check_spec_ready(_write(tmp_path, spec))
+    assert result.passed, [(v.where, v.message) for v in result.violations]
+
+
+def test_a_sample_in_a_list_fence_is_not_a_record(tmp_path):
+    verdict = '- **Verdict:** CERTIFIED'
+    sample = '- ```\n  - **Verdict:** NEEDS-REVISION\n  ```'
+    result = check_spec_ready(_write(tmp_path, READY_SPEC.replace(verdict, f'{verdict}\n{sample}')))
+    assert result.passed, [(v.where, v.message) for v in result.violations]
+
+
+# One case for each condition of a list fence that the cases above leave free.
+_LIST_FENCE_CONDITIONS = {
+    'closing-line-inside-the-item': ('1)  ```\n    a\n    ```\n    live', ['', '', '', '    live']),
+    'item-ends-one-column-short': ('- ```\n a', ['', ' a']),
+    'column-reset-at-the-items-end': (
+        '- ```\n  a\nb\n     ```\nlive',
+        ['', '', 'b', '     ```', 'live'],
+    ),
+    'column-reset-at-the-closing-line': (
+        '- ```\n  ```\n     ```\nlive',
+        ['', '', '     ```', 'live'],
+    ),
+    'marker-line-inside-a-fence': ('```\n- ```\na\n```\nlive', ['', '', '', '', 'live']),
+    'marker-line-inside-a-list-fence': (
+        '- ```\n  - ```\n  a\n  ```\nlive',
+        ['', '', '', '', 'live'],
+    ),
+    'tab-in-a-line': ('- ```\n\ta\n\t```\n  live', ['', '', '', '  live']),
+    'tab-before-the-marker': ('\t- ```\n     a', ['', '     a']),
+    'marker-indented-past-three': ('     - ```\n       a\nlive', ['', '', 'live']),
+    'no-space-after-the-marker': ('-```\nlive', ['-```', 'live']),
+    'tab-after-the-marker-ends-at-the-fourth-column': ('-\t```\n   a', ['', '   a']),
+    'two-tabs-after-the-marker': ('-\t\t```\nlive', ['-\t\t```', 'live']),
+    'own-line-after-a-tab': ('\t```\na\n```\nlive', ['', '', '', 'live']),
+    'space-and-tab-after-the-marker': ('- \t```\n    a\n    ```\nlive', ['', '', '', 'live']),
+    'two-spaces-and-tab-after-the-marker': ('-  \t```\n    a\n    ```\nlive', ['', '', '', 'live']),
+    'three-spaces-and-tab-after-the-marker': ('-   \t```\nlive', ['-   \t```', 'live']),
+    'ordered-marker-and-tab': ('1.\t```\n    a\n    ```\nlive', ['', '', '', 'live']),
+    'repeated-markers-and-tabs': ('-\t-\t```\n        a\n        ```\nlive', ['', '', '', 'live']),
+    'tab-then-space-after-the-marker': ('-\t ```\nlive', ['-\t ```', 'live']),
+}
+
+
+@pytest.mark.parametrize('name', list(_LIST_FENCE_CONDITIONS))
+def test_a_condition_of_the_list_fence(name):
+    text, read = _LIST_FENCE_CONDITIONS[name]
+    assert _mask_fenced(text).split('\n') == read
+
+
+@pytest.mark.parametrize(
+    'sample',
+    ['- ```markdown\n  a sample\n  ```', '```x``` is inline code'],
+    ids=['list-fence', 'inline-code'],
+)
+def test_the_hash_finds_the_certification_below_a_list_fence_and_inline_code(tmp_path, sample):
+    text = READY_SPEC.replace('## Pre-mortem', f'{sample}\n\n## Pre-mortem')
+    recorded = spec_hash(_write(tmp_path, text))
+    recertified = text.replace('2026-06-05', '2026-06-06')  # not the last line
+    assert spec_hash(_write(tmp_path, recertified)) == recorded
+    edited = text.replace('prints the widget', 'prints a widget')
+    assert spec_hash(_write(tmp_path, edited)) != recorded
+
+
+def test_a_fenced_edits_sections_line_declares_nothing(tmp_path):
+    sample = '```markdown\n- **Edits sections:** §9\n```'
+    spec = (
+        f'{READY_SPEC}\n### Amendment review\n\n{sample}\n- **Edits sections:** §2\n'
+        f'\n## Amendments\n\n{sample}\n- **Edits sections:** §1\n'
+    )
+    assert declared_amendment_edits(_write(tmp_path, spec)) == ['§1', '§2']
+
+
+def test_a_second_verdict_below_a_closed_tab_fence_is_read(tmp_path):
+    verdict = '- **Verdict:** CERTIFIED'
+    below = '-\t```\n\ta sample\n\t```\n- **Verdict:** NEEDS-REVISION'
+    result = check_spec_ready(_write(tmp_path, READY_SPEC.replace(verdict, f'{verdict}\n{below}')))
+    messages = [v.message for v in result.violations if v.check == 'B1']
+    assert any('records 2 Verdict lines' in message for message in messages), messages
+
+
+# KEEL-B62: fences the mask does not follow. Each hides a second verdict, so the gate passes.
+_HIDDEN_RETRACTIONS = {
+    'unclosed-fence-inside-a-list-item': '- an item\n\n  ```\n  a',
+    'closing-line-four-columns-in': '- an item\n\n  ```\n  a\n    ```',
+    'fence-four-columns-in': '- an item\n\n    ```\n    a\n  ```',
+    'tab-then-space-after-the-marker': '-\t ```\n\t a\n\t ```',
+}
+
+
+@pytest.mark.xfail(strict=True, reason='KEEL-B62: the mask hides the second verdict')
+@pytest.mark.parametrize('name', list(_HIDDEN_RETRACTIONS))
+def test_a_second_verdict_below_a_fence_the_mask_does_not_follow(tmp_path, name):
+    verdict = '- **Verdict:** CERTIFIED'
+    below = f'{_HIDDEN_RETRACTIONS[name]}\n- **Verdict:** NEEDS-REVISION'
+    result = check_spec_ready(_write(tmp_path, READY_SPEC.replace(verdict, f'{verdict}\n{below}')))
+    assert not result.passed
