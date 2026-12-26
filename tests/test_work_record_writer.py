@@ -203,6 +203,81 @@ def test_an_answer_moved_to_another_question_takes_the_text_that_one_has_then(
     assert fold(writer.folder, writer.clock).problems == []
 
 
+# The series that a settled question blocks
+
+
+SETTLED = {
+    'answered': CHOSEN,
+    'withdrawn': {'decision': 'PARSE-D1', 'outcome': 'withdrawn', 'reason': 'Not needed.'},
+}
+RETURNED = {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'What is it for?'}
+
+
+def _blocking(writer: Writer, answer: dict | None) -> str | None:
+    """`PARSE-D1`, rewritten once, blocks `PARSE-S1`; the id of its answer when it has one."""
+    fields = {**DECISION, 'blocks': ['PARSE-S1']}
+    writer.write('series', _series('Tokenizer'))
+    writer.write('decision', fields)
+    writer.write('correction', {'replaces': 'PARSE-D1', 'reason': 'Unclear.', 'entry': fields})
+    return writer.write('answer', answer).id if answer else None
+
+
+VOID_THE_SERIES = {'replaces': 'PARSE-S1', 'reason': 'Recorded by mistake.'}
+
+
+@pytest.mark.parametrize('answer', SETTLED.values(), ids=SETTLED)
+def test_a_series_that_only_settled_questions_block_can_be_voided(
+    writer: Writer, answer: dict
+) -> None:
+    _blocking(writer, answer)
+
+    writer.write('correction', VOID_THE_SERIES)
+
+    state = fold(writer.folder, writer.clock)
+    assert state.problems == []
+    assert [item.blocks for item in state.decisions] == [()]
+
+
+@pytest.mark.parametrize('answer', [None, RETURNED], ids=['open', 'returned'])
+def test_a_series_that_a_waiting_question_blocks_is_not_voided(
+    writer: Writer, answer: dict | None
+) -> None:
+    _blocking(writer, answer)
+
+    message = writer.refused('correction', VOID_THE_SERIES)
+
+    # The file listed is the correction that gave the text, and a correction is not corrected.
+    assert '-correction-' in message
+    assert 'a `correction` of the question it rewrote, by its code' in _fix(message)
+    entry = {'replaces': 'PARSE-D1', 'reason': 'It blocks nothing.', 'entry': DECISION}
+    writer.write('correction', entry)
+    writer.write('correction', VOID_THE_SERIES)
+    assert fold(writer.folder, writer.clock).problems == []
+
+
+@pytest.mark.parametrize('how', ['returned', 'voided', 'corrected'])
+def test_a_settled_question_whose_series_was_voided_does_not_wait_again(
+    writer: Writer, how: str
+) -> None:
+    answer = _blocking(writer, CHOSEN)
+    writer.write('correction', VOID_THE_SERIES)
+    void = {'replaces': answer, 'reason': 'Not his words.'}
+    kind, fields = {
+        'returned': ('answer', RETURNED),
+        'voided': ('correction', void),
+        'corrected': ('correction', {**void, 'entry': RETURNED}),
+    }[how]
+
+    message = writer.refused(kind, fields)
+
+    assert '`PARSE-S1`' in message
+    assert 'record a new `decision`' in _fix(message)
+    # What it can still take is another answer that settles it.
+    writer.write('answer', {**CHOSEN, 'option': 'b'})
+    writer.write('answer', SETTLED['withdrawn'])
+    assert fold(writer.folder, writer.clock).problems == []
+
+
 # Codes and ids
 
 

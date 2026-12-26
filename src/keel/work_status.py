@@ -534,7 +534,8 @@ class StatusPage:
         if _is_file_of('answer', problem) or _is_file_of('state', problem):
             return f'{key}_fact'
         for decision in self.state.decisions:
-            if problem.where == f'entries/{decision.id}.json':
+            # The file that gave the question the text it has now.
+            if problem.where == f'entries/{decision.ids[-1]}.json':
                 settled = decision.standing in ('answered', 'withdrawn')
                 return f'{key}_settled' if settled else f'{key}_question'
         return key

@@ -22,6 +22,7 @@ from tests.test_work_register import (
     QUESTION,
     RETURNED,
     WAITING,
+    WITHDRAWN,
     _asked,
     _copy,
     _entry,
@@ -623,10 +624,13 @@ def test_a_rewrite_keeps_the_series_a_code_stood_for_and_binds_what_is_new(tmp_p
     program, _ = _blocked_by_two(tmp_path)
     question = _small_entries()['decision']['id']
 
-    kept = _rewrite(program, 40, blocks=['PARSE-S1'])
-    assert _wheres(work_register.fold(program, NOW)) == [question, kept]
+    kept = _rewrite(program, 40, blocks=['PARSE-S1'], context='A better text.')
+    state = work_register.fold(program, NOW)
+    assert _wheres(state) == [kept]
+    assert [(item.id, item.context, item.blocks) for item in state.decisions] == [
+        (question, 'A better text.', ())
+    ]
 
-    _write(program, _entry('correction', 41, replaces=kept, reason='It blocks nothing.'))
     _rewrite(program, 42)
     assert work_register.fold(program, NOW).problems == []
 
@@ -634,6 +638,78 @@ def test_a_rewrite_keeps_the_series_a_code_stood_for_and_binds_what_is_new(tmp_p
     state = work_register.fold(program, NOW)
     assert state.problems == []
     assert state.decisions[0].blocks == ('PARSE-S1',)
+
+
+THREE = [*QUESTION['options'], {'label': 'c', 'text': 'Neither of them.'}]
+THIRD = {**CHOSEN, 'option': 'c', 'option_text': 'Neither of them.'}
+
+
+@pytest.mark.parametrize('answered', [False, True], ids=['open', 'answered'])
+def test_a_question_keeps_the_text_it_was_given_when_a_series_it_blocks_is_lost(tmp_path, answered):
+    program, _ = _asked(tmp_path, RETURNED)
+    series = _small_entries()['series']['id']
+    rewrite = _rewrite(program, 21, options=THREE, blocks=['PARSE-S1'])
+    if answered:
+        _write(program, _entry('answer', 22, decision='PARSE-D1', **THIRD))
+    before = work_register.fold(program, NOW)
+    assert before.problems == []
+    _damage(program, series)
+
+    state = work_register.fold(program, NOW)
+
+    # The question is listed once, by the file that gave it the text it has now.
+    assert _wheres(state) == [series, rewrite]
+    (question,) = state.decisions
+    (asked,) = before.decisions
+    assert question == replace(asked, blocks=())
+    assert question.standing == ('answered' if answered else 'open')
+    assert [item.label for item in question.options] == ['a', 'b', 'c']
+
+
+@pytest.mark.parametrize(
+    ('answer', 'listed'),
+    [(None, True), (RETURNED, True), (CHOSEN, False), (WITHDRAWN, False)],
+    ids=['open', 'returned', 'answered', 'withdrawn'],
+)
+@pytest.mark.parametrize('damaged', [False, True], ids=['sound', 'damaged'])
+def test_a_settled_question_is_not_listed_for_a_series_that_was_voided(
+    tmp_path, answer, listed, damaged
+):
+    program = _small(tmp_path, ('program', 'series'))
+    series = _small_entries()['series']['id']
+    fields = {'code': 'PARSE-D1', 'name': 'Layout', **QUESTION, 'blocks': ['PARSE-S1']}
+    question = _write(program, _entry('decision', 12, **fields))
+    if answer:
+        _write(program, _entry('answer', 13, decision='PARSE-D1', **answer))
+    path = program / 'entries' / f'{series}.json'
+    whole = path.read_bytes()
+    if damaged:
+        _damage(program, series)
+        # Lost, and not voided: the question is listed however it stands.
+        assert _wheres(work_register.fold(program, NOW)) == [series, question]
+    _void(program, series)
+
+    assert _wheres(work_register.fold(program, NOW)) == ([question] if listed else [])
+    # The file that is put back later is the entry that was voided.
+    path.write_bytes(whole)
+    assert _wheres(work_register.fold(program, NOW)) == ([question] if listed else [])
+
+
+def test_a_voided_series_does_not_hide_a_damaged_one_under_the_same_code(tmp_path):
+    program = _small(tmp_path, ('program', 'series'))
+    first = _small_entries()['series']['id']
+    fields = {'code': 'PARSE-S1', 'name': 'Emitter', 'summary': 'the emitter.'}
+    second = _write(program, _entry('series', 11, **fields))
+    asked = {'code': 'PARSE-D1', 'name': 'Layout', **QUESTION, 'blocks': ['PARSE-S1']}
+    question = _write(program, _entry('decision', 12, **asked))
+    _write(program, _entry('answer', 13, decision='PARSE-D1', **CHOSEN))
+    _write(program, _entry('correction', 14, replaces=second, reason='Two hold it.'))
+    assert work_register.fold(program, NOW).problems == []
+    _damage(program, first)
+
+    assert _wheres(work_register.fold(program, NOW)) == [first, question]
+    _void(program, first)
+    assert work_register.fold(program, NOW).problems == []
 
 
 def test_a_code_that_a_damaged_file_shows_too_is_named_by_an_id(tmp_path):

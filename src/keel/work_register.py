@@ -1098,6 +1098,22 @@ class _Fold:
             and not self._lacks(answer, answer.now, answer.since)
         ]
 
+    def _settled(self, decision: _Kept) -> bool:
+        """Whether a question is answered or withdrawn, so that nothing waits on it any more."""
+        answers = self._answers_of(decision)
+        return bool(answers) and answers[-1].now['outcome'] != 'returned'
+
+    def _was_voided(self, since: str, code: str) -> bool:
+        """Whether what a code stood for in the fields given by `since` was voided, and not lost.
+
+        While an entry of that time that held the code cannot be read, it is taken as lost: another
+        one with the same code, voided, says nothing of it.
+        """
+        bound = self.belongs[since].get(code)
+        if bound is not None:
+            return bound.voided
+        return code in self.voided and not self._unread(code, since)
+
     # Corrections
 
     def _correct(self, entry: Entry) -> None:
@@ -1205,7 +1221,8 @@ class _Fold:
                 self._refuse(entry, ANSWERED_REWRITTEN, f'rewrites `{code}`, already answered')
                 return
         self._bind(entry.id, kind, fields, self.belongs[kept.since])
-        if lacking := self._lacks(kept, fields, entry.id):
+        # A question takes its new text although a series it blocks is lacking, as when it is asked.
+        if kind != 'decision' and (lacking := self._lacks(kept, fields, entry.id)):
             detail = f'names {", ".join(lacking.values())}, not in the state'
             self._refuse(entry, NAMES_NOTHING, detail, lacking)
             return
@@ -1229,12 +1246,21 @@ class _Fold:
             detail = f'the program is already open, by `{programs[0].entry.id}`'
             problems.append(Problem(SECOND_PROGRAM, _path(f'{kept.entry.id}.json'), detail))
         for kept in in_force:
-            if lacking := self._lacks(kept, kept.now, kept.since):
+            asks = kept.entry.kind == 'decision'
+            lacking = self._lacks(kept, kept.now, kept.since)
+            if asks and self._settled(kept):
+                lacking = {
+                    code: words
+                    for code, words in lacking.items()
+                    if not self._was_voided(kept.since, code)
+                }
+            if lacking:
                 detail = f'names {", ".join(lacking.values())}, not in the state'
-                where = _path(f'{kept.entry.id}.json')
+                # A question is listed by the file that gave it the text it has now.
+                where = _path(f'{kept.since if asks else kept.entry.id}.json')
                 problems.append(Problem(NAMES_NOTHING, where, detail, frozenset(lacking)))
                 # A question stays in sight although a series it blocks is gone.
-                if kept.entry.kind != 'decision':
+                if not asks:
                     out_of_place.add(kept.entry.id)
 
         twice = {code for code in self.by_code if len(self._holders(code)) > 1}

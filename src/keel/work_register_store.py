@@ -846,7 +846,23 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
         if named.rewrites:
             fix = f'name `{named.target}` in `replaces`'
     elif not own and added[0].kind == NAMES_NOTHING:
-        fix = 'record a `correction` of each entry listed above first, since it names this one'
+        settled = {
+            f'entries/{item.ids[-1]}.json'
+            for item in state.decisions
+            if item.standing in ('answered', 'withdrawn')
+        }
+        if any(item.where in settled for item in added):
+            fix = (
+                'record a new `decision`; this one names a series that was voided, so it does not '
+                'wait for an answer again'
+            )
+        else:
+            fix = 'record a `correction` of each entry listed above first, since it names this one'
+            if any('-correction-' in item.where for item in added):
+                fix += (
+                    '; for the file of a `correction`, a `correction` of the question it rewrote, '
+                    'by its code'
+                )
     elif added[0].kind == NAMES_NOTHING and 'option' in entry.get('entry', {}):
         fix = (
             'name a code or an id the program has now, and an option the question had when it was '
