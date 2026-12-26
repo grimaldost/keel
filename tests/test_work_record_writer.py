@@ -338,6 +338,24 @@ def test_a_file_that_cannot_be_opened_can_be_voided_by_its_name(
     writer.write('correction', void)
 
     assert fold(writer.folder, writer.clock).problems == []
+    # It is out of the program whatever it holds, so it stops no later entry.
+    assert writer.write('decision', DECISION).code == 'PARSE-D2'
+
+
+def test_a_file_voided_while_it_was_held_stays_voided_when_it_opens(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    writer.clock += timedelta(hours=1)
+    held = writer.write('decision', DECISION)
+    writer.clock -= timedelta(hours=1)
+    with monkeypatch.context() as patch:
+        patch.setattr(work_register_store, 'HELD_SECONDS', 0.1)
+        _hold(patch, held.path)
+        writer.write('correction', {'replaces': held.id, 'reason': 'It cannot be read.'})
+
+    state = fold(writer.folder, writer.clock)
+    assert state.decisions == ()
+    assert state.problems == []
 
 
 def test_a_name_with_the_last_time_there_is_stops_the_write_until_it_is_voided(
@@ -411,8 +429,37 @@ def test_a_writer_that_stalled_for_a_minute_does_not_move_its_entry(
     monkeypatch.setattr(os, 'fsync', fsync)
     monkeypatch.setattr(os, 'replace', replace)
 
-    assert 'no entry was written' in writer.cannot_run('decision', DECISION)
+    with pytest.raises(WorkRegisterError, match='no entry was written') as found:
+        writer.write('decision', DECISION)
+
     assert len(tries) == (0 if stalled_at == 'the-flush' else 1)
+    assert list((writer.folder / 'entries').glob('*-decision-*')) == []
+    assert list((writer.folder / 'entries').glob('.*')) == []
+    # Removing the code would leave a correction of it naming nothing.
+    assert code.exists()
+    assert '`replaces` is `PARSE-D1`' in str(found.value)
+
+
+def test_a_code_voided_while_its_writer_stalled_leaves_no_problem(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real_fsync = os.fsync
+
+    def fsync(descriptor: int) -> None:
+        real_fsync(descriptor)
+        monkeypatch.setattr(os, 'fsync', real_fsync)
+        _age(writer.folder / 'codes' / 'PARSE-D1')
+        writer.write('correction', {'replaces': 'PARSE-D1', 'reason': 'It was left behind.'})
+
+    monkeypatch.setattr(os, 'fsync', fsync)
+
+    with pytest.raises(WorkRegisterError, match='no entry was written'):
+        writer.write('decision', DECISION)
+
+    state = fold(writer.folder, datetime.now(UTC))
+    assert state.problems == []
+    assert [item.code for item in state.voided] == ['PARSE-D1']
+    assert writer.write('decision', DECISION).code == 'PARSE-D2'
 
 
 def test_a_missing_register_is_told_from_a_program_that_is_not_open(tmp_path: Path) -> None:

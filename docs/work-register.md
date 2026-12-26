@@ -151,14 +151,15 @@ warning with the entry's id and still exits 0: do not record that fact again.
 
 An entry is checked against all the others. When one of their files cannot be opened, the command
 tries it again for up to two seconds and then exits 2 with the file named. Only a `correction`
-without `entry` that names that very file is written all the same; any other entry waits until the
-file can be opened.
+without `entry` that names that very file is written all the same. Once it is, the file is out of the
+program and stops no later entry.
 
 Several sessions may write to one program at once. A code goes to the one that creates its file,
 and an entry appears whole, by one move. A write that is stopped halfway may leave a code with no
 entry or a temporary file, which the reader lists [with their repair](#problems-and-their-repairs).
 A write that goes on more than a minute after it took its code, on a machine that slept for
-example, removes what it made and exits 2, since another session may have voided the code by then.
+example, writes no entry and exits 2, since another session may have voided the code by then. The
+code stays taken, and a `correction` that names it clears it.
 
 An `id` is always later than that of every entry its writer had read. A damaged file counts by its
 name until a correction voids it. If the name of a file holds the last time a date can have, no

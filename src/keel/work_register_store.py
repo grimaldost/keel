@@ -16,7 +16,7 @@ import time
 import tomllib
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, fields, replace
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -439,17 +439,23 @@ def _open_program(
                 fix='make the folder readable and writable by this account',
             )
         ) from exc
-    if folder.unopened and not (voids and f'{voids}.json' in folder.unopened):
+    state = fold_folder(folder, clock)
+    # One that a correction voided is out of the program whatever it holds.
+    unread = [
+        file.name
+        for file in folder.files
+        if file.name in folder.unopened and file.problem in state.problems
+    ]
+    if unread and not (voids and f'{voids}.json' in unread):
         raise WorkRegisterError(
             format_error(
-                what=f'no entry was written: {", ".join(sorted(folder.unopened))} in '
+                what=f'no entry was written: {", ".join(unread)} in '
                 f'{root / program / "entries"} cannot be opened',
                 why='an entry is checked against all the others, and what these hold is not known',
                 fix='close the program that holds the file or make it readable by this account, '
                 'and run the command again',
             )
         )
-    state = fold_folder(folder, clock)
     if opening and state.program is not None:
         raise EntryRefusedError(
             format_error(
@@ -670,18 +676,24 @@ def take_code(folder: Path, kind: str, known: Iterable[str]) -> str:
             return code
 
 
+# An entry later than this leaves no time for the next one.
+_LAST_TIME = datetime.max.replace(tzinfo=UTC) - timedelta(milliseconds=1)
+
+
 def _time_after(folder: Folder, state: State, voids: object, clock: datetime) -> datetime:
     """The clock, or one millisecond after the newest entry when the clock is behind it.
 
-    A file that was left out counts by its name, for it may be read one day; it counts no more
-    once it is voided, or for the correction that voids it.
+    A file that was left out counts by its name, for it may be read one day, and then the
+    correction that voids it has to come after it. It counts no more once it is voided, or for that
+    correction when nothing can come after it.
     """
     times: dict[datetime, str] = {}
     for file in folder.files:
         stem = file.name.removesuffix('.json')
-        gone = file.problem and (file.problem not in state.problems or stem == voids)
-        written = None if gone else written_at(stem)
-        if written is not None:
+        written = written_at(stem)
+        if written is None or (file.problem and file.problem not in state.problems):
+            continue
+        if not (file.problem and stem == voids and written > _LAST_TIME):
             times[written] = file.name
     if not times:
         return clock
@@ -738,6 +750,10 @@ def _put_in_place(folder: Path, entry: dict[str, Any], codes: Iterable[str] | No
             os.fsync(handle.fileno())
         _insist(move)
     except (OSError, _StalledError) as exc:
+        stalled = isinstance(exc, _StalledError)
+        if stalled and code_file:
+            # Another session may have voided it, and that correction would then name nothing.
+            made.remove(code_file)
         left = [str(item) for item in reversed(made) if not _removed(item)]
         for made_folder in reversed(folders):
             # One that holds something by now belongs to another writer too.
@@ -745,8 +761,11 @@ def _put_in_place(folder: Path, entry: dict[str, Any], codes: Iterable[str] | No
                 made_folder.rmdir()
         kept = f'; {" and ".join(left)} could not be removed' if left else ''
         fix = 'check that this account can write there and that no program holds the files'
-        if isinstance(exc, _StalledError):
-            fix = 'keep the machine awake'
+        if stalled:
+            fix = (
+                f'`{entry["code"]}` stays taken: record a `correction` whose `replaces` is '
+                f'`{entry["code"]}`, unless another session did'
+            )
         if left:
             fix += '; what was left is listed as a problem after a minute, with its repair'
         raise WorkRegisterError(
