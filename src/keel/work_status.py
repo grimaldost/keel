@@ -344,6 +344,8 @@ class StatusPage:
         return [self.label('risk', text=decision.risk)] if decision.risk else []
 
     def _stale(self, decision: Decision) -> list[str]:
+        if decision.standing not in ('open', 'returned'):
+            return []
         limit = self.rules.stale_days
         # The days are compared as a number: a limit of any size makes no date out of range.
         if (self.today - decision.day(self.zone)).days <= limit:

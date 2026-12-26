@@ -295,6 +295,12 @@ def test_a_decision_in_one_line_carries_the_mark_of_its_age(register: _Register)
     assert ': first asked 2026-11-20. Asked more than 30 days ago. ' in line
 
 
+def test_an_answered_decision_in_full_carries_no_mark_of_its_age(register: _Register) -> None:
+    register.chosen(register.decision(1, day='2026-11-20'), '2026-12-20')
+    page = register.page()
+    assert 'Asked more than' not in page.decision_in_full(page.state.decisions[0])
+
+
 def test_a_code_held_twice_is_marked_with_the_id_of_each_entry(register: _Register) -> None:
     register.decision(1, name='Zone')
     register.decision(1, name='Ztwo')
