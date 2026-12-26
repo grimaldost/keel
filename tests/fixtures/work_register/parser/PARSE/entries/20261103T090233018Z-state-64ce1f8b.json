@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261103T090233018Z-state-64ce1f8b",
+  "kind": "state",
+  "program": "PARSE",
+  "by": "grammar session",
+  "series": "PARSE-S1",
+  "state": "active",
+  "evidence": "example/parser#12"
+}

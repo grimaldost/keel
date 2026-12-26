@@ -1,0 +1,18 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261112T151426778Z-decision-e9045cb1",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D2",
+  "by": "tokenizer session",
+  "name": "Layout of the cache",
+  "context": "The tokenizer can keep its cache in memory or on disk.",
+  "example": "With a cache on disk, a second run starts faster.",
+  "terms": [],
+  "options": [
+    {"label": "a", "text": "In memory only."},
+    {"label": "b", "text": "On disk, beside the sources."}
+  ],
+  "recommendation": {"option": "a", "reason": "Nothing has to be cleaned up."},
+  "if_it_waits": "The tokenizer runs without a cache."
+}

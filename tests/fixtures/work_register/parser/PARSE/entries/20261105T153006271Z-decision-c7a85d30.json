@@ -1,0 +1,19 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261105T153006271Z-decision-c7a85d30",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D1",
+  "by": "grammar session",
+  "name": "Format of the grammar file",
+  "context": "The grammar can be written as plain text rules or as a table that a program fills.",
+  "example": "A number is one line in the text form and four rows in the table.",
+  "terms": [],
+  "options": [
+    {"label": "a", "text": "Plain text rules: a person reads and edits them."},
+    {"label": "b", "text": "A table: a program edits it and a person seldom reads it."}
+  ],
+  "recommendation": {"option": "a", "reason": "People will review every change of the grammar."},
+  "if_it_waits": "The first series cannot write the file.",
+  "blocks": ["PARSE-S1"]
+}

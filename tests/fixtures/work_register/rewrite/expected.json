@@ -1,0 +1,68 @@
+{
+  "program": {
+    "name": "Parser rewrite",
+    "summary": "Replaces the hand-written parser by a generated one.",
+    "governed_by": "docs/specs/2026-11-02-parser-rewrite-brief.md"
+  },
+  "series": [
+    {
+      "code": "PARSE-S1",
+      "name": "Tokenizer",
+      "summary": "the tokenizer generated from the grammar file.",
+      "state": "active",
+      "began": "20261110T090812655Z-state-9ae40c62",
+      "states": [
+        "20261110T090812655Z-state-9ae40c62",
+        "20261119T162258016Z-state-8f3b5da6"
+      ]
+    }
+  ],
+  "decisions": [
+    {
+      "code": "PARSE-D1",
+      "name": "Name of the package",
+      "standing": "answered",
+      "chosen": "Keep the name parser.",
+      "blocks": [],
+      "answers": [
+        "20261111T111205931Z-answer-c40e79d8",
+        "20261112T080155390Z-answer-a7d3162f"
+      ]
+    },
+    {
+      "code": "PARSE-D2",
+      "name": "Layout of the cache",
+      "standing": "answered",
+      "chosen": "One file per source file.",
+      "blocks": [],
+      "answers": [
+        "20261113T093340516Z-answer-38c6fa24",
+        "20261116T102918243Z-answer-f1527e9b",
+        "20261117T083722154Z-answer-d68a2f40"
+      ]
+    },
+    {
+      "code": "PARSE-D3",
+      "name": "Shape of an error message",
+      "standing": "answered",
+      "chosen": "One line, and the source line under it.",
+      "blocks": [],
+      "answers": [
+        "20261118T094511382Z-answer-b2f96a73",
+        "20261119T101027945Z-answer-4d80e31c"
+      ]
+    },
+    {
+      "code": "PARSE-D4",
+      "name": "Which grammar the tokenizer follows",
+      "standing": "returned",
+      "chosen": null,
+      "blocks": ["PARSE-S1"],
+      "answers": ["20261124T090316853Z-answer-03ce8a5d"]
+    }
+  ],
+  "terms": [],
+  "voided": [
+    {"code": "PARSE-S2", "reason": "The printer is a task of the first series, not a series."}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261222T162903971Z-decision-71c5e90d",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D5",
+  "by": "supervising session",
+  "name": "Target of the emitter",
+  "context": "The emitter can write code for both trees or for the new one only.",
+  "example": "A tool that still reads the old tree would stop working with the second form.",
+  "terms": [
+    {"term": "tree", "means": "the structure the parser builds from a text"}
+  ],
+  "options": [
+    {"label": "a", "text": "Emit for both trees until the old one is removed."},
+    {"label": "b", "text": "Emit for the new tree only."}
+  ],
+  "recommendation": {"option": "b", "reason": "No tool in use reads the old tree."},
+  "if_it_waits": "The third series does not start.",
+  "cites": {"document": "docs/specs/2026-11-20-emitter-spec.md", "label": "open question 2"}
+}

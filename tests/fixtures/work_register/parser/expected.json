@@ -1,0 +1,93 @@
+{
+  "program": {
+    "name": "Parser rewrite",
+    "summary": "Replaces the hand-written parser by a generated one, in three series.",
+    "governed_by": "docs/specs/2026-11-02-parser-rewrite-brief.md"
+  },
+  "series": [
+    {
+      "code": "PARSE-S1",
+      "name": "Grammar file",
+      "summary": "the file that says which texts the parser accepts.",
+      "state": "done",
+      "began": "20261128T164421937Z-state-a31f6c58",
+      "states": [
+        "20261103T090233018Z-state-64ce1f8b",
+        "20261128T164421937Z-state-a31f6c58"
+      ]
+    },
+    {
+      "code": "PARSE-S2",
+      "name": "Tokenizer",
+      "summary": "the tokenizer generated from the grammar file.",
+      "state": "active",
+      "began": "20261218T095840742Z-state-27d9e4c6",
+      "states": [
+        "20261218T095840742Z-state-27d9e4c6",
+        "20261222T103452087Z-state-4ab8f1c3"
+      ]
+    },
+    {
+      "code": "PARSE-S3",
+      "name": "Emitter",
+      "summary": "the code emitter for the new tree.",
+      "state": "planned",
+      "began": null,
+      "states": []
+    }
+  ],
+  "decisions": [
+    {
+      "code": "PARSE-D1",
+      "name": "Format of the grammar file",
+      "standing": "answered",
+      "chosen": "Plain text rules: a person reads and edits them.",
+      "blocks": ["PARSE-S1"],
+      "answers": ["20261106T111954809Z-answer-0e4b92d7"]
+    },
+    {
+      "code": "PARSE-D2",
+      "name": "Name of the package",
+      "standing": "answered",
+      "chosen": "Keep the name parser.",
+      "blocks": [],
+      "answers": ["20261224T123310548Z-answer-be7c4190"]
+    },
+    {
+      "code": "PARSE-D3",
+      "name": "Which grammar the tokenizer follows",
+      "standing": "open",
+      "chosen": null,
+      "blocks": ["PARSE-S2"],
+      "answers": []
+    },
+    {
+      "code": "PARSE-D4",
+      "name": "Layout of the cache",
+      "standing": "returned",
+      "chosen": null,
+      "blocks": [],
+      "answers": ["20261223T110041235Z-answer-d93e26b8"]
+    },
+    {
+      "code": "PARSE-D5",
+      "name": "Target of the emitter",
+      "standing": "open",
+      "chosen": null,
+      "blocks": [],
+      "answers": []
+    },
+    {
+      "code": "PARSE-D6",
+      "name": "Name of the test folder",
+      "standing": "withdrawn",
+      "chosen": null,
+      "blocks": [],
+      "answers": ["20261225T140559317Z-answer-358da06f"]
+    }
+  ],
+  "terms": [
+    {"code": "G-14", "name": "A list takes no trailing comma", "where": "docs/grammar.md"}
+  ],
+  "voided": []
+}

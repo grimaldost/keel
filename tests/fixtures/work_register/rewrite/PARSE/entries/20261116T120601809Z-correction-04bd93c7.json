@@ -1,0 +1,21 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261116T120601809Z-correction-04bd93c7",
+  "kind": "correction",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "replaces": "PARSE-D2",
+  "reason": "The question was returned: the cache is on disk, and the open point is how many files.",
+  "entry": {
+    "name": "Layout of the cache",
+    "context": "The cache is kept on disk, in one file or in one file per source file.",
+    "example": "After a change to one source, the first form is written again whole.",
+    "terms": [],
+    "options": [
+      {"label": "one", "text": "One file for the whole project."},
+      {"label": "many", "text": "One file per source file."}
+    ],
+    "recommendation": {"option": "many", "reason": "Large projects are the slow case today."},
+    "if_it_waits": "The tokenizer runs without a cache."
+  }
+}

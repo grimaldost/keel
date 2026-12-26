@@ -1,0 +1,11 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261102T131847655Z-series-9d02f6a1",
+  "kind": "series",
+  "program": "PARSE",
+  "code": "PARSE-S1",
+  "by": "grammar session",
+  "name": "Grammar file",
+  "summary": "the file that says which texts the parser accepts.",
+  "spec": "docs/specs/2026-11-02-grammar-file-spec.md"
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261223T110041235Z-answer-d93e26b8",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D4",
+  "outcome": "returned",
+  "words": "Não entendi o que é esse cache, explique antes de perguntar."
+}

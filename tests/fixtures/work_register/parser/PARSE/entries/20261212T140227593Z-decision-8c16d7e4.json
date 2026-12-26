@@ -1,0 +1,20 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261212T140227593Z-decision-8c16d7e4",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D2",
+  "by": "tokenizer session",
+  "name": "Name of the package",
+  "context": "The new parser can keep the name of the old package or take one of its own.",
+  "example": "Today a program writes import parser; with a new name that line changes.",
+  "terms": [
+    {"term": "package", "means": "the folder of code that other programs import"}
+  ],
+  "options": [
+    {"label": "a", "text": "Keep the name parser."},
+    {"label": "b", "text": "Call it parser2 until the old one is removed."}
+  ],
+  "recommendation": {"option": "a", "reason": "No caller has to change its imports."},
+  "if_it_waits": "The tokenizer is written under the old name."
+}

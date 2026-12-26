@@ -1,0 +1,12 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261117T083722154Z-answer-d68a2f40",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D2",
+  "outcome": "chosen",
+  "option": "many",
+  "words_at": "docs/requirements/parser-rewrite.md, line 41",
+  "option_text": "One file per source file."
+}

@@ -1,0 +1,11 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261222T103452087Z-state-4ab8f1c3",
+  "kind": "state",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "series": "PARSE-S2",
+  "state": "active",
+  "evidence": "example/parser#44",
+  "note": "Two of five tasks merged; the third is being written."
+}

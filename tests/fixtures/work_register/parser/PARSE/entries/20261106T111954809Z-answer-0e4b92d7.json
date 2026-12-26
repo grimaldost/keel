@@ -1,0 +1,12 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261106T111954809Z-answer-0e4b92d7",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "grammar session",
+  "decision": "PARSE-D1",
+  "outcome": "chosen",
+  "option": "a",
+  "words": "Pode ser a opção a, não quero revisar uma tabela à mão.",
+  "option_text": "Plain text rules: a person reads and edits them."
+}

@@ -1,0 +1,12 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261112T080155390Z-answer-a7d3162f",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D1",
+  "outcome": "chosen",
+  "option": "a",
+  "words": "Agora sim. Mantém o nome.",
+  "option_text": "Keep the name parser."
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261111T111205931Z-answer-c40e79d8",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D1",
+  "outcome": "returned",
+  "words": "Não sei o que é namespace, reescreva sem esse termo."
+}

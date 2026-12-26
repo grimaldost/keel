@@ -1,0 +1,18 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261221T120718654Z-decision-e60d7b15",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D4",
+  "by": "tokenizer session",
+  "name": "Layout of the cache",
+  "context": "The tokenizer can keep its cache in one file or in one file per source file.",
+  "example": "After a change to one source, the first form is written again whole.",
+  "terms": [],
+  "options": [
+    {"label": "a", "text": "One file: simple, and slower on large projects."},
+    {"label": "b", "text": "One file per source: faster, and more files to clean up."}
+  ],
+  "recommendation": {"option": "b", "reason": "Large projects are the slow case today."},
+  "if_it_waits": "The tokenizer runs without a cache."
+}

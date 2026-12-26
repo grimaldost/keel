@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261109T102233480Z-series-70b3d51e",
+  "kind": "series",
+  "program": "PARSE",
+  "code": "PARSE-S1",
+  "by": "tokenizer session",
+  "name": "Tokenizer",
+  "summary": "the tokenizer generated from the grammar file."
+}

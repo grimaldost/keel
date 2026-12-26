@@ -1,0 +1,12 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261119T101027945Z-answer-4d80e31c",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D3",
+  "outcome": "chosen",
+  "option": "b",
+  "words": "Mudei de ideia: mostra também a linha do código.",
+  "option_text": "One line, and the source line under it."
+}

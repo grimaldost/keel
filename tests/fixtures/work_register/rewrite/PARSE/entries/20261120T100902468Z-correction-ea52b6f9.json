@@ -1,0 +1,9 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261120T100902468Z-correction-ea52b6f9",
+  "kind": "correction",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "replaces": "PARSE-S2",
+  "reason": "The printer is a task of the first series, not a series."
+}
