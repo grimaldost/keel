@@ -1,16 +1,22 @@
-"""The status page of a program, as text: a folded state, the rules and a clock in, Markdown out.
+"""The status page of a program, and the legend of its codes: a folded state in, Markdown out.
 
-No file, no clock of its own and no printing. Every fixed string comes from the labels of the
-rules. A line break carries no meaning in what is rendered: each line is a heading, a list item, or
-a paragraph between blank lines. `docs/work-register.md` describes the page.
+It takes the rules and a clock as well, and has no file, no clock of its own and no printing. Every
+fixed string comes from the labels of the rules. A line break carries no meaning in what is
+rendered: each line is a heading, a list item, or a paragraph between blank lines.
+`docs/work-register.md` describes the page and the legend.
 """
 
-from collections.abc import Iterable, Sequence
+import re
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import MappingProxyType
 
 from keel.work_register import (
     CODE_HELD_TWICE,
+    CODE_WITHOUT_ENTRY,
+    NO_PROGRAM,
     NONE,
     OTHER,
     STRAY_FILE,
@@ -27,8 +33,11 @@ from keel.work_register import (
     State,
     StateEntry,
     Term,
+    Unreadable,
+    Voided,
+    parse_code,
 )
-from keel.work_register_store import Rules
+from keel.work_register_store import PAGE_FILE, Rules
 
 # The states of a series in the order the counts give them.
 _COUNTED = ('done', 'active', 'waiting', 'planned', 'dropped')
@@ -43,6 +52,17 @@ _ENDS = ('.', '!', '?', '\u2026', '\u3002', '\uff01', '\uff1f')
 _CLOSERS = '"\'`*_)]}\u00bb\u201d\u2019'
 
 
+@dataclass(frozen=True)
+class Given:
+    """A code that was given out and has no entry that could be read."""
+
+    code: str
+
+
+# What a code stands for: something recorded, something voided, or an entry that is not read.
+Meaning = Series | Decision | Term | Voided | Unreadable | Given
+
+
 def _zone(offset: str) -> timezone:
     """The fixed offset that `page.utc_offset` writes, such as `-03:00`."""
     size = timedelta(hours=int(offset[1:3]), minutes=int(offset[4:]))
@@ -55,6 +75,13 @@ def _items(texts: Iterable[str]) -> str:
 
 def _with_nested(text: str, nested: Iterable[str]) -> str:
     return '\n'.join((text, *(f'  - {line}' for line in nested)))
+
+
+def _is_file_of(kind: str, problem: Problem) -> bool:
+    """Whether a problem is about the file of an entry of `kind`, as its name says."""
+    where = problem.where
+    # A temporary file is named after its entry too, and ends in `.tmp`.
+    return where.startswith('entries/') and where.endswith('.json') and f'Z-{kind}-' in where
 
 
 def _sentences(texts: Sequence[str]) -> str:
@@ -413,14 +440,17 @@ class StatusPage:
         if isinstance(entry, Answer):
             return self.answer_in_words(entry, changed=self._takes_the_place(entry))
         if isinstance(entry, StateEntry):
-            state = self.label(f'state_{entry.state}')
-            text = self.label('change_state', state=state, evidence=entry.evidence)
-            return f'{text} {entry.note}' if entry.note else text
+            return self._state_text(entry)
         if isinstance(entry, Correction):
             return f'{self._corrected(entry)} {entry.reason}'
         if isinstance(entry, Program):
             return self.label('change_program')
         return self.label('change_series' if isinstance(entry, Series) else 'change_decision')
+
+    def _state_text(self, entry: StateEntry) -> str:
+        state = self.label(f'state_{entry.state}')
+        text = self.label('change_state', state=state, evidence=entry.evidence)
+        return f'{text} {entry.note}' if entry.note else text
 
     def _takes_the_place(self, answer: Answer) -> bool:
         """Whether the decision had been answered already when this answer was written."""
@@ -481,6 +511,184 @@ class StatusPage:
         ids = self._joined(self.named(f'`{item.id}`', item.name) for item in held)
         return f'{text} {self.label("held_by", ids=ids)}'
 
+    # The legend
+
+    def meanings(self, code: str) -> list[Meaning]:
+        """What the program holds under a code, the ones it gave and the ones of its terms."""
+        state = self.state
+        coded = (*state.series, *state.decisions, *state.terms, *state.voided, *state.unreadable)
+        found: list[Meaning] = [item for item in coded if item.code == code]
+        if code in state.given:
+            found.append(Given(code))
+        return found
+
+    def program_meanings(self) -> Sequence[Program | Voided | Unreadable | Problem]:
+        """What the program's prefix stands for."""
+        state = self.state
+        if state.program:
+            return [state.program]
+        left_out = [
+            Unreadable(state.prefix, item.where)
+            for item in state.problems
+            if _is_file_of('program', item)
+        ]
+        opened = {
+            change.entry.id: change.entry
+            for change in state.changes
+            if isinstance(change.entry, Program)
+        }
+        voided = [
+            Voided(state.prefix, correction, program.name, program.id)
+            for correction in state.corrections
+            if not correction.rewrites and (program := opened.get(correction.target or ''))
+        ]
+        found = [*left_out, *voided[-1:]]
+        return found or [item for item in state.problems if item.kind == NO_PROGRAM]
+
+    def in_full(self, item: Program | Meaning | Problem, *, shared: bool = False) -> str:
+        """All there is about a code, with the id of each entry shown: a correction names it.
+
+        `shared` says that another program holds the code too, so that this one has to be named.
+        """
+        if isinstance(item, Unreadable | Given | Problem):
+            return self.in_a_line(item, shared=shared)
+        if isinstance(item, Voided):
+            ids = [*([item.entry] if item.entry else []), item.correction.id]
+            line = self._entry_line(item.correction, self._voided_text(item), ids)
+            return self._headed(self._coded(item, shared), [line])
+        if isinstance(item, Program):
+            governed = self.label('governed_by', document=item.governed_by)
+            opened = self._entry_line(item, self.label('change_program'))
+            about = self._headed(self.program, [item.summary, governed])
+            return f'{about}\n{self._in_order(item, opened)}'
+        if isinstance(item, Term):
+            defined = self._with_ids(self.label('defined_in', document=item.where), [item.id])
+            return f'### {self._coded(item, shared)}\n\n{self._in_order(item, defined)}'
+        if isinstance(item, Series):
+            spec = [self.label('spec', document=item.spec)] if item.spec else []
+            about = self._headed(self._subject(item), [item.summary, *spec])
+            opened = self._entry_line(item, self.label('change_series'))
+            later = {
+                entry.id: _with_nested(
+                    self._entry_line(entry, self._state_text(entry)), self._corrections(entry)
+                )
+                for entry in item.states
+            }
+        else:
+            about = self.decision_in_full(item)
+            opened = self._entry_line(item, self.label('change_decision'))
+            later = {answer.id: self._answer_line(answer) for answer in item.answers}
+        stands = self.label('stands', text=self._standing(item))
+        return '\n\n'.join((about, stands, self._in_order(item, opened, later)))
+
+    def in_a_line(self, item: Meaning | Problem, *, shared: bool = False) -> str:
+        """A code with its name and how it stands, in one line; `shared` as in `in_full`."""
+        if isinstance(item, Problem):
+            return self.problem(item)
+        subject = self._coded(item, shared)
+        if isinstance(item, Unreadable):
+            return self.label('unreadable', code=subject, file=item.file)
+        if isinstance(item, Given):
+            return self._given(item)
+        if isinstance(item, Voided):
+            return self._item(subject, self._voided_text(item))
+        if isinstance(item, Term):
+            return self._item(subject, self.label('defined_in', document=item.where))
+        return self._item(subject, self._standing(item))
+
+    def _coded(self, item: Meaning, shared: bool) -> str:
+        """The code of an item with its name, and with the program when others hold the code."""
+        if isinstance(item, Unreadable | Given):
+            text = item.code
+        else:
+            text = self.named(item.code, item.name, None if isinstance(item, Voided) else item)
+        # The code of a series or a decision starts with the prefix of its program.
+        if not shared or isinstance(item, Series | Decision | Given):
+            return text
+        return self.label('of_program', subject=text, program=self.state.prefix)
+
+    def _voided_text(self, item: Voided) -> str:
+        return f'{self.label("change_voided")} {item.reason}'
+
+    def _given(self, item: Given) -> str:
+        """That a code was given out, and where its entry may be."""
+        parsed = parse_code(item.code)
+        closed = [
+            f'`{problem.where}`'
+            for problem in self.state.problems
+            if problem.kind == UNOPENED and parsed and _is_file_of(parsed[1], problem)
+        ]
+        listed = [
+            self.problem(problem)
+            for problem in self.state.problems
+            if problem.kind == CODE_WITHOUT_ENTRY and problem.where == item.code
+        ]
+        if closed:
+            reason = [self.label('given_in_files', files=self._joined(closed))]
+        else:
+            reason = listed or [self.label('given_in_progress')]
+        return _sentences([self.label('given', code=item.code), *reason])
+
+    def _headed(self, subject: str, lines: Iterable[str]) -> str:
+        return f'### {subject}\n\n{_items(lines)}'
+
+    def _with_ids(self, text: str, ids: Iterable[str]) -> str:
+        return self.label('with_ids', text=text, ids=self._joined(f'`{item}`' for item in ids))
+
+    def _entry_line(self, entry: Recorded, text: str, ids: Iterable[str] | None = None) -> str:
+        """What one entry recorded, after its date and before its id."""
+        dated = self._item(self._date(entry), text)
+        return self._with_ids(dated, [entry.id] if ids is None else ids)
+
+    def _in_order(
+        self, item: Recorded, opened: str, later: Mapping[str, str] = MappingProxyType({})
+    ) -> str:
+        """The entries behind an item in the order of writing, the corrections of it included.
+
+        `opened` is the line of its own entry, and `later` those of the entries about it, by id.
+        """
+        lines = {item.id: opened, **later, **dict(self._corrected_lines(item))}
+        return _items(lines[entry_id] for entry_id in sorted(lines))
+
+    def _corrected_lines(self, entry: Recorded) -> Iterator[tuple[str, str]]:
+        """The id and the line of each correction that gave the entry new fields."""
+        for correction in self.state.corrections:
+            if correction.id in entry.corrected_by:
+                text = f'{self.label("change_corrected")} {correction.reason}'
+                yield correction.id, self._entry_line(correction, text)
+
+    def _corrections(self, entry: Recorded) -> list[str]:
+        return [line for _, line in self._corrected_lines(entry)]
+
+    def _answer_line(self, answer: Answer) -> str:
+        """An answer, with the owner's words and its corrections under it."""
+        text = self.answer_in_words(answer, changed=self._takes_the_place(answer))
+        nested = [*self._said(answer), *self._corrections(answer)]
+        return _with_nested(self._entry_line(answer, text), nested)
+
+    def _standing(self, item: Series | Decision) -> str:
+        return (
+            self.series_standing(item)
+            if isinstance(item, Series)
+            else self._decision_standing(item)
+        )
+
+    def _decision_standing(self, decision: Decision) -> str:
+        if decision.standing == 'open':
+            return self.label('stands_open', date=self._date(decision))
+        return self.answer_in_words(decision.answers[-1])
+
+    def _said(self, answer: Answer) -> list[str]:
+        """The owner's words as he wrote them, his line breaks included, and where they are."""
+        found = []
+        if answer.words:
+            # Indented to stay inside the nested item they start.
+            lines = [f'    {line}' if line.strip() else '' for line in answer.words.splitlines()]
+            found.append(self.label('your_words', words='\n'.join(lines).strip()))
+        if answer.words_at:
+            found.append(self.label('your_words_at', place=answer.words_at))
+        return found
+
     # The list of programs
 
     @property
@@ -517,3 +725,137 @@ def overview(states: Iterable[State], rules: Rules, clock: datetime) -> str:
         programs = labels['separator'].format().join(idle)
         blocks.append(labels['nothing_running'].format(programs=programs))
     return '\n\n'.join(blocks) + '\n'
+
+
+# What the codes of a register stand for
+
+
+@dataclass(frozen=True)
+class Legend:
+    """What codes stand for. `complete` is False when one is missing or its entry is unread."""
+
+    text: str
+    complete: bool
+
+
+def legend_of_codes(
+    states: Iterable[State], rules: Rules, clock: datetime, codes: Iterable[str], root: Path
+) -> Legend:
+    """Each code in full, in the order given, then the reference line of each program shown.
+
+    A code is a program's prefix, a code of the register or the code of a term; every program is
+    asked. `root` is the register's, which the reference line names.
+    """
+    pages = [StatusPage(state, rules, clock) for state in states]
+    blocks: list[str] = []
+    shown: dict[str, str] = {}
+    complete = True
+    for code in dict.fromkeys(codes):
+        held: list[tuple[StatusPage, Program | Meaning | Problem]] = []
+        for page in pages:
+            if code == page.state.prefix:
+                held += [(page, item) for item in page.program_meanings()]
+            held += [(page, item) for item in page.meanings(code)]
+        shared = _in_several(held)
+        blocks += [page.in_full(item, shared=shared) for page, item in held]
+        for page, _ in held:
+            prefix = page.state.prefix
+            shown[prefix] = page.reference(root / prefix / PAGE_FILE)
+        if not held:
+            blocks.append(_not_held(rules, code))
+        complete = complete and _all_read(held)
+    return Legend('\n\n'.join((*blocks, *shown.values())) + '\n', complete)
+
+
+def legend_of_text(states: Iterable[State], rules: Rules, clock: datetime, text: str) -> Legend:
+    """One line for each code `text` cites, the missing ones apart, then what was looked for."""
+    pages = [StatusPage(state, rules, clock) for state in states]
+    known: list[str] = []
+    missing: list[str] = []
+    complete = True
+    for code in cited_codes(text, [page.state for page in pages]):
+        held = [(page, item) for page in pages for item in page.meanings(code)]
+        shared = _in_several(held)
+        known += [page.in_a_line(item, shared=shared) for page, item in held]
+        if not held:
+            missing.append(_not_held(rules, code))
+        complete = complete and _all_read(held)
+    blocks = [_items(known)] if known else []
+    blocks += [*missing, _looked_for([page.state for page in pages], rules)]
+    return Legend('\n\n'.join(blocks) + '\n', complete)
+
+
+# What the programs hold under one code: each item with the page of its program.
+Held = Sequence[tuple[StatusPage, Program | Meaning | Problem]]
+
+
+def _in_several(held: Held) -> bool:
+    return len({page.state.prefix for page, _ in held}) > 1
+
+
+def _all_read(held: Held) -> bool:
+    """Whether something holds the code, and nothing that does is an entry left unread."""
+    unread = Unreadable | Given | Problem
+    return bool(held) and not any(isinstance(item, unread) for _, item in held)
+
+
+def _not_held(rules: Rules, code: str) -> str:
+    # A code comes from the command line here, and may hold what no line can.
+    return rules.page.labels['not_held'].format(code=' '.join(code.splitlines()))
+
+
+def _looked_for(states: Sequence[State], rules: Rules) -> str:
+    labels = rules.page.labels
+    if not states:
+        return labels['looked_for_nothing'].format()
+    count = len(_term_codes(states))
+    programs = labels['separator'].format().join(state.prefix for state in states)
+    key = 'looked_for_one' if count == 1 else 'looked_for_many'
+    return labels[key].format(programs=programs, count=count)
+
+
+def _term_codes(states: Iterable[State]) -> dict[str, str]:
+    """The code of each term by the same code with single spaces.
+
+    The voided ones count, and so do those whose entry cannot be read.
+    """
+    codes = [item.code for state in states for item in state.terms]
+    # Such a code was a term's when it is not of the register's own shape.
+    codes += [
+        item.code
+        for state in states
+        for item in (*state.voided, *state.unreadable)
+        if parse_code(item.code) is None
+    ]
+    return {' '.join(code.split()): code for code in codes}
+
+
+# A letter or a digit. An underscore is neither: `_PARSE-D2_` is a code in Markdown's emphasis.
+_ALNUM = r'[^\W_]'
+# A code is not found inside a longer word: joined to a letter or a digit, also by a `-` or a `_`
+# before it or a `_` after it. What follows a `-` after a code (`PARSE-S2-related`) is prose.
+_OWN_CODE = rf'(?<!{_ALNUM})(?<!{_ALNUM}[-_])(?:{{}})-[SD][0-9]+(?!_*{_ALNUM})'
+# A term's code has any shape, so what a `-` or a `.` joins to it is another label: `G-14.2`.
+_TERM_CODE = rf'(?<!{_ALNUM})(?<!{_ALNUM}[-_.])(?:{{}})(?!_*{_ALNUM}|[-.]{_ALNUM})'
+
+
+def cited_codes(text: str, states: Iterable[State]) -> list[str]:
+    """The codes `text` cites, each once, in the order it first cites them.
+
+    They are the codes of the shape the register gives, for the programs of `states` and whether
+    or not one holds them, and the codes of the terms, found as whole words.
+    """
+    states = list(states)
+    terms = _term_codes(states)
+    patterns = []
+    if terms:
+        # The longer label first, for one label may start with another. A line may break in one.
+        longest = sorted(terms, key=len, reverse=True)
+        words = (r'\s+'.join(map(re.escape, code.split())) for code in longest)
+        patterns.append(_TERM_CODE.format('|'.join(words)))
+    if states:
+        patterns.append(_OWN_CODE.format('|'.join(state.prefix for state in states)))
+    if not patterns:
+        return []
+    found = (' '.join(match[0].split()) for match in re.finditer('|'.join(patterns), text))
+    return list(dict.fromkeys(terms.get(code, code) for code in found))

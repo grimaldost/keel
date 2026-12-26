@@ -49,7 +49,15 @@ from keel.vocabulary import (
     resolve,
     user_file,
 )
-from keel.work_register import KINDS, EntryFile, fold, fold_folder, is_prefix, load_object
+from keel.work_register import (
+    KINDS,
+    EntryFile,
+    State,
+    fold,
+    fold_folder,
+    is_prefix,
+    load_object,
+)
 from keel.work_register_store import (
     PAGE_FILE,
     EntryRefusedError,
@@ -62,7 +70,7 @@ from keel.work_register_store import (
     resolve_root,
     write_entry,
 )
-from keel.work_status import StatusPage, overview
+from keel.work_status import StatusPage, legend_of_codes, legend_of_text, overview
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -1010,6 +1018,7 @@ def _show_written(written: Written) -> None:
     typer.echo(page.reference(folder / PAGE_FILE))
     if failure is not None:
         typer.echo(_not_refreshed(folder, failure, written.id), err=True)
+    _say_problems([state])
 
 
 def _refresh(
@@ -1026,6 +1035,18 @@ def _not_refreshed(folder: Path, failure: str, entry: str | None = None) -> str:
         f'WARN: {folder / PAGE_FILE} was not refreshed{after} ({failure}). What was recorded is '
         f'safe; `keel status {folder.name}` renders the page again.'
     )
+
+
+def _say_problems(states: Iterable[State]) -> None:
+    """Say of each program with problems, in one line, how many and what lists them."""
+    for state in states:
+        if count := len(state.problems):
+            noun = 'problem' if count == 1 else 'problems'
+            typer.echo(
+                f'WARN: {count} {noun} in the work register of {state.prefix}; '
+                f'`keel status {state.prefix}` lists each with its repair.',
+                err=True,
+            )
 
 
 @app.command('record')
@@ -1052,6 +1073,10 @@ def record_cmd(
         written = write_entry(root, program, kind, fields, by=by, clock=datetime.now(UTC))
     except EntryRefusedError as exc:
         typer.echo(str(exc))
+        # What the entry names may be in a file the reader left out.
+        if is_prefix(program) and (root / program).is_dir():
+            with contextlib.suppress(OSError):
+                _say_problems([fold(root / program, datetime.now(UTC))])
         raise typer.Exit(code=1) from exc
     except WorkRegisterError as exc:
         typer.echo(str(exc))
@@ -1134,6 +1159,24 @@ def _open_register() -> tuple[Path, Rules]:
     return root, rules
 
 
+def _read_programs(root: Path, clock: datetime) -> list[State]:
+    """The state of every program of the register, in the order of the prefixes."""
+    folders = sorted(path for path in root.iterdir() if is_prefix(path.name))
+    return [fold(path, clock) for path in folders if path.is_dir()]
+
+
+def _unreadable_register(root: Path, exc: OSError) -> typer.Exit:
+    """Say that a folder of the register cannot be listed; the exit to raise."""
+    typer.echo(
+        format_error(
+            what=f'the work register at {root} cannot be read ({exc})',
+            why='what is made from a part of the entries would hide the rest',
+            fix='give this account the right to read the folder and what is in it',
+        )
+    )
+    return typer.Exit(code=2)
+
+
 def _program_folder(root: Path, program: str) -> Path:
     """The folder of a program of the register; exit 2 when the register has none of that name."""
     # The shape first: a file system that ignores case would find `PARSE` under `parse`.
@@ -1177,9 +1220,9 @@ def status_cmd(
     clock = datetime.now(UTC)
     try:
         if program is None:
-            folders = sorted(path for path in root.iterdir() if is_prefix(path.name))
-            states = [fold(path, clock) for path in folders if path.is_dir()]
+            states = _read_programs(root, clock)
             typer.echo(overview(states, rules, clock), nl=False)
+            _say_problems(states)
             return
         folder = _program_folder(root, program)
         if everything:
@@ -1190,18 +1233,76 @@ def status_cmd(
             page = StatusPage(done.state, rules, clock)
             text, failure = done.text, done.failure
     except OSError as exc:
-        typer.echo(
-            format_error(
-                what=f'the work register at {root} cannot be read ({exc})',
-                why='a page made from a part of the entries would hide the rest',
-                fix='give this account the right to read the folder and what is in it',
-            )
-        )
-        raise typer.Exit(code=2) from exc
+        raise _unreadable_register(root, exc) from exc
     typer.echo(text)
     typer.echo(page.reference(folder / PAGE_FILE))
     if failure is not None:
         typer.echo(_not_refreshed(folder, failure), err=True)
+    _say_problems([page.state])
+
+
+_CODES_ARGUMENT = typer.Argument(
+    None,
+    metavar='CODE',
+    help='Codes such as PARSE-D3, the prefix of a program, or a label that has a `term` entry.',
+)
+
+
+@app.command('legend')
+def legend_cmd(
+    codes: list[str] = _CODES_ARGUMENT,
+    source: str | None = typer.Option(
+        None,
+        '--for',
+        metavar='FILE',
+        help='Print one line for each code this text cites; UTF-8, `-` for standard input.',
+    ),
+) -> None:
+    """Say what codes of the work register stand for: each in full, or those a text cites in short.
+
+    Exit 1 when the register does not hold one of them, or its entry cannot be read.
+    """
+    if bool(codes) == (source is not None):
+        typer.echo(
+            format_error(
+                what='name the codes, or a text with `--for`' + (', not both' if codes else ''),
+                why='codes are printed in full, and the codes of a text in one line each',
+                fix='run `keel legend PARSE-D3`, or `keel legend --for report.md`',
+            )
+        )
+        raise typer.Exit(code=2)
+    root, rules = _open_register()
+    text = None if source is None else _read_text(source)
+    clock = datetime.now(UTC)
+    try:
+        states = _read_programs(root, clock)
+    except OSError as exc:
+        raise _unreadable_register(root, exc) from exc
+    if text is None:
+        found = legend_of_codes(states, rules, clock, codes, root)
+    else:
+        found = legend_of_text(states, rules, clock, text)
+    typer.echo(found.text, nl=False)
+    _say_problems(states)
+    raise typer.Exit(code=0 if found.complete else 1)
+
+
+def _read_text(source: str) -> str:
+    """The text of the input, a byte-order mark allowed; exit 2 when it is not UTF-8."""
+    try:
+        return _read_input(source).decode('utf-8-sig')
+    except WorkRegisterError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=2) from exc
+    except UnicodeDecodeError as exc:
+        typer.echo(
+            format_error(
+                what=f'the input is not UTF-8: {source}',
+                why=f'a code in it could be missed or misread ({exc})',
+                fix='save the text as UTF-8',
+            )
+        )
+        raise typer.Exit(code=2) from exc
 
 
 @app.command('init')

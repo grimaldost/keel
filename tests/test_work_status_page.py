@@ -14,9 +14,9 @@ from typer.testing import CliRunner, Result
 
 from keel import work_register_store as store
 from keel.cli import app
-from keel.work_register import PROBLEMS, Problem, State, fold, read_folder
+from keel.work_register import PROBLEMS, UNOPENED, Problem, State, fold, read_folder
 from keel.work_register_store import DEFAULT_LABELS, DecisionRules, PageRules, Rules, refresh_page
-from keel.work_status import StatusPage, overview
+from keel.work_status import StatusPage, legend_of_codes, legend_of_text, overview
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'work_register' / 'parser'
 DOCUMENT = Path(__file__).parents[1] / 'docs' / 'work-register.md'
@@ -135,7 +135,11 @@ def _rich_register(root: Path) -> tuple[list[State], State]:
     full.add('correction', '2026-12-23', replaces='PARSE-S7', reason='Zis.')
     six = {'name': 'Zart', 'summary': 'zum.'}
     full.add('correction', '2026-12-23', replaces='PARSE-S6', reason='Zis.', entry=six)
+    full.add('answer', '2026-12-22', decision=own, outcome='returned', words_at='zocs')
+    full.add('term', '2026-12-22', code='Z-1', name='Zule', where='zocs')
+    full.series(8, day='2026-12-22', spec='zocs')
     (full.entries / '20261221T130000000Z-state-0badf00d.json').write_bytes(b'{')
+    (full.entries / '20261221T130000000Z-series-0badf00d.json').write_bytes(b'{"code": "PARSE-S9"')
     state = fold(full.folder, CLOCK)
     return [state, fold(_Register(root, 'IDLE').open().folder, CLOCK)], state
 
@@ -156,6 +160,17 @@ def _everything(root: Path, labels: Mapping[str, str]) -> str:
     """Every form of the page, of pages with one thing of each and of none, in these labels."""
     states, full = _rich_register(root)
     found = []
+    own = [f'PARSE-{kind}{number}' for kind in 'SD' for number in range(1, 11)]
+    codes = ['PARSE', *own, 'Z-1']
+    plain = _rules(labels=labels)
+    found.append(legend_of_codes(states, plain, CLOCK, codes, Path('z')).text)
+    found.append(legend_of_text(states, plain, CLOCK, ' '.join(codes)).text)
+    found += [legend_of_text(some, plain, CLOCK, '').text for some in ([], states[1:])]
+    # A term two programs hold, and a code given out: a write in progress, or a file kept closed.
+    given = replace(full, prefix='TWO', given=('PARSE-S10',))
+    kept = [Problem(UNOPENED, 'entries/20261221T130000000Z-series-0badf00d.json', 'z')]
+    for some in ([full, given], [full, replace(given, problems=kept)]):
+        found.append(legend_of_text(some, plain, CLOCK, 'Z-1 PARSE-S10').text)
     for rules in (
         _rules(full_decisions=1, labels=labels),
         _rules(full_decisions=9, changed_max_lines=5, stale_days=1, labels=labels),
@@ -203,9 +218,9 @@ def test_no_word_of_any_form_comes_from_outside_the_labels(tmp_path: Path) -> No
         key: ' '.join(f'{{{name}}}' for _, name, _, _ in string.Formatter().parse(text) if name)
         for key, text in DEFAULT_LABELS.items()
     }
-    given = r'entries/\S+\.json|\d{8}T\d{9}Z-\w+-\w+|keel status \w+ --all'
+    given = r'entries/\S+\.json|\d{8}T\d{9}Z-\w+-\w+|keel status \w+ --all|\bz\W\w+\WSTATUS\.md'
     text = re.sub(given, '', _everything(tmp_path, bare))
-    text = re.sub(r'\b(PARSE|IDLE|ONE|TWO|SINGLE|EMPTY)\b', '', text)
+    text = re.sub(r'\b(PARSE|IDLE|ONE|TWO|SINGLE|EMPTY)+\b', '', text)
     assert [word for word in re.findall(r'[A-Za-z]{2,}', text) if word[0] not in 'zZ'] == []
 
 
