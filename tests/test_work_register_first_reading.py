@@ -1148,7 +1148,9 @@ def _corrections_of_every_sort(disk: _Disk) -> dict[str, str]:
     """Corrections that name what the state lacks; the end of each one's repair key."""
     series = disk.series('2026-12-20T09:00', 'Tokenizer')
     code = disk.decision('2026-12-20T10:00', 'Place of the cache')
-    answer = disk.answer('2026-12-21T09:00', code, 'chosen', **KEEP)
+    moved, no_option, twice, settled = (
+        disk.answer(f'2026-12-21T09:0{n}', code, 'chosen', **KEEP) for n in range(4)
+    )
     state = disk.state('2026-12-21T10:00', series, 'active')
     gone = disk.state('2026-12-21T11:00', series, 'done')
     disk.add('correction', '2026-12-21T12:00', replaces=gone, reason='Too soon.')
@@ -1157,9 +1159,14 @@ def _corrections_of_every_sort(disk: _Disk) -> dict[str, str]:
     active = {'series': series, 'state': 'active', 'evidence': 'example/parser#2'}
     sorts = [
         # The state has what these correct, and lacks what the new fields name.
-        ({'replaces': answer, 'entry': {**chosen, 'decision': 'PARSE-D9'}}, '_correction'),
-        ({'replaces': answer, 'entry': {**chosen, 'option': 'z'}}, '_correction'),
+        ({'replaces': moved, 'entry': {**chosen, 'decision': 'PARSE-D9'}}, '_correction'),
+        ({'replaces': no_option, 'entry': {**chosen, 'option': 'z'}}, '_correction'),
         ({'replaces': state, 'entry': {**active, 'series': 'PARSE-S9'}}, '_correction'),
+        # Of two such corrections of one answer only the last holds its newest fields.
+        ({'replaces': twice, 'entry': {**chosen, 'decision': 'PARSE-D9'}}, ''),
+        ({'replaces': twice, 'entry': {**chosen, 'option': 'z'}}, '_correction'),
+        # A later correction of this one, recorded below, took effect and holds them.
+        ({'replaces': settled, 'entry': {**chosen, 'decision': 'PARSE-D9'}}, ''),
         # The state lacks what these would correct: a code nobody took, and an entry voided before.
         ({'replaces': 'PARSE-D9'}, ''),
         ({'replaces': 'PARSE-S9', 'entry': {'name': 'Emitter', 'summary': 'the emitter.'}}, ''),
@@ -1167,10 +1174,12 @@ def _corrections_of_every_sort(disk: _Disk) -> dict[str, str]:
         ({'replaces': gone, 'entry': active}, ''),
         ({'replaces': gone, 'entry': {**active, 'series': 'PARSE-S9'}}, ''),
     ]
-    return {
+    expected = {
         disk.add('correction', '2026-12-22T09:00', reason='A mistake.', **fields): sort
         for fields, sort in sorts
     }
+    disk.add('correction', '2026-12-22T10:00', replaces=settled, reason='His words.', entry=chosen)
+    return expected
 
 
 def test_only_a_correction_of_what_the_state_has_is_made_again(
