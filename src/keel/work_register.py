@@ -211,7 +211,8 @@ _RESERVED = frozenset(
 )
 _PREFIX = re.compile(r'[A-Z][A-Z0-9]{1,7}')
 _CODE_LETTERS = {'series': 'S', 'decision': 'D'}
-_CODE = re.compile(r'(?P<program>[A-Z][A-Z0-9]{1,7})-(?P<letter>[SD])(?P<number>[1-9][0-9]*)')
+# Nine digits are ample, and Python refuses to read a number of thousands of digits.
+_CODE = re.compile(r'(?P<program>[A-Z][A-Z0-9]{1,7})-(?P<letter>[SD])(?P<number>[1-9][0-9]{0,8})')
 _ID = re.compile(r'(?P<time>[0-9]{8}T[0-9]{9})Z-(?P<kind>[a-z]+)-[0-9a-f]{8}')
 _DATE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 
@@ -266,6 +267,8 @@ _LINE_BREAK = re.compile('[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]')
 
 def _quoted(value: object) -> str:
     """A value found in an entry, short and on one line whatever it holds."""
+    if isinstance(value, dict | list):
+        return 'an object' if isinstance(value, dict) else 'a list'
     text = value if isinstance(value, str) else json.dumps(value)
     text = ' '.join(_LINE_BREAK.sub(' ', text).split())
     text = text.encode('utf-8', 'replace').decode('utf-8')
@@ -502,7 +505,7 @@ def load_object(raw: bytes) -> dict[str, Any]:
         found = json.loads(raw.decode('utf-8'), object_pairs_hook=_unique)
     except UnicodeDecodeError as exc:
         raise ValueError(f'the file is not UTF-8 (byte {exc.start})') from exc
-    except json.JSONDecodeError as exc:
+    except ValueError as exc:
         raise ValueError(f'the file is not valid JSON ({exc})') from exc
     except RecursionError as exc:
         raise ValueError('the file is not valid JSON that can be read: it nests too deep') from exc
@@ -667,7 +670,11 @@ class Recorded:
 
     def day(self, zone: tzinfo) -> date:
         """The date of the entry: the day it happened when it says so, else the day of writing."""
-        return self.happened_on or self.written.astimezone(zone).date()
+        try:
+            return self.happened_on or self.written.astimezone(zone).date()
+        except OverflowError:
+            # The first or the last day of the calendar, which the offset would leave.
+            return self.written.date()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -930,6 +937,13 @@ class _Fold:
         """The entry a series' or a decision's code stands for: the first, when two hold it."""
         return next((kept for kept in self._holders(code) if kept.entry.kind == kind), None)
 
+    def _named(self, code: str) -> list[_Kept]:
+        """The entries in force a correction names with a code; the prefix is the program's."""
+        if code != self.folder.program:
+            return self._holders(code)
+        programs = [kept for kept in self.kept.values() if kept.entry.kind == 'program']
+        return [*(kept for kept in programs if not kept.voided), *self._holders(code)]
+
     def _lacks(self, kind: str, fields: Mapping[str, Any], since: str) -> list[str]:
         """What these fields name that the state lacks; `since` is when they were written."""
         found = []
@@ -969,7 +983,7 @@ class _Fold:
     def _correct(self, entry: Entry) -> None:
         replaces, rewritten = entry.fields['replaces'], entry.fields.get('entry')
         by_id = self.kept.get(replaces)
-        named = [by_id] if by_id and not by_id.voided else self._holders(replaces)
+        named = [by_id] if by_id and not by_id.voided else self._named(replaces)
         if len(named) > 1:
             self._refuse(entry, NAMES_NOTHING, f'two entries hold {_quoted(replaces)}: name an id')
         elif named:

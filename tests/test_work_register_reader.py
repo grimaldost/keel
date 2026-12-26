@@ -6,6 +6,9 @@ The registers are built with the helpers of `test_work_register.py`.
 import builtins
 import io
 import json
+import random
+from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -271,3 +274,169 @@ def test_the_description_gives_each_problem_the_repair_the_reader_prints():
     repairs = {kind: problem.repair for kind, problem in work_register.PROBLEMS.items()}
     assert {row[0]: row[-1] for row in rows} == repairs
     assert len({problem.key for problem in work_register.PROBLEMS.values()}) == len(repairs)
+
+
+def test_a_code_with_too_many_digits_is_no_code(tmp_path):
+    code = f'PARSE-S{"9" * 5000}'
+    assert work_register.parse_code(code) is None
+    assert work_register.parse_code('PARSE-S123456789') == ('PARSE', 'series', 123456789)
+    assert work_register.parse_code('PARSE-S1234567890') is None
+
+    program = _small(tmp_path, ('program', 'series'))
+    entry = _entry('series', 20, code=code, name='Printer', summary='a printer.')
+    (program / 'entries' / f'{entry["id"]}.json').write_bytes(_text(entry).encode('utf-8'))
+    (program / 'codes' / 'PARSE-S1234567890').touch()
+    late = NOW + timedelta(days=9999)
+
+    state = work_register.fold(program, late)
+
+    assert _wheres(state) == [entry['id']]
+    assert state.problems[0].kind == work_register.BAD_FIELD
+
+
+@pytest.mark.parametrize('year', ['0001-01-01T00:00', '9999-12-31T23:59'])
+def test_a_time_at_the_end_of_the_calendar_still_has_a_day(year):
+    written = datetime.fromisoformat(year).replace(tzinfo=UTC)
+    entry = work_register.Recorded(id='', by='', written=written)
+    for hours in (-14, 0, 14):
+        assert entry.day(timezone(timedelta(hours=hours))).year == written.year
+
+
+# Values no field takes, and some that one field takes and another does not.
+ODD_VALUES = [
+    *(None, True, 0, -1, 1e999, float('nan'), 10**4000),
+    *('', ' ', 'a', 'none', 'other', 'PARSE', 'PARSE-S1', 'PARSE-D1', 'PARSE-S0'),
+    f'PARSE-S{"9" * 5000}',
+    *('0000-01-01', '0001-01-01', '2026-13-01', '\ud800', 'one\u2028two', 'x' * 5000),
+    *([], [[]], {}, {'a': []}, ['PARSE-S1', {}], [None], [{'label': []}]),
+    *('chosen', 'returned', 'withdrawn', 'waiting', 'decision', 'correction'),
+]
+# Text that `json.dumps` does not write, put in the place of a marker.
+ODD_JSON = [
+    '9' * 5000,
+    '[' * 900 + ']' * 900,
+    '[' * 100_000,
+    '-',
+    '1e400',
+    '"\\ud800"',
+    '{"a":1,"a":2}',
+]
+ODD_TIMES = ['20261301T000000000', '00000101T000000000', '00010101T000000000', '99991231T235959999']
+
+
+def _spots(value: object, path: tuple = ()) -> Iterator[tuple]:
+    if isinstance(value, dict | list):
+        for key in value if isinstance(value, dict) else range(len(value)):
+            yield (*path, key)
+            yield from _spots(value[key], (*path, key))
+
+
+def _mutated(entry: dict, dice: random.Random) -> tuple[str, bytes]:
+    """A file name and the bytes of `entry` with one thing broken."""
+    changed = json.loads(json.dumps(entry))
+    how = dice.choice(('value', 'value', 'value', 'json', 'gone', 'added', 'time', 'bytes'))
+    *parents, key = dice.choice(list(_spots(changed)))
+    spot = changed
+    for step in parents:
+        spot = spot[step]
+    if how == 'value':
+        spot[key] = dice.choice(ODD_VALUES)
+    elif how == 'json':
+        spot[key] = '@@'
+    elif how == 'gone':
+        del spot[key]
+    elif how == 'added':
+        changed[dice.choice(('code', 'entry', 'text', 'a\nb'))] = dice.choice(ODD_VALUES)
+    elif how == 'time':
+        changed['id'] = f'{dice.choice(ODD_TIMES)}Z-{entry["kind"]}-0000000f'
+    raw = json.dumps(changed).replace('"@@"', dice.choice(ODD_JSON)).encode('utf-8')
+    if how == 'bytes':
+        at = dice.randrange(len(raw))
+        raw = (
+            raw[:at]
+            + dice.choice((b'', b'\xff', b'\x00', b'"', b'}', b'\xef\xbb\xbf'))
+            + (raw[at + 1 :] if dice.random() < 0.7 else b'')
+        )
+    return f'{changed["id"] if how == "time" else entry["id"]}.json', raw
+
+
+def test_no_file_of_entries_raises_whatever_it_holds(tmp_path):
+    entries = _small_entries()
+    program = _small(tmp_path)
+    question = {'name': 'Name of the cache', **QUESTION}
+    series = {'name': 'Tokenizer', 'summary': 'the tokenizer.', 'happened_on': '2026-11-01'}
+    for minute, target, fields in ((12, 'PARSE-D2', question), (13, 'PARSE-S1', series)):
+        rewrite = {'replaces': target, 'reason': 'A better text.', 'entry': fields}
+        entries[target] = _entry('correction', minute, **rewrite)
+        _write(program, entries[target])
+    folder = work_register.read_folder(program)
+    assert work_register.fold_folder(folder, NOW).problems == []
+
+    dice = random.Random(20261225)  # noqa: S311
+    told = set()
+    for entry in entries.values():
+        others = tuple(file for file in folder.files if file.name != f'{entry["id"]}.json')
+        for _ in range(40):
+            name, raw = _mutated(entry, dice)
+            try:
+                read = work_register.read_entry('PARSE', name, raw)
+                state = work_register.fold_folder(replace(folder, files=(*others, read)), NOW)
+            except Exception as exc:
+                raise AssertionError(f'{name}: {raw[:300]!r}') from exc
+            assert (read.entry is None) != (read.problem is None)
+            for problem in state.problems:
+                assert problem.detail.splitlines() == [problem.detail]
+                problem.detail.encode('utf-8')
+                told.add(problem.kind)
+    assert told >= {
+        work_register.NOT_JSON,
+        work_register.UNKNOWN_FORMAT,
+        work_register.BAD_FIELD,
+        work_register.WRONG_PLACE,
+        work_register.NAMES_NOTHING,
+    }
+
+
+# The prefix is the code of the program
+
+
+def _program(minute: int, name: str) -> dict:
+    fields = {'name': name, 'summary': 'a parser.', 'governed_by': 'docs/brief.md'}
+    return _late('program', minute, **fields)
+
+
+def test_a_correction_may_name_the_program_by_its_prefix(tmp_path):
+    program = _small(tmp_path, ('program', 'series'))
+    fields = {'name': 'New name', 'summary': 'a parser.', 'governed_by': 'docs/brief.md'}
+    rewrite = _late('correction', 1, replaces='PARSE', reason='A new name.', entry=fields)
+    _write(program, rewrite)
+
+    state = work_register.fold(program, NOW)
+    assert state.problems == []
+    assert state.program is not None
+    assert (state.program.name, state.program.corrected_by) == ('New name', (rewrite['id'],))
+    assert (state.changes[-1].code, state.changes[-1].name) == ('PARSE', 'New name')
+
+    _void(program, 'PARSE')
+    state = work_register.fold(program, NOW)
+    assert state.program is None
+    assert [problem.kind for problem in state.problems] == [work_register.NO_PROGRAM]
+
+
+def test_the_prefix_names_neither_of_two_programs_in_force(tmp_path):
+    program = _small(tmp_path, ('program', 'series'))
+    second = _write(program, _program(1, 'Second name'))
+    void = _write(program, _late('correction', 2, replaces='PARSE', reason='Twice.'))
+
+    state = work_register.fold(program, NOW)
+    assert [(problem.kind, Path(problem.where).stem) for problem in state.problems] == [
+        (work_register.NAMES_NOTHING, void),
+        (work_register.SECOND_PROGRAM, second),
+    ]
+
+    _write(program, _late('correction', 3, replaces=void, reason='It named two.'))
+    _write(program, _late('correction', 4, replaces=second, reason='Recorded twice.'))
+    state = work_register.fold(program, NOW)
+    assert state.problems == []
+    assert state.program is not None
+    assert state.program.name == 'Parser rewrite'
