@@ -118,14 +118,14 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   certification and amendment sections with the same reading, so for a spec with either shape the
   recorded `Spec-hash` may no longer match; a new pass or a new amendment review clears that. For
   any other spec the hash is the same value. The mask still does not follow every fence (KEEL-B62
-  lists the forms known): a sample may still be read, and text below one hidden, a second verdict
-  that takes the first back included, and `keel check-ready` can then pass, as before. Four more
-  readers skip fenced text: a sample `Edits sections:` declares nothing; a sample verdict read
-  before the real one no longer lets `keel re-anchor --body` rewrite a certified spec, as long as
-  the mask follows the fences around both (KEEL-B64), and such a sample reading CERTIFIED still
-  makes it refuse; without `--body`, it repairs a line only when the file's own text and the masked
-  text both put it in the fold ledger and it is visible in the masked text; and the gate ledger
-  takes kind, verdict, operator and whether a certification is present from what the gate read.
+  lists forms known): a sample may still be read, and text below one hidden, a second verdict that
+  takes the first back included, and `keel check-ready` can then pass. Four more readers skip fenced
+  text: a sample `Edits sections:` declares nothing; a sample verdict read before the real one no
+  longer lets `keel re-anchor --body` rewrite a certified spec, as long as no fence the mask
+  misreads hides or exposes either (KEEL-B64), and such a sample reading CERTIFIED still makes it
+  refuse; without `--body`, it repairs a line only when the file's own text and the masked text both
+  put it in the fold ledger and it is visible in the masked text; and the gate ledger takes kind,
+  verdict, operator and whether a certification is present from what the gate read.
 
 ## [0.27.1] - 2026-12-22
 
