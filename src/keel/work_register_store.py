@@ -1,9 +1,10 @@
-"""Where a work register is on a machine, the rules file at its root, and the write of an entry.
+"""Where a work register is on a machine, its rules file, and the writes of an entry and a page.
 
 No CLI and no printing. `resolve_root` finds the register's folder and `read_rules` reads its
 optional `register.toml`; neither creates anything. The fields of `PageRules` and `DecisionRules`
 are the one declaration of each rule: its key, its type and its default. `write_entry` checks one
-entry and puts it in its program's folder.
+entry and puts it in its program's folder. `refresh_page` writes a program's `STATUS.md`; the text
+of the page comes from `keel.work_status`.
 """
 
 import contextlib
@@ -31,8 +32,10 @@ from keel.work_register import (
     NAMES_NOTHING,
     NO_PROGRAM,
     OTHER,
+    PROBLEMS,
     SCHEMA,
     Entry,
+    EntryFile,
     Folder,
     State,
     corrected_defects,
@@ -51,9 +54,134 @@ ROOT_VARIABLE = 'KEEL_WORK_REGISTER'
 MACHINE_SCHEMA = 'work-register-machine/v1'
 RULES_SCHEMA = 'work-register-rules/v1'
 RULES_FILE = 'register.toml'
+PAGE_FILE = 'STATUS.md'
 
-# Every fixed string of the page and of the legend, by key, in `str.format` syntax.
-DEFAULT_LABELS: Mapping[str, str] = MappingProxyType({})
+# How many times one run renders the page while the folder keeps changing under it.
+MAX_RENDERS = 5
+
+# Every fixed string of the page, by key, in `str.format` syntax. A key that ends in `_one` is used
+# for a count of 1 and its `_many` for any other count. `docs/work-register.md` has the same table.
+DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
+    {
+        # The parts that several lines share
+        'named': '{code} — {name}',
+        'named_twice': '{code} — {name} (two entries hold this code; this is `{id}`)',
+        'item': '{subject}: {text}',
+        'separator': ', ',
+        'with_note': '{text}: {note}',
+        'without_note': '{text}.',
+        # The title and the list under it
+        'title': '{name} ({program})',
+        'series_one': '{count} series: {states}',
+        'series_many': '{count} series: {states}',
+        'no_series': 'No series yet',
+        'planned_one': '{count} planned',
+        'planned_many': '{count} planned',
+        'active_one': '{count} active',
+        'active_many': '{count} active',
+        'waiting_one': '{count} waiting',
+        'waiting_many': '{count} waiting',
+        'done_one': '{count} done',
+        'done_many': '{count} done',
+        'dropped_one': '{count} dropped',
+        'dropped_many': '{count} dropped',
+        'decisions_one': '{count} decision waits for you',
+        'decisions_many': '{count} decisions wait for you',
+        'blocking_one': ', {count} blocks work',
+        'blocking_many': ', {count} block work',
+        'returned_one': '; {count} was returned and is being rewritten',
+        'returned_many': '; {count} were returned and are being rewritten',
+        'problems_one': '{count} problem in the register, at the end of this page',
+        'problems_many': '{count} problems in the register, at the end of this page',
+        'newest': 'Newest entry {date}. This page shows only what sessions recorded.',
+        'no_entry': 'No entry yet. This page shows only what sessions recorded.',
+        'generated': 'Generated {date} {time}. Dates are at UTC{offset}.',
+        # The headings
+        'heading_about': 'What it is',
+        'heading_now': 'Now',
+        'heading_waiting': 'Waiting for you',
+        'heading_also_open': 'Also open',
+        'heading_returned': 'Returned by you, being rewritten',
+        'heading_changed': 'Changed since {date}',
+        'heading_next': 'Next and closed',
+        'heading_problems': 'Problems',
+        'heading_every_series': 'Every series',
+        'heading_every_change': 'Every change',
+        # What the program is
+        'governed_by': 'Governed by {document}.',
+        # A series
+        'since_planned': 'Planned since {date} ({evidence})',
+        'since_active': 'Active since {date} ({evidence})',
+        'since_waiting': 'Waiting since {date} ({evidence})',
+        'since_done': 'Done since {date} ({evidence})',
+        'since_dropped': 'Dropped since {date} ({evidence})',
+        'since_opened': 'Planned since {date}',
+        'last_entry': 'Last entry {date} ({evidence})',
+        'quiet': 'Gone quiet since {date}; no later entry names it.',
+        'waits_on': 'Waits on {decision}.',
+        'waits_on_returned': 'Waits on {decision}, returned by you and being rewritten.',
+        # A decision
+        'first_asked': 'First asked {date}.',
+        'cited_as': 'First asked as {label} of {document}.',
+        'blocks': 'Blocks {series}.',
+        'stale_one': 'Asked more than {count} day ago.',
+        'stale_many': 'Asked more than {count} days ago.',
+        'example': 'Example: {text}',
+        'words_used': 'Words used: {words}',
+        'word': '{term} — {means}',
+        'word_separator': '; ',
+        'option': '({label}) {text}',
+        'recommended': 'Recommended: ({label}).',
+        'recommended_text': 'Recommended: ({label}) {text}',
+        'recommended_none': 'No option is recommended.',
+        'risk': 'Risk while it waits: {text}',
+        'if_it_waits': 'If it waits: {text}',
+        'asked': 'first asked {date}.',
+        'asked_as': 'first asked {date}, as {label} of {document}.',
+        'returned_on': 'returned {date}.',
+        'how_to_answer': 'In full: `keel legend <code>`. To answer, give a session the code and '
+        'the option; it records your words.',
+        # The changes
+        'change': '{date} · {subject}: {what}',
+        'change_program': 'program opened.',
+        'change_series': 'series opened.',
+        'change_decision': 'asked.',
+        'change_state': '{state} ({evidence}).',
+        'state_planned': 'planned',
+        'state_active': 'active',
+        'state_waiting': 'waiting',
+        'state_done': 'done',
+        'state_dropped': 'dropped',
+        'change_answered': 'answered, ({option}) {text}',
+        'change_answered_other': 'answered, with none of the options: {text}',
+        'change_answer_changed': 'answer changed to ({option}) {text}',
+        'change_answer_changed_other': 'answer changed, to none of the options: {text}',
+        'change_returned': 'returned by you.',
+        'change_withdrawn': 'withdrawn.',
+        'change_voided': 'voided.',
+        'change_voided_entry': 'its entry of {date} was voided.',
+        'change_corrected': 'corrected.',
+        'change_corrected_entry': 'its entry of {date} was corrected.',
+        'happened_on': 'It happened on {date}.',
+        'unlisted_one': '{count} more change in these days',
+        'unlisted_many': '{count} more changes in these days',
+        'earlier_one': '{count} earlier change',
+        'earlier_many': '{count} earlier changes',
+        'other_changes': '{counts}: `{command}`.',
+        # The closed series
+        'closed': 'Done: {done}. Dropped: {dropped}. `{command}` lists them.',
+        # The problems, each kind by its key
+        'problem': '`{where}`: {problem}. Repair: {repair}.',
+        'held_by': 'Held by {ids}.',
+        **{f'problem_{kind.key}': text for text, kind in PROBLEMS.items()},
+        **{f'repair_{kind.key}': kind.repair for kind in PROBLEMS.values()},
+        # What the commands print beside a page
+        'program_line': '{program}: {series}; {decisions}',
+        'nothing_running': 'Nothing running or waiting: {programs}.',
+        'no_program': 'The register holds no program yet.',
+        'reference': 'Page of {program}: {path} (any code in full: `keel legend <code>`)',
+    }
+)
 
 # What `datetime.timezone` accepts: less than a day either way.
 _UTC_OFFSET = re.compile(r'[+-](?:[01][0-9]|2[0-3]):[0-5][0-9]')
@@ -233,6 +361,12 @@ def _labels(path: Path, key: str, value: Any) -> Mapping[str, str]:
         if not isinstance(text, str):
             raise _file_error(
                 path, f'`{key}.{name}` must be a string', f'write `{name}` as a TOML string'
+            )
+        if text and text.splitlines() != [text]:
+            raise _file_error(
+                path,
+                f'`{key}.{name}` holds a line break',
+                'write it on one line: the page gives each label a place inside a line',
             )
         default = DEFAULT_LABELS[name]
         try:
@@ -835,3 +969,77 @@ def _removed(path: Path) -> bool:
     except OSError:
         return False
     return True
+
+
+# The write of a program's page
+
+
+@dataclass(frozen=True)
+class Refresh:
+    """The last render of a page, with the state it shows.
+
+    `failure` says why `STATUS.md` may be behind the register; it is None when the file holds what
+    the folder held after the last write.
+    """
+
+    text: str
+    state: State
+    failure: str | None = None
+
+
+def refresh_page(
+    folder: Path,
+    render: Callable[[State], str],
+    clock: datetime,
+    known: Iterable[EntryFile] = (),
+) -> Refresh:
+    """Render a program's page into its folder until the page holds what the folder holds.
+
+    The folder is listed again after each write, and the page rendered again when a file came or
+    went, or when an entry could not be opened: another writer may have been moving it into place.
+    One that two renders running could not open is a problem the page lists, and no change. Pass
+    the `files` of a reading the caller made as `known`, and none of them is opened again.
+
+    A page that could not be written is a `failure` of the result. OSError when the program's
+    folder cannot be listed.
+    """
+    page, temporary = folder / PAGE_FILE, folder / f'.{secrets.token_hex(4)}'
+    found = read_folder(folder, known)
+    unopened_before: frozenset[str] = frozenset()
+    renders = 0
+
+    def draw() -> Refresh:
+        state = fold_folder(found, clock)
+        return Refresh(render(state), state)
+
+    def put(text: str) -> OSError | None:
+        try:
+            temporary.write_bytes(text.encode('utf-8', 'replace'))
+            os.replace(temporary, page)
+        except OSError as exc:
+            return exc
+        return None
+
+    try:
+        while True:
+            renders += 1
+            drawn = draw()
+            deadline = time.monotonic() + HELD_SECONDS
+            # Not `_insist`: each try takes in what was written while the page was held.
+            while refused := put(drawn.text):
+                if time.monotonic() >= deadline:
+                    reason = f'{PAGE_FILE} cannot be replaced: {refused.strerror or refused}'
+                    return replace(drawn, failure=reason)
+                time.sleep(_HELD_PAUSE)
+                found = read_folder(folder, found.files)
+                drawn = draw()
+            after = read_folder(folder, found.files)
+            unchanged = after.listing == found.listing and after.unopened == found.unopened
+            if unchanged and found.unopened <= unopened_before:
+                return drawn
+            if renders == MAX_RENDERS:
+                reason = f'the folder changed during each of {MAX_RENDERS} renders'
+                return replace(drawn, failure=reason)
+            unopened_before, found = found.unopened, after
+    finally:
+        _removed(temporary)
