@@ -240,6 +240,26 @@ def test_a_code_two_entries_hold_prints_both(register: _Register) -> None:
     assert all(ident in heading for ident, heading in zip(ids, headings, strict=True))
 
 
+def test_two_entries_that_hold_a_code_do_not_share_what_names_it(register: _Register) -> None:
+    series = [register.series(name=name) for name in ('Grammar file', 'Emitter')]
+    asked = register.add('decision', code='PARSE-D1', **_question(blocks=['PARSE-S1']))
+    register.decision(name='Form of a name')
+    answer = register.answer('a', 'The old.')
+
+    first, second = register.legend('PARSE-D1').split('\n### ')[:2]
+
+    assert asked in first
+    assert (
+        f'Blocks PARSE-S1 \u2014 Grammar file (two entries hold this code; this is `{series[0]}`)'
+        in first
+    )
+    assert series[1] not in first
+    assert 'How it stands: answered, (a) The old.' in first
+    assert answer in first
+    assert 'How it stands: open' in second
+    assert answer not in second
+
+
 def test_a_code_given_twice_is_printed_once(register: _Register) -> None:
     register.series()
     assert register.legend('PARSE-S1', 'PARSE-S1') == register.legend('PARSE-S1')

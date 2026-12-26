@@ -372,10 +372,12 @@ the id of the entry and not the one of the correction. When more than one progra
 a term, each is printed with its program. The dates are those of the page: the date of the entry, at
 `page.utc_offset`. The output ends with the reference line of each program it showed.
 
-A code whose entry cannot be read is never said to be missing. It is printed with the file that
-holds it. When a code was given out and no file shows it, the line names the files of its kind that
-cannot be opened, or says that the write may be in progress, or, once the code is listed as a
-problem, gives the repair.
+A code whose entry cannot be read is not said to be missing, but for one case. It is printed with
+the file that holds it. When a code was given out and no file shows it, the line names the files of
+its kind that cannot be opened, or says that the write may be in progress, or, once the code is
+listed as a problem, gives the repair. The one case is a `term` whose file cannot be opened or is no
+longer JSON: a term has no file in `codes/`, so nothing shows its code, `keel legend` says that the
+register does not hold it, and `--for` does not find it.
 
 `keel legend --for FILE` reads a text, such as a report or a message, and prints one line for each
 code the text cites: the code, its name, and how it stands. `--for -` reads standard input. The
