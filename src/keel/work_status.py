@@ -16,6 +16,7 @@ from types import MappingProxyType
 from keel.work_register import (
     CODE_HELD_TWICE,
     CODE_WITHOUT_ENTRY,
+    NAMES_NOTHING,
     NO_PROGRAM,
     NONE,
     OTHER,
@@ -102,21 +103,28 @@ class StatusPage:
         self.zone = _zone(rules.page.utc_offset)
         self.now = clock.astimezone(self.zone)
         self.today = self.now.date()
-        self.waiting = self._waiting()
-        self.returned = [item for item in state.decisions if item.standing == 'returned']
-        self.running = [item for item in state.series if item.state in _RUNNING]
         self._series: dict[str, Series] = {}
         for item in state.series:
             # Of two entries that hold one code, the first is the one the code stands for.
             self._series.setdefault(item.code, item)
+        self.waiting = self._waiting()
+        self.returned = [item for item in state.decisions if item.standing == 'returned']
+        self.running = [item for item in state.series if item.state in _RUNNING]
 
     def _waiting(self) -> list[Decision]:
         """The open decisions by what waiting costs, then by the day each was first asked."""
         found = [item for item in self.state.decisions if item.standing == 'open']
         return sorted(
             found,
-            key=lambda item: (0 if item.blocks else 1 if item.risk else 2, item.day(self.zone)),
+            key=lambda item: (
+                0 if self._blocks_work(item) else 1 if item.risk else 2,
+                item.day(self.zone),
+            ),
         )
+
+    def _blocks_work(self, decision: Decision) -> bool:
+        """Whether a series the decision blocks is neither done nor dropped."""
+        return any(self._series[code].state not in _CLOSED for code in decision.blocks)
 
     # Words
 
@@ -241,7 +249,7 @@ class StatusPage:
 
     def _decision_counts(self) -> str:
         text = self._counted('decisions', len(self.waiting))
-        if blocking := sum(bool(item.blocks) for item in self.waiting):
+        if blocking := sum(self._blocks_work(item) for item in self.waiting):
             text += self._counted('blocking', blocking)
         if self.returned:
             text += self._counted('returned', len(self.returned))
@@ -424,9 +432,12 @@ class StatusPage:
         """One entry in one line: the day of writing, what it is about, and what happened."""
         entry = change.entry
         subject = self._changed_subject(change)
-        what = self._what_happened(change)
+        parts = [self._what_happened(change)]
         if entry.happened_on and entry.happened_on != self._written(entry):
-            what = _sentences([what, self.label('happened_on', date=entry.happened_on)])
+            parts.append(self.label('happened_on', date=entry.happened_on))
+        if change.voided and isinstance(entry, StateEntry | Answer):
+            parts.append(self.label('change_voided_later'))
+        what = _sentences(parts)
         return self.label('change', date=self._written(entry), subject=subject, what=what)
 
     def _changed_subject(self, change: Change) -> str:
@@ -502,7 +513,7 @@ class StatusPage:
             # A file name may hold what no line of the page can.
             where=' '.join(problem.where.splitlines()),
             problem=self.label(f'problem_{problem.key}'),
-            repair=self.label('repair_after_opening' if waits else f'repair_{problem.key}'),
+            repair=self.label('repair_after_opening' if waits else self._repair(problem)),
         )
         if problem.kind != CODE_HELD_TWICE:
             return text
@@ -510,6 +521,23 @@ class StatusPage:
         held = [item for item in coded if item.code == problem.where]
         ids = self._joined(self.named(f'`{item.id}`', item.name) for item in held)
         return f'{text} {self.label("held_by", ids=ids)}'
+
+    def _repair(self, problem: Problem) -> str:
+        """The key of the repair of a problem.
+
+        For an entry that names what the state lacks, it depends on the entry: to void a question
+        would lose it, or the answer it has.
+        """
+        key = f'repair_{problem.key}'
+        if problem.kind != NAMES_NOTHING:
+            return key
+        if _is_file_of('answer', problem) or _is_file_of('state', problem):
+            return f'{key}_fact'
+        for decision in self.state.decisions:
+            if problem.where == f'entries/{decision.id}.json':
+                settled = decision.standing in ('answered', 'withdrawn')
+                return f'{key}_settled' if settled else f'{key}_question'
+        return key
 
     # The legend
 
@@ -693,9 +721,10 @@ class StatusPage:
 
     @property
     def is_idle(self) -> bool:
-        """Whether nothing runs, comes next or waits in the program."""
+        """Whether nothing runs, comes next or waits in the program, as far as could be read."""
         planned = self._in_state('planned')
-        return not (self.running or planned or self.waiting or self.returned)
+        waits = self.waiting or self.returned
+        return not (self.running or planned or waits or self.state.problems)
 
     def overview(self) -> str:
         """The program in one line, and under it what waits and what went quiet."""
@@ -706,6 +735,8 @@ class StatusPage:
             series=self._joined(self._counted(state, self._in_state(state)) for state in states),
             decisions=self._counted('decisions', len(self.waiting)),
         )
+        if self.state.problems:
+            head += self._counted('problems_here', len(self.state.problems))
         lines = [self._short(item) for item in self.waiting]
         lines += [self._returned_item(item) for item in self.returned]
         for series in self.running:

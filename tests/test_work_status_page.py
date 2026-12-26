@@ -14,7 +14,15 @@ from typer.testing import CliRunner, Result
 
 from keel import work_register_store as store
 from keel.cli import app
-from keel.work_register import PROBLEMS, UNOPENED, Problem, State, fold, read_folder
+from keel.work_register import (
+    NAMES_NOTHING,
+    PROBLEMS,
+    UNOPENED,
+    Problem,
+    State,
+    fold,
+    read_folder,
+)
 from keel.work_register_store import DEFAULT_LABELS, DecisionRules, PageRules, Rules, refresh_page
 from keel.work_status import StatusPage, legend_of_codes, legend_of_text, overview
 
@@ -179,6 +187,10 @@ def _everything(root: Path, labels: Mapping[str, str]) -> str:
         page = StatusPage(full, rules, CLOCK)
         found += [page.page(), page.long_form(), page.reference(Path('z'))]
         found += [page.problem(Problem(kind, 'zile', 'left out')) for kind in PROBLEMS]
+        # An entry that names nothing: an open question, a settled one, and an answer.
+        questions = {item.standing: item for item in full.decisions}
+        for item in (questions['open'], questions['withdrawn'], full.series[1].states[0]):
+            found.append(page.problem(Problem(NAMES_NOTHING, f'entries/{item.id}.json', 'z')))
         found += [overview(states, rules, CLOCK), overview([], rules, CLOCK)]
     for name, count in (('ONE', 1), ('TWO', 2)):
         small = _Register(root, name).open()
@@ -192,7 +204,8 @@ def _everything(root: Path, labels: Mapping[str, str]) -> str:
                 small.add('answer', '2026-12-21', decision=question, outcome='returned', words='z')
         for number in range(count):
             (small.entries / f'z{number}.json').write_bytes(b'{')
-        found.append(small.page(_rules(labels=labels)).page())
+        found += [small.page(_rules(labels=labels)).page()]
+        found += [small.page(_rules(labels=labels)).overview()]
     single = _Register(root, 'SINGLE').open()
     single.series(1)
     found.append(single.page(_rules(labels=labels, changed_max_lines=0)).page())
@@ -304,6 +317,24 @@ def test_an_entry_dated_quiet_days_ago_still_counts(
     assert ('Gone quiet since' in register.page().page()) is marked
 
 
+@pytest.mark.parametrize('state', ['planned', 'active', 'waiting', 'done', 'dropped'])
+def test_a_question_that_blocks_only_closed_series_blocks_no_work(
+    register: _Register, state: str
+) -> None:
+    closed = state in ('done', 'dropped')
+    register.state(register.series(1), state, '2026-12-20', note='Zis.')
+    register.state(register.series(2), 'done', '2026-12-20')
+    register.decision(1, blocks=['PARSE-S2', 'PARSE-S1'])
+    register.decision(2, risk='Zisk.')
+
+    text = register.page().page()
+
+    assert ('blocks work' in text) is not closed
+    headings = [line.split(' — ')[0] for line in _lines(text, '### PARSE-D')]
+    assert headings == [f'### PARSE-D{number}' for number in ((2, 1) if closed else (1, 2))]
+    assert 'Blocks PARSE-S2 — Zart, PARSE-S1 — Zart.' in text
+
+
 def test_a_decision_in_one_line_carries_the_mark_of_its_age(register: _Register) -> None:
     register.decision(1, day='2026-11-20')
     (line,) = _lines(register.page(_rules(full_decisions=0)).page(), '- PARSE-D1 ')
@@ -339,6 +370,28 @@ def test_a_voided_state_does_not_read_as_a_voided_series(register: _Register) ->
         '- 2026-12-21 · PARSE-S1 — Zart: its entry of 2026-12-20 was voided. Zoo soon.'
         in text.splitlines()
     )
+
+
+def test_the_line_of_a_voided_answer_or_state_says_so_at_its_end(register: _Register) -> None:
+    code = register.decision(1)
+    register.chosen(code, '2026-12-21')
+    wrong = register.chosen(code, '2026-12-21', option='other')
+    register.add('correction', '2026-12-22', replaces=wrong, reason='Zis.')
+    series = register.series(1)
+    state = register.state(series, 'done', '2026-12-23', happened_on='2026-12-20')
+    register.add('correction', '2026-12-24', replaces=state, reason='Zis.')
+    register.series(2, day='2026-12-19')
+    register.add('correction', '2026-12-24', replaces='PARSE-S2', reason='Zis.')
+
+    text = register.page().page()
+
+    later, first = _lines(text, '- 2026-12-21 ')
+    assert later.endswith('to none of the options: Zown. Voided later.')
+    assert first.endswith(': answered, (a) Zone.')
+    (line,) = _lines(text, '- 2026-12-23 ')
+    assert line.endswith(': done (zex). It happened on 2026-12-20. Voided later.')
+    # The line of a series or a question that was voided stays as it was.
+    assert text.count('Voided later.') == 2
 
 
 def test_a_correction_of_a_damaged_file_names_the_file(register: _Register) -> None:
@@ -401,6 +454,59 @@ def test_no_repair_records_anything_while_a_file_cannot_be_opened(
         assert 'the program is recorded' not in line
     assert fold(register.folder, CLOCK) == before
     assert 'is put right first' not in register.page().page()
+
+
+QUESTION_REPAIR = 'a `correction` with `entry` gives the question again, with `blocks` put right'
+SETTLED_REPAIR = 'voiding this question would take its answer with it'
+FACT_REPAIR = 'a `correction` voids it; then the fact is recorded again'
+
+
+def _repair_of(page: StatusPage, ident: str) -> str:
+    (line,) = _lines(page.page(), f'- `entries/{ident}.json`: an entry that names ')
+    return line.split(' Repair: ', 1)[1]
+
+
+@pytest.mark.parametrize(
+    ('outcome', 'repair'),
+    [
+        (None, QUESTION_REPAIR),
+        ('returned', QUESTION_REPAIR),
+        ('chosen', SETTLED_REPAIR),
+        ('withdrawn', SETTLED_REPAIR),
+    ],
+)
+def test_the_repair_of_a_question_whose_series_is_lost_depends_on_how_it_stands(
+    register: _Register, outcome: str | None, repair: str
+) -> None:
+    code = register.decision(1, blocks=[register.series(1)])
+    fields = {
+        'returned': {'words': 'z'},
+        'chosen': {'option': 'a', 'option_text': 'Zone.', 'words': 'z'},
+        'withdrawn': {'reason': 'Zis.'},
+    }
+    if outcome:
+        register.add(
+            'answer', '2026-12-21', decision=code, outcome=outcome, **fields.get(outcome, {})
+        )
+    (path,) = register.entries.glob('*-series-*.json')
+    path.write_bytes(b'{')
+    page = register.page()
+
+    assert repair in _repair_of(page, page.state.decisions[0].id)
+
+
+def test_the_repair_of_a_fact_whose_subject_is_lost_records_it_again(register: _Register) -> None:
+    answer = register.chosen(register.decision(1), '2026-12-21')
+    state = register.state(register.series(1), 'active', '2026-12-21')
+    void = register.add('correction', '2026-12-22', replaces='PARSE-D7', reason='Zis.')
+    for path in (*register.entries.glob('*-series-*'), *register.entries.glob('*-decision-*')):
+        path.write_bytes(b'{')
+    page = register.page()
+
+    assert _repair_of(page, answer) == f'{FACT_REPAIR}.'
+    assert _repair_of(page, state) == f'{FACT_REPAIR}.'
+    # A correction itself keeps the text it had.
+    assert _repair_of(page, void) == PROBLEMS[NAMES_NOTHING].repair + '.'
 
 
 def test_a_sentence_after_a_text_with_no_final_period_stands_apart(register: _Register) -> None:
@@ -561,6 +667,39 @@ def test_the_problem_of_a_code_held_twice_names_each_entry(register: _Register) 
     one, two = page.state.series
     (line,) = _lines(page.page(), '- `PARSE-S1`')
     assert line.endswith(f' Held by `{one.id}` — Zone, `{two.id}` — Ztwo.')
+
+
+# The list of programs
+
+
+def test_a_program_with_a_problem_is_never_named_among_the_idle(tmp_path: Path) -> None:
+    root = tmp_path / 'register'
+    _Register(root, 'IDLE').open()
+    one, two = (_Register(root, name).open() for name in ('ONE', 'TWO'))
+    one.decision(1)
+    (path,) = one.entries.glob('*-decision-*')
+    for damaged in (path, two.entries / 'z0.json', two.entries / 'z1.json'):
+        damaged.write_bytes(b'{')
+
+    states = [fold(root / name, CLOCK) for name in ('IDLE', 'ONE', 'TWO')]
+    first, second, last = overview(states, Rules(), CLOCK).strip().split('\n\n')
+
+    assert first.startswith('ONE — Zorb: ')
+    assert first.endswith('; 1 problem in the register')
+    assert second.startswith('TWO — Zorb: ')
+    assert second.endswith('; 2 problems in the register')
+    assert last == 'Nothing running or waiting: IDLE — Zorb.'
+
+
+def test_the_count_of_the_problems_ends_the_line_and_not_the_list(register: _Register) -> None:
+    register.decision(1)
+    assert 'problem' not in register.page().overview()
+    (register.entries / 'z.json').write_bytes(b'{')
+
+    head, *rest = register.page().overview().splitlines()
+
+    assert head.endswith('1 decision waits for you; 1 problem in the register')
+    assert _lines('\n'.join(rest), '- PARSE-D1 ')
 
 
 # The command
@@ -788,6 +927,25 @@ def test_a_rewritten_decision_is_printed_with_its_new_text(
     block = page[page.index('### PARSE-D1') : page.index('\n\nIn full:')]
     assert '- Zon in plain words.' in block
     assert block in done.stdout
+
+
+@pytest.mark.parametrize('blocks', [[], ['PARSE-S1']], ids=['taken out', 'left as they were'])
+def test_the_printed_repair_of_an_open_question_keeps_it_waiting(
+    register: _Register, record: Callable[..., Result], blocks: list[str]
+) -> None:
+    code = register.decision(1, blocks=[register.series(1)])
+    (path,) = register.entries.glob('*-series-*.json')
+    path.write_bytes(b'{')
+    fields = _question(**({'blocks': blocks} if blocks else {}))
+
+    done = record('correction', replaces=code, reason='Zis.', entry=fields)
+
+    # With the lost series still in `blocks`, nothing would be put right.
+    assert done.exit_code == (1 if blocks else 0), done.output
+    page = register.page()
+    assert [item.code for item in page.waiting] == [code]
+    listed = [item.where for item in page.state.problems if item.kind == NAMES_NOTHING]
+    assert len(listed) == (1 if blocks else 0)
 
 
 def test_record_opens_each_entry_file_once_with_the_page(

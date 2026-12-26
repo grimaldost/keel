@@ -479,7 +479,7 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `dropped_many` | `{count} dropped` | the same |
 | `decisions_one` | `{count} decision waits for you` | the open decisions |
 | `decisions_many` | `{count} decisions wait for you` | the same |
-| `blocking_one` | `, {count} blocks work` | after them, those that block a series |
+| `blocking_one` | `, {count} blocks work` | after them, those that block work |
 | `blocking_many` | `, {count} block work` | the same |
 | `returned_one` | `; {count} was returned and is being rewritten` | after them, the returned ones |
 | `returned_many` | `; {count} were returned and are being rewritten` | the same |
@@ -550,6 +550,7 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `change_corrected` | `corrected.` | a correction with `entry` |
 | `change_corrected_entry` | `its entry of {date} was corrected.` | the same, of a `state` or an `answer` |
 | `happened_on` | `It happened on {date}.` | after a change that happened on another day than the day of writing |
+| `change_voided_later` | `Voided later.` | at the end of the line of an `answer` or a `state` that a later correction voided |
 | `unlisted_one` | `{count} more change in these days` | the changes of the window that `page.changed_max_lines` leaves out |
 | `unlisted_many` | `{count} more changes in these days` | the same |
 | `earlier_one` | `{count} earlier change` | the changes before the window |
@@ -558,6 +559,9 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `closed` | `` Done: {done}. Dropped: {dropped}. `{command}` lists them. `` | the paragraph under the planned series |
 | `problem` | `` `{where}`: {problem}. Repair: {repair}. `` | a line of the problems |
 | `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names |
+| `repair_names_nothing_question` | `` a `correction` with `entry` gives the question again, with `blocks` put right `` | in place of `repair_names_nothing`, for a decision that is open or returned |
+| `repair_names_nothing_settled` | `the file of what it names is put right, from a backup for example; voiding this question would take its answer with it` | the same, for a decision that is answered or withdrawn |
+| `repair_names_nothing_fact` | `` a `correction` voids it; then the fact is recorded again `` | the same, for an `answer` or a `state` |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
 | `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id |
 | `stands` | `How it stands: {text}` | the legend: a series or a decision in full |
@@ -576,6 +580,8 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `looked_for_many` | `Looked for the codes of {programs} and for {count} terms. Other labels are not checked.` | the same |
 | `looked_for_nothing` | `Looked for no code, because the register holds no program. Labels are not checked.` | the same, in a register with no program |
 | `program_line` | `{program}: {series}; {decisions}` | a program in the list `keel status` prints |
+| `problems_here_one` | `; {count} problem in the register` | after it, the count of the problems, when there is one |
+| `problems_here_many` | `; {count} problems in the register` | the same |
 | `nothing_running` | `Nothing running or waiting: {programs}.` | the last line of that list |
 | `no_program` | `The register holds no program yet.` | in place of the list when it is empty |
 | `reference` | `` Page of {program}: {path} (any code in full: `keel legend <code>`) `` | the reference line |

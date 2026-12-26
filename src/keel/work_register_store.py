@@ -166,6 +166,7 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'change_corrected': 'corrected.',
         'change_corrected_entry': 'its entry of {date} was corrected.',
         'happened_on': 'It happened on {date}.',
+        'change_voided_later': 'Voided later.',
         'unlisted_one': '{count} more change in these days',
         'unlisted_many': '{count} more changes in these days',
         'earlier_one': '{count} earlier change',
@@ -178,6 +179,13 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'held_by': 'Held by {ids}.',
         **{f'problem_{kind.key}': text for text, kind in PROBLEMS.items()},
         **{f'repair_{kind.key}': kind.repair for kind in PROBLEMS.values()},
+        # In the place of `repair_names_nothing`, which is for a correction: for a question that is
+        # open or returned, for one that is answered or withdrawn, and for an answer or a state
+        'repair_names_nothing_question': 'a `correction` with `entry` gives the question again, '
+        'with `blocks` put right',
+        'repair_names_nothing_settled': 'the file of what it names is put right, from a backup for '
+        'example; voiding this question would take its answer with it',
+        'repair_names_nothing_fact': 'a `correction` voids it; then the fact is recorded again',
         # In the place of a repair that records something, while a file cannot be opened
         'repair_after_opening': 'the file that cannot be opened is put right first, and nothing is '
         'recorded for this until then',
@@ -203,6 +211,8 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'are not checked.',
         # What the commands print beside a page
         'program_line': '{program}: {series}; {decisions}',
+        'problems_here_one': '; {count} problem in the register',
+        'problems_here_many': '; {count} problems in the register',
         'nothing_running': 'Nothing running or waiting: {programs}.',
         'no_program': 'The register holds no program yet.',
         'reference': 'Page of {program}: {path} (any code in full: `keel legend <code>`)',
