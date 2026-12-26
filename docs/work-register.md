@@ -143,7 +143,8 @@ are checked only here:
   program. The names of voided entries and of withdrawn decisions are free.
 - A `state` entry that repeats the current state has a `note`. A series with no `state` entry is
   `planned`.
-- The code of a `term` does not have the shape of the register's own codes.
+- The code of a `term` does not have the shape of the register's own codes, and is not the prefix of
+  the program.
 
 The exit code is 0 once the entry is in place, 1 when the entry is refused, and 2 when the command
 cannot run; with 1 and 2 no entry was written. A failure after the entry is in place prints a

@@ -448,13 +448,16 @@ def _open_program(
     ]
     named = voids if isinstance(voids, str) and f'{voids}.json' in unread else ''
     of_correction = '-correction-' in named
-    if unread and (not named or of_correction):
+    of_program = state.program is None and any('-program-' in name for name in unread)
+    if unread and (not named or of_correction or of_program):
         why = 'an entry is checked against all the others, and what these hold is not known'
         if of_correction:
             why = (
                 'a correction in force is not voided by another, so this one would take effect '
                 'again once its file opens'
             )
+        elif of_program:
+            why = 'the `program` entry has to be read before anything else is recorded'
         raise WorkRegisterError(
             format_error(
                 what=f'no entry was written: {", ".join(unread)} in '
@@ -581,9 +584,12 @@ def _check_rules(rules: Rules, state: State, folder: Folder, entry: Mapping[str,
                 defect = f'`{item.name}` is already the name of {item.code}'
                 fix = f'choose another name, or record what is new about {item.code} itself'
                 raise _refused(kind, [defect], fix)
-    if kind == 'term' and parse_code(values['code']):
-        defect = f'`{values["code"]}` has the shape of a code the register gives'
-        fix = 'use the label as its document writes it; a series or a decision needs no `term`'
+    if kind == 'term' and (parse_code(values['code']) or values['code'] == entry['program']):
+        defect = f'`{values["code"]}` is a code of the register, or has the shape of one'
+        fix = (
+            'use the label as its document writes it; the program, a series or a decision needs no '
+            '`term`'
+        )
         raise _refused(kind, [defect], fix)
     if kind == 'state' and 'note' not in values:
         series = next((item for item in state.series if item.code == values['series']), None)
@@ -633,7 +639,12 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
     defects += [
         f'{item.where} would be a problem: {item.detail}' for item in added if item not in own
     ]
-    if not own and added[0].kind == NAMES_NOTHING:
+    named = next((item for item in state.corrections if item.id == entry.get('replaces')), None)
+    if named:
+        fix = 'record the fact again, as a new entry'
+        if named.rewrites:
+            fix = f'name `{named.target}` in `replaces`'
+    elif not own and added[0].kind == NAMES_NOTHING:
         fix = 'record a `correction` of each entry listed above first, since it names this one'
     else:
         fix = _FOLD_FIXES.get(added[0].kind, 'correct what is listed above')

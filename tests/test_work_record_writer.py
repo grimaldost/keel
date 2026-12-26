@@ -242,6 +242,32 @@ def test_the_program_is_corrected_by_its_prefix(writer: Writer) -> None:
     assert program.name == 'New'
 
 
+def test_a_term_does_not_take_the_code_of_the_program(writer: Writer) -> None:
+    term = {'code': 'PARSE', 'name': 'The parser', 'where': 'docs/grammar.md'}
+
+    assert '`PARSE`' in writer.refused('term', term)
+    assert writer.write('term', {**term, 'code': 'EMIT'}).code == 'EMIT'
+
+
+def _fix(message: str) -> str:
+    return message.split('Fix: ', 1)[1]
+
+
+def test_the_fix_for_naming_a_correction_is_what_the_reader_says(writer: Writer) -> None:
+    decision = writer.write('decision', DECISION)
+    rewrite = {'replaces': 'PARSE-D1', 'reason': 'Plain words.', 'entry': DECISION}
+    rewritten = writer.write('correction', rewrite)
+    named = {'replaces': rewritten.id, 'reason': 'It was wrong.'}
+    assert _fix(writer.refused('correction', named)) == f'name `{decision.id}` in `replaces`'
+
+    void = writer.write('correction', {'replaces': 'PARSE-D1', 'reason': 'Not a question.'})
+    named = {'replaces': void.id, 'reason': 'It was a question.'}
+    assert _fix(writer.refused('correction', named)) == 'record the fact again, as a new entry'
+
+    named = {'replaces': 'PARSE-D7', 'reason': 'It was wrong.'}
+    assert 'the program has now' in _fix(writer.refused('correction', named))
+
+
 # What makes a listed problem larger is a new problem
 
 
@@ -372,6 +398,27 @@ def test_a_correction_that_cannot_be_opened_is_not_voided_by_its_name(
 
     assert held.path.name in message
     assert 'would take effect again' in message
+
+
+@pytest.mark.parametrize('voided', ['program', 'decision'])
+def test_a_program_whose_file_cannot_be_opened_asks_for_the_file(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch, voided: str
+) -> None:
+    writer.write('decision', DECISION)
+    held = {
+        kind: next((writer.folder / 'entries').glob(f'*-{kind}-*.json'))
+        for kind in ('program', voided)
+    }
+    monkeypatch.setattr(work_register_store, 'HELD_SECONDS', 0.1)
+    for path in held.values():
+        _hold(monkeypatch, path)
+
+    void = {'replaces': held[voided].stem, 'reason': 'It cannot be read.'}
+    message = writer.cannot_run('correction', void)
+
+    assert held['program'].name in message
+    assert 'make it readable' in _fix(message)
+    assert 'keel record' not in message
 
 
 def test_a_name_with_the_last_time_there_is_stops_the_write_until_it_is_voided(
