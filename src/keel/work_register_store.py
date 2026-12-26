@@ -1,21 +1,48 @@
-"""Where a work register is on a machine, and the rules file at its root.
+"""Where a work register is on a machine, the rules file at its root, and the write of an entry.
 
 No CLI and no printing. `resolve_root` finds the register's folder and `read_rules` reads its
 optional `register.toml`; neither creates anything. The fields of `PageRules` and `DecisionRules`
-are the one declaration of each rule: its key, its type and its default.
+are the one declaration of each rule: its key, its type and its default. `write_entry` checks one
+entry and puts it in its program's folder.
 """
 
+import json
 import os
 import re
+import secrets
 import string
+import time
 import tomllib
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field, fields
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import dataclass, field, fields, replace
+from datetime import datetime, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
 from keel.errors import format_error
+from keel.work_register import (
+    ANSWERED_REWRITTEN,
+    CODE_HELD_TWICE,
+    COMMON_FIELDS,
+    KINDS,
+    NAMES_NOTHING,
+    NO_PROGRAM,
+    OTHER,
+    SCHEMA,
+    Entry,
+    Folder,
+    State,
+    corrected_defects,
+    entry_defects,
+    fold_folder,
+    is_prefix,
+    make_code,
+    make_id,
+    parse_code,
+    read_folder,
+    written_at,
+)
 
 ROOT_VARIABLE = 'KEEL_WORK_REGISTER'
 MACHINE_SCHEMA = 'work-register-machine/v1'
@@ -272,3 +299,422 @@ def read_rules(root: Path) -> Rules:
         page=PageRules(**_table(path, 'page', data, PageRules)),
         decision=DecisionRules(**_table(path, 'decision', data, DecisionRules)),
     )
+
+
+# The write of one entry
+#
+# Several processes may write to one program at once and there is no lock. The exclusive create of
+# a code's file is what gives a code to one writer, and one replace is what makes an entry appear.
+
+# How long a move or a removal is tried again while another program holds the file.
+HELD_SECONDS = 2.0
+_HELD_PAUSE = 0.05
+
+
+class EntryRefusedError(WorkRegisterError):
+    """An entry that may not be written: it breaks the format or a rule, or adds a problem."""
+
+
+@dataclass(frozen=True)
+class Written:
+    """An entry in place, with what the run that wrote it had read.
+
+    `entry` is the object its file holds. `folder` is the one reading of the program's folder, with
+    this entry in it: pass its `files` to `read_folder` as `known`, and no file is opened twice.
+    """
+
+    id: str
+    code: str | None
+    path: Path
+    entry: Mapping[str, Any]
+    root: Path
+    folder: Folder
+    rules: Rules
+
+    @property
+    def option_text(self) -> str | None:
+        """The text of the option of a chosen answer, also of one a correction puts in place."""
+        return self.entry.get('entry', self.entry).get('option_text')
+
+
+def write_entry(
+    root: Path,
+    program: str,
+    kind: str,
+    fields: Mapping[str, Any],
+    *,
+    by: str | None = None,
+    clock: datetime,
+) -> Written:
+    """Check one entry against the format, the rules and its program, and write it.
+
+    `fields` are those of the kind, and may hold `by` and `happened_on`; the argument `by` wins.
+    Raises EntryRefusedError when the entry may not be written, and WorkRegisterError when the
+    register cannot take one; no entry was written in either case.
+    """
+    if kind not in KINDS:
+        raise WorkRegisterError(
+            format_error(
+                what=f'`{kind}` is not a kind of entry',
+                why='the format of the work register has a closed list of kinds',
+                fix=f'use one of {", ".join(KINDS)}',
+            )
+        )
+    rules = read_rules(root)
+    folder, state = _open_program(root, program, kind, clock)
+    coded = _is_given('code', KINDS[kind])
+    number = _next_number(program, kind, _codes_seen(folder)) if coded else None
+    entry = _whole_entry(
+        {
+            'schema': SCHEMA,
+            'id': make_id(kind, _time_after(folder, clock), secrets.token_hex(4)),
+            'kind': kind,
+            'program': program,
+            # Another writer may take this code first: the one given is known once it is taken.
+            **({'code': make_code(program, kind, number)} if number else {}),
+        },
+        fields if by is None else {**fields, 'by': by},
+        state,
+        folder,
+    )
+    _check_rules(rules, state, folder, entry)
+    _check_fold(folder, state, entry, clock)
+    path = _put_in_place(root / program, entry, _codes_seen(folder) if coded else None)
+
+    folder = folder.with_entry(path.name, _encoded(entry))
+    code = entry.get('code')
+    if coded and code:
+        folder = replace(folder, codes={**folder.codes, code: clock.timestamp()})
+    return Written(entry['id'], code, path, entry, root, folder, rules)
+
+
+def _is_given(name: str, table: Mapping[str, Any]) -> bool:
+    return name in table and table[name].given
+
+
+def _open_program(root: Path, program: str, kind: str, clock: datetime) -> tuple[Folder, State]:
+    """The program's folder and its state, once it is known that it can take an entry of `kind`."""
+    opening = kind == 'program'
+    if not is_prefix(program):
+        shape = 'a prefix is a capital letter, then one to seven capital letters or digits'
+        if opening:
+            raise EntryRefusedError(
+                format_error(
+                    what=f'`{program}` cannot be the prefix of a program',
+                    why=f'{shape}, and the names Windows keeps for devices are not taken: the '
+                    'prefix names a folder that every system has to read',
+                    fix='choose another prefix, such as PARSE',
+                )
+            )
+        raise WorkRegisterError(
+            format_error(
+                what=f'no program `{program}` is open',
+                why=shape,
+                fix='name the program by its prefix, the name of its folder in the register',
+            )
+        )
+    if not opening and not root.is_dir():
+        raise WorkRegisterError(
+            format_error(
+                what=f'there is no work register at {root}',
+                why='only the first `program` entry creates a register',
+                fix=f'record the program first (`keel record {program} program --from FILE`), or '
+                f'point {ROOT_VARIABLE} or the per-machine file at the register',
+            )
+        )
+    try:
+        folder = read_folder(root / program)
+    except OSError as exc:
+        raise WorkRegisterError(
+            format_error(
+                what=f'the folder of the program cannot be read: {root / program}',
+                why=f'an entry is checked against what the program holds ({exc})',
+                fix='make the folder readable and writable by this account',
+            )
+        ) from exc
+    state = fold_folder(folder, clock)
+    if opening and state.program is not None:
+        raise EntryRefusedError(
+            format_error(
+                what=f'the program {program} is already open: {state.program.name}',
+                why='a program has one `program` entry',
+                fix='use another prefix for another program; to change this one, record a '
+                f'`correction` that replaces `{state.program.id}`',
+            )
+        )
+    if not opening and state.program is None:
+        raise WorkRegisterError(
+            format_error(
+                what=f'the program {program} is not open in {root}',
+                why='its folder holds no `program` entry that can be read, and nothing else is '
+                'recorded before one',
+                fix=f'check the prefix, or run `keel record {program} program --from FILE` first',
+            )
+        )
+    return folder, state
+
+
+# What an entry may hold
+
+
+def _refused(kind: str, defects: Iterable[str], fix: str) -> EntryRefusedError:
+    return EntryRefusedError(
+        format_error(
+            what=f'the `{kind}` entry is refused, and nothing was written: {"; ".join(defects)}',
+            why='an entry is never edited once it is written, so a defect is stopped before',
+            fix=fix,
+        )
+    )
+
+
+def _whole_entry(
+    head: Mapping[str, Any], given: Mapping[str, Any], state: State, folder: Folder
+) -> dict[str, Any]:
+    """The entry as its file will hold it, once it is known to keep to the format."""
+    kind = head['kind']
+    known = {**COMMON_FIELDS, **KINDS[kind]}
+    defects = [
+        f'`{name}` is a field the command gives, and the input may not hold it'
+        for name in given
+        if _is_given(name, known)
+    ]
+    # The fields come in the format's order; the unknown ones stay, to be named as defects.
+    taken = {name: given[name] for name in (*known, *given) if name in given}
+    entry = {**head, **{name: taken[name] for name in taken if not _is_given(name, known)}}
+    if kind == 'answer':
+        entry |= _option_text(state, entry)
+    rewritten = entry.get('entry')
+    if kind == 'correction' and isinstance(rewritten, dict):
+        target = _target(folder, state, entry.get('replaces'))
+        if target is None:
+            defects.append('`entry` rewrites nothing: `replaces` names no entry that has fields')
+        else:
+            if target.kind == 'answer':
+                if 'option_text' in rewritten:
+                    defects.append('`entry.option_text` is a field the command gives')
+                rewritten = {**rewritten, **_option_text(state, rewritten)}
+                entry['entry'] = rewritten
+            found = corrected_defects(target.kind, rewritten)
+            defects += [f'in `entry`: {defect}' for defect in found]
+    defects += entry_defects(entry)
+    if defects:
+        fix = (
+            f'correct the input; docs/work-register.md lists the fields of a `{kind}` entry, and '
+            '`by` may come from `--by`'
+        )
+        raise _refused(kind, defects, fix)
+    return entry
+
+
+def _option_text(state: State, answer: Mapping[str, Any]) -> dict[str, str]:
+    """The `option_text` of an answer: the text its option has now, for a chosen one.
+
+    An option the decision lacks gets its own label, only so that the format finds the answer
+    whole: folding the program with that answer then refuses it.
+    """
+    option = answer.get('option')
+    if answer.get('outcome') != 'chosen' or not isinstance(option, str) or option == OTHER:
+        return {}
+    asked = next((item for item in state.decisions if item.code == answer.get('decision')), None)
+    texts = {item.label: item.text for item in asked.options} if asked else {}
+    return {'option_text': texts.get(option, option)}
+
+
+def _target(folder: Folder, state: State, replaces: object) -> Entry | None:
+    """The entry whose fields a correction may replace, by its id or by the code it holds."""
+    entries = {file.entry.id: file.entry for file in folder.files if file.entry}
+    held = {item.code: item.id for item in (*state.series, *state.decisions, *state.terms)}
+    if not isinstance(replaces, str):
+        return None
+    found = entries.get(replaces) or entries.get(held.get(replaces, ''))
+    return found if found and found.kind != 'correction' else None
+
+
+def _check_rules(rules: Rules, state: State, folder: Folder, entry: Mapping[str, Any]) -> None:
+    """Refuse what the reader would take and a writer may not write."""
+    kind, values, own = entry['kind'], entry, entry['id']
+    if 'entry' in entry:
+        target = _target(folder, state, entry['replaces'])
+        if target is not None:
+            kind, values, own = target.kind, entry['entry'], target.id
+    if kind == 'decision':
+        length, most = _request_chars(values), rules.decision.request_max_chars
+        if length > most:
+            defect = f'the text of the decision has {length} characters and takes at most {most}'
+            fix = (
+                'shorten its context, example, terms, options, reason, risk or `if_it_waits`; the '
+                f'limit is `decision.request_max_chars` in {RULES_FILE}'
+            )
+            raise _refused(kind, [defect], fix)
+    if kind in ('series', 'decision'):
+        for item in (*state.series, *state.decisions):
+            withdrawn = getattr(item, 'standing', None) == 'withdrawn'
+            if item.name == values['name'] and item.id != own and not withdrawn:
+                defect = f'`{item.name}` is already the name of {item.code}'
+                fix = f'choose another name, or record what is new about {item.code} itself'
+                raise _refused(kind, [defect], fix)
+    if kind == 'term' and parse_code(values['code']):
+        defect = f'`{values["code"]}` has the shape of a code the register gives'
+        fix = 'use the label as its document writes it; a series or a decision needs no `term`'
+        raise _refused(kind, [defect], fix)
+    if kind == 'state' and 'note' not in values:
+        series = next((item for item in state.series if item.code == values['series']), None)
+        if series is not None:
+            before = [item.state for item in series.states if item.id < own]
+            if values['state'] == (before[-1] if before else 'planned'):
+                defect = f'{series.code} is already `{values["state"]}`, and there is no `note`'
+                fix = 'add a `note` of what was finished and what is being done, or correct `state`'
+                raise _refused(kind, [defect], fix)
+
+
+def _request_chars(decision: Mapping[str, Any]) -> int:
+    """The characters the owner has to read before he can answer a decision."""
+    texts = [decision[name] for name in ('context', 'example', 'if_it_waits')]
+    texts += [decision.get('risk', ''), decision['recommendation']['reason']]
+    for item in (*decision['terms'], *decision['options']):
+        texts += item.values()
+    return sum(len(text) for text in texts)
+
+
+# How a new entry is put right when the program would have a new problem with it.
+_FOLD_FIXES: Mapping[str, str] = MappingProxyType(
+    {
+        NAMES_NOTHING: 'name a code, an id or an option the program has now',
+        ANSWERED_REWRITTEN: 'record a new `decision` for a new question; what was answered stays',
+        CODE_HELD_TWICE: 'the label has a `term` entry; record a `correction` of it to change it',
+        NO_PROGRAM: 'to change the program, give the `correction` an `entry` with all its fields',
+    }
+)
+
+
+def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: datetime) -> None:
+    """Refuse an entry with which the program would have a problem it does not have now."""
+    name = f'{entry["id"]}.json'
+    after = fold_folder(folder.with_entry(name, _encoded(entry)), clock)
+    # One problem may be told in other words after an entry that leaves it there.
+    known = {(problem.kind, problem.where) for problem in state.problems}
+    added = [item for item in after.problems if (item.kind, item.where) not in known]
+    if not added:
+        return
+    own = [item for item in added if item.where.endswith(name)]
+    defects = [item.detail for item in own]
+    defects += [
+        f'{item.where} would be a problem: {item.detail}' for item in added if item not in own
+    ]
+    if not own and added[0].kind == NAMES_NOTHING:
+        fix = 'record a `correction` of each entry listed above first, since it names this one'
+    else:
+        fix = _FOLD_FIXES.get(added[0].kind, 'correct what is listed above')
+    raise _refused(entry['kind'], defects, fix)
+
+
+# Codes, the time of an id, and the files
+
+
+def _next_number(program: str, kind: str, codes: Iterable[str]) -> int:
+    parsed = (parse_code(code) for code in codes)
+    return 1 + max(
+        (found[2] for found in parsed if found and found[:2] == (program, kind)), default=0
+    )
+
+
+def _codes_seen(folder: Folder) -> set[str]:
+    """Every code one reading found, in `codes/` and in the entries.
+
+    The codes an entry only names count too: were both files of a code lost, giving it again would
+    hand the old answers and states to something new.
+    """
+    found = {*folder.codes, *(file.code for file in folder.files if file.code)}
+    for file in folder.files:
+        values = file.entry.fields if file.entry else {}
+        named = [values.get(name) for name in ('code', 'series', 'decision', 'replaces')]
+        found.update(code for code in (*named, *values.get('blocks', ())) if code)
+    return found
+
+
+def take_code(folder: Path, kind: str, known: Iterable[str]) -> str:
+    """Take the next code of a program's `kind` by creating its file, and return it.
+
+    `folder` is the program's, and `known` holds the codes read elsewhere. The exclusive create
+    decides alone: a code another writer took since the listing is passed over.
+    """
+    codes = folder / 'codes'
+    codes.mkdir(parents=True, exist_ok=True)
+    seen = (*known, *(path.name for path in codes.iterdir()))
+    number = _next_number(folder.name, kind, seen)
+    while True:
+        code = make_code(folder.name, kind, number)
+        try:
+            (codes / code).open('xb').close()
+        except FileExistsError:
+            number += 1
+        else:
+            return code
+
+
+def _time_after(folder: Folder, clock: datetime) -> datetime:
+    """The clock, or one millisecond after the newest entry when the clock is behind it."""
+    times = (written_at(file.name.removesuffix('.json')) for file in folder.files)
+    newest = max((found for found in times if found), default=None)
+    return clock if newest is None else max(clock, newest + timedelta(milliseconds=1))
+
+
+def _encoded(entry: Mapping[str, Any]) -> bytes:
+    return (json.dumps(entry, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+
+
+def _put_in_place(folder: Path, entry: dict[str, Any], codes: Iterable[str] | None) -> Path:
+    """Write the entry's file and return its path; what this run created goes when a step fails.
+
+    `codes` are those already read, for a kind that takes one: the code taken is put in `entry`.
+    """
+    entries = folder / 'entries'
+    path = entries / f'{entry["id"]}.json'
+    temporary = entries / f'.{entry["id"]}.tmp'
+    made: list[Path] = []
+    try:
+        entries.mkdir(parents=True, exist_ok=True)
+        if codes is not None:
+            entry['code'] = take_code(folder, entry['kind'], codes)
+            made.append(folder / 'codes' / entry['code'])
+        with temporary.open('xb') as handle:
+            made.append(temporary)
+            handle.write(_encoded(entry))
+            handle.flush()
+            os.fsync(handle.fileno())
+        _insist(lambda: os.replace(temporary, path))
+    except OSError as exc:
+        left = [str(item) for item in reversed(made) if not _removed(item)]
+        kept = f'; {" and ".join(left)} could not be removed' if left else ''
+        fix = 'check that this account can write there and that no program holds the files'
+        if left:
+            fix += '; what was left is listed as a problem after a minute, with its repair'
+        raise WorkRegisterError(
+            format_error(
+                what=f'no entry was written in {folder}{kept}',
+                why=f'the file could not be put in place ({exc})',
+                fix=f'{fix}; then run the command again',
+            )
+        ) from exc
+    return path
+
+
+def _insist(act: Callable[[], object]) -> None:
+    """Do `act`, and again for up to two seconds: Windows refuses it while a file is held open."""
+    deadline = time.monotonic() + HELD_SECONDS
+    while True:
+        try:
+            act()
+            return
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise
+        time.sleep(_HELD_PAUSE)
+
+
+def _removed(path: Path) -> bool:
+    try:
+        _insist(lambda: path.unlink(missing_ok=True))
+    except OSError:
+        return False
+    return True

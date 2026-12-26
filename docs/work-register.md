@@ -9,7 +9,7 @@ Entries are written with `keel record`. Two commands read them: `keel status` bu
 status page, and `keel legend` says what a code stands for. The register holds what sessions
 recorded and nothing else: a fact no session wrote down is absent from it.
 
-This page describes the format, `work-register/v1`, and how keel reads it. The module is
+This page describes the format, `work-register/v1`, and how keel writes and reads it. The reader is
 `src/keel/work_register.py`, and a test compares the tables below with it.
 
 ## Layout
@@ -109,6 +109,48 @@ The register numbers series and decisions, and nothing else. A rule, a finding o
 the label its own document gave it. In a message to the owner such a label is written with its name
 and its document, or it gets a `term` entry first. keel finds in a text the register's own codes
 and the labels that have a `term` entry; a label of another shape is not searched for.
+
+## Writing an entry
+
+A session writes the fields of the kind as a JSON object in a file, with its own file tool, and
+runs `keel record PROGRAM KIND --from FILE --by NAME`. The input for an answer holds four fields:
+
+```json
+{
+  "decision": "PARSE-D3",
+  "outcome": "chosen",
+  "option": "a",
+  "words": "The old grammar is fine for now."
+}
+```
+
+```bash
+keel record PARSE answer --from answer.json --by "tokenizer session"
+```
+
+The command adds `schema`, `id`, `kind`, `program`, the code of a series or a decision, and the
+`option_text` of a chosen answer; an input that holds one of them is refused. `by` comes from
+`--by` or from the input. `--from -` reads standard input. The command prints the entry's id, its
+code and its path, and for a chosen answer the text of the option, so that a wrong label shows.
+
+An entry that breaks the format is refused, and so is one with which the program would have a
+problem it does not have now. Four rules are checked only here:
+
+- The text of a decision is not longer than `decision.request_max_chars`: its context, example,
+  terms, options, the reason of its recommendation, its risk and `if_it_waits`, added up.
+- The name of a series or a decision is not that of another series, or of another decision of the
+  program. The names of voided entries and of withdrawn decisions are free.
+- A `state` entry that repeats the current state has a `note`. A series with no `state` entry is
+  `planned`.
+- The code of a `term` does not have the shape of the register's own codes.
+
+The exit code is 0 once the entry is in place, 1 when the entry is refused, and 2 when the command
+cannot run; with 1 and 2 no entry was written. A failure after the entry is in place prints a
+warning with the entry's id and still exits 0: do not record that fact again.
+
+Several sessions may write to one program at once. A code goes to the one that creates its file,
+and an entry appears whole, by one move. A write that is stopped halfway may leave a code with no
+entry or a temporary file, which the reader lists [with their repair](#problems-and-their-repairs).
 
 ## How the entries are read
 
