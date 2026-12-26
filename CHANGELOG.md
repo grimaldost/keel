@@ -19,6 +19,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   describes a folder of small JSON entries that record the state of a program: its series, the
   questions asked of the owner and the answers. `src/keel/work_register.py` folds them into one
   state and lists what it cannot place, each with its repair.
+- **Where a work register is, and its rules.** `keel.work_register_store` finds a register's root
+  from `KEEL_WORK_REGISTER`, the per-machine file `keel/work-register.toml` or a default under the
+  user's data folder, and reads the register's optional `register.toml`. A relative root, an
+  unknown key, a wrong schema or a value of the wrong type is refused with its source named.
+  `docs/work-register.md` holds the table of rules with their defaults and says how to operate a
+  register.
 
 ## [0.28.0] - 2026-12-26
 
