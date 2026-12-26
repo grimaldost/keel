@@ -467,6 +467,25 @@ def test_new_fields_for_what_has_none_are_refused(writer: Writer, target: str) -
     assert 'rewrites nothing' in message
 
 
+@pytest.mark.parametrize('voided', ['the answer', 'the question'])
+def test_an_answer_that_is_voided_or_has_no_question_is_not_corrected(
+    writer: Writer, voided: str
+) -> None:
+    question = writer.write('decision', DECISION)
+    answer = writer.write('answer', CHOSEN)
+    # A question is voided under its answer by a writer that had not read the answer.
+    target = answer if voided == 'the answer' else question
+    void = {'replaces': target.id, 'reason': 'Recorded by mistake.'}
+    writer.put('20261225T204003500Z-correction-00000000', **void)
+
+    for fields in (CHOSEN, {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'What?'}):
+        message = writer.refused(
+            'correction', {'replaces': answer.id, 'reason': 'His words.', 'entry': fields}
+        )
+        lacking = 'rewrites nothing' if voided == 'the answer' else 'the decision `PARSE-D1`'
+        assert lacking in message
+
+
 def test_the_note_of_a_corrected_state_is_judged_where_the_entry_stands(writer: Writer) -> None:
     writer.write('series', _series('Tokenizer'))
     first = writer.write('state', ACTIVE)
