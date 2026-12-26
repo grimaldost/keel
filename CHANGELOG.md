@@ -25,6 +25,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   unknown key, a wrong schema or a value of the wrong type is refused with its source named.
   `docs/work-register.md` holds the table of rules with their defaults and says how to operate a
   register.
+- **`keel record PROGRAM KIND --from FILE [--by TEXT]` writes one entry of a work register**
+  (consumer-affecting). It gives the entry its id and its code, adds the text of a chosen option,
+  and refuses with exit 1 an entry that breaks the format or a rule, or with which the program
+  would have a new problem. Several processes may write to one program at once: no code is given
+  twice and no reader sees half an entry.
 
 ## [0.28.0] - 2026-12-26
 

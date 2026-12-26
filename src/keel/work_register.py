@@ -28,7 +28,8 @@ OTHER, NONE = 'other', 'none'
 
 # A code file or a temporary file younger than this belongs to a write in progress.
 IN_PROGRESS_SECONDS = 60
-# How long the files that could not be opened are tried again, all of them together.
+# How long the files that could not be opened are tried again, all of them together, unless the
+# caller asks for longer.
 REOPEN_SECONDS = 0.25
 _REOPEN_PAUSE = 0.05
 
@@ -188,11 +189,14 @@ class Problem:
 
     `kind` is a key of `PROBLEMS`. `where` is a code, the program's folder name, or a file's path
     under the program's folder, written with `/` on every system. `detail` says what was found.
+    `about` holds what is wrong there when that can be more than one thing: what the state lacks,
+    or the ids that hold a code. The problem is larger once the set has a new member.
     """
 
     kind: str
     where: str
     detail: str
+    about: frozenset[str] = frozenset()
 
     @property
     def key(self) -> str:
@@ -613,11 +617,11 @@ def _modified(paths: Iterable[Path]) -> Iterator[tuple[Path, float]]:
             yield path, found.st_mtime
 
 
-def _open_all(paths: list[Path]) -> dict[str, bytes | OSError]:
+def _open_all(paths: list[Path], patience: float) -> dict[str, bytes | OSError]:
     """The bytes of each file, or the error that kept it closed.
 
     Windows refuses to open a file while its writer is still moving it into place, so what fails is
-    tried again for a short time.
+    tried again for `patience` seconds.
     """
     found: dict[str, bytes | OSError] = {}
     deadline: float | None = None
@@ -630,7 +634,7 @@ def _open_all(paths: list[Path]) -> dict[str, bytes | OSError]:
                 found[path.name] = exc
                 failed.append(path)
         now = time.monotonic()
-        deadline = now + REOPEN_SECONDS if deadline is None else deadline
+        deadline = now + patience if deadline is None else deadline
         if not failed or now >= deadline:
             break
         time.sleep(_REOPEN_PAUSE)
@@ -638,11 +642,14 @@ def _open_all(paths: list[Path]) -> dict[str, bytes | OSError]:
     return found
 
 
-def read_folder(folder: Path, known: Iterable[EntryFile] = ()) -> Folder:
+def read_folder(
+    folder: Path, known: Iterable[EntryFile] = (), patience: float = REOPEN_SECONDS
+) -> Folder:
     """Read a program's folder; one with no files, or that does not exist, reads as empty.
 
     An entry is never edited, so a file already read is not opened again: pass the `files` of an
-    earlier reading as `known`. OSError when the folder exists and cannot be listed.
+    earlier reading as `known`. A file that cannot be opened is tried again for `patience` seconds.
+    OSError when the folder exists and cannot be listed.
     """
     program = folder.name
     entries = _listed(folder / 'entries')
@@ -650,7 +657,7 @@ def read_folder(folder: Path, known: Iterable[EntryFile] = ()) -> Folder:
     entries = [path for path in entries if not path.name.startswith('.')]
     files = {file.name: file for file in known if not file.problem or file.problem.kind != UNOPENED}
     to_open = [path for path in entries if path.suffix == '.json' and path.name not in files]
-    for name, raw in _open_all(to_open).items():
+    for name, raw in _open_all(to_open, patience).items():
         if isinstance(raw, bytes):
             files[name] = read_entry(program, name, raw)
         else:
@@ -992,12 +999,18 @@ class _Fold:
         """The entry a series' or a decision's code stands for: the first, when two hold it."""
         return next((kept for kept in self._holders(code) if kept.entry.kind == kind), None)
 
-    def _named(self, code: str) -> list[_Kept]:
-        """The entries in force a correction names with a code; the prefix is the program's."""
-        if code != self.folder.program:
-            return self._holders(code)
+    def named(self, name: str) -> list[_Kept]:
+        """The entries in force a correction names, by an id or a code; the prefix is the program's.
+
+        A correction is never among them.
+        """
+        by_id = self.kept.get(name)
+        if by_id and not by_id.voided:
+            return [by_id]
+        if name != self.folder.program:
+            return self._holders(name)
         programs = [kept for kept in self.kept.values() if kept.entry.kind == 'program']
-        return [*(kept for kept in programs if not kept.voided), *self._holders(code)]
+        return [*(kept for kept in programs if not kept.voided), *self._holders(name)]
 
     def _unread(self, code: str, before: str | None = None) -> set[str]:
         """The ids of the entries that hold a code and cannot be read, whatever files each has.
@@ -1066,17 +1079,17 @@ class _Fold:
 
     def _correct(self, entry: Entry) -> None:
         replaces, rewritten = entry.fields['replaces'], entry.fields.get('entry')
-        by_id = self.kept.get(replaces)
-        named = [by_id] if by_id and not by_id.voided else self._named(replaces)
+        named = self.named(replaces)
         if len(named) + len(self._unread(replaces, entry.id)) > 1:
-            self._refuse(entry, NAMES_NOTHING, f'two entries hold {_quoted(replaces)}: name an id')
+            detail = f'two entries hold {_quoted(replaces)}: name an id'
+            self._refuse(entry, NAMES_NOTHING, detail, [replaces])
         elif named:
             if rewritten is None:
                 self._void(named[0], entry)
             else:
                 self._rewrite(named[0], entry, rewritten)
         elif rewritten is not None or not self._clear(entry):
-            self._refuse(entry, NAMES_NOTHING, self._names_nothing(replaces))
+            self._refuse(entry, NAMES_NOTHING, self._names_nothing(replaces), [replaces])
 
     def _names_nothing(self, replaces: str) -> str:
         """Why a correction cannot name `replaces`, and what it can name when that is known."""
@@ -1091,8 +1104,9 @@ class _Fold:
             'record the fact again'
         )
 
-    def _refuse(self, entry: Entry, kind: str, detail: str) -> None:
-        self.refused[entry.id] = Problem(kind, _path(f'{entry.id}.json'), detail)
+    def _refuse(self, entry: Entry, kind: str, detail: str, about: Iterable[str] = ()) -> None:
+        where = _path(f'{entry.id}.json')
+        self.refused[entry.id] = Problem(kind, where, detail, frozenset(about))
 
     def _accept(self, entry: Entry, target: str | None) -> Correction:
         correction = Correction(
@@ -1169,7 +1183,8 @@ class _Fold:
                 return
         self._bind(entry.id, kind, fields, self.belongs[kept.since])
         if lacking := self._lacks(kind, fields, entry.id):
-            self._refuse(entry, NAMES_NOTHING, f'names {", ".join(lacking)}, not in the state')
+            detail = f'names {", ".join(lacking)}, not in the state'
+            self._refuse(entry, NAMES_NOTHING, detail, lacking)
             return
         own = {name: value for name, value in fields.items() if name != 'happened_on'}
         if kind in _CODE_LETTERS:
@@ -1193,15 +1208,17 @@ class _Fold:
         for kept in in_force:
             if lacking := self._lacks(kept.entry.kind, kept.now, kept.since):
                 detail = f'names {", ".join(lacking)}, not in the state'
-                problems.append(Problem(NAMES_NOTHING, _path(f'{kept.entry.id}.json'), detail))
+                where = _path(f'{kept.entry.id}.json')
+                problems.append(Problem(NAMES_NOTHING, where, detail, frozenset(lacking)))
                 # A question stays in sight although a series it blocks is gone.
                 if kept.entry.kind != 'decision':
                     out_of_place.add(kept.entry.id)
 
         twice = {code for code in self.by_code if len(self._holders(code)) > 1}
         for code in twice:
-            ids = ' and '.join(f'`{kept.entry.id}`' for kept in self._holders(code))
-            problems.append(Problem(CODE_HELD_TWICE, code, f'held by {ids}'))
+            ids = [kept.entry.id for kept in self._holders(code)]
+            detail = f'held by {" and ".join(f"`{entry_id}`" for entry_id in ids)}'
+            problems.append(Problem(CODE_HELD_TWICE, code, detail, frozenset(ids)))
 
         unreadable: dict[str, Unreadable] = {}
         for file in self.left_out:
@@ -1343,6 +1360,11 @@ def fold_folder(folder: Folder, clock: datetime) -> State:
     `clock` is an aware datetime; it only tells a write in progress from one that was left behind.
     """
     return _Fold(folder).state(clock)
+
+
+def entries_named(folder: Folder, name: str) -> list[Entry]:
+    """The entries in force that a correction written now would name with `name`."""
+    return [kept.entry for kept in _Fold(folder).named(name)]
 
 
 def fold(folder: Path, clock: datetime) -> State:

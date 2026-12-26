@@ -1,13 +1,16 @@
 """The keel CLI: deterministic gates + the init scaffolder."""
 
+import codecs
+import contextlib
 import json
 import os
 import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 import typer
 
@@ -45,6 +48,14 @@ from keel.vocabulary import (
     render_block,
     resolve,
     user_file,
+)
+from keel.work_register import KINDS, load_object
+from keel.work_register_store import (
+    EntryRefusedError,
+    WorkRegisterError,
+    Written,
+    resolve_root,
+    write_entry,
 )
 
 app = typer.Typer(
@@ -930,6 +941,94 @@ def save_premortem_cmd(
         )
         raise typer.Exit(code=2) from exc
     typer.echo(f'saved {shown} (Spec-hash: {digest})')
+
+
+def _read_input(source: str) -> bytes:
+    """The bytes of a file, or of standard input for `-`; WorkRegisterError when they are not read.
+
+    Bytes, never a text-mode read, which on Windows decodes as cp1252.
+    """
+    try:
+        if source == '-':
+            return typer.get_binary_stream('stdin').read()
+        return Path(source).read_bytes()
+    except OSError as exc:
+        raise WorkRegisterError(
+            format_error(
+                what=f'the input cannot be read: {source}',
+                why=f'the command takes a file, or `-` for standard input ({exc})',
+                fix='give the path of an existing file, or `-`',
+            )
+        ) from exc
+
+
+def _read_fields(source: str) -> dict[str, Any]:
+    """The JSON object the input holds, a byte-order mark allowed."""
+    try:
+        return load_object(_read_input(source).removeprefix(codecs.BOM_UTF8))
+    except ValueError as exc:
+        raise WorkRegisterError(
+            format_error(
+                what=f'the input is not a JSON object in UTF-8: {source}',
+                why=f'an entry is made from one ({exc})',
+                fix='write the fields of the entry as one JSON object in a UTF-8 file',
+            )
+        ) from exc
+
+
+def _show_written(written: Written) -> None:
+    """What `keel record` says and does once the entry is in place."""
+    typer.echo(f'recorded: {written.id}')
+    if written.code:
+        typer.echo(f'code: {written.code}')
+    typer.echo(f'path: {written.path}')
+    if written.option_text:
+        typer.echo(f'option: {written.option_text}')
+
+
+@app.command('record')
+def record_cmd(
+    program: str = typer.Argument(..., help='The prefix of the program, such as PARSE.'),
+    kind: str = typer.Argument(..., help=f'The kind of entry: {", ".join(KINDS)}.'),
+    source: str = typer.Option(
+        ...,
+        '--from',
+        metavar='FILE',
+        help='A JSON object with the fields of the kind, in UTF-8; `-` for standard input.',
+    ),
+    by: str | None = typer.Option(
+        None, '--by', metavar='TEXT', help='Who writes the entry; wins over `by` in the input.'
+    ),
+) -> None:
+    """Write one entry of a program's work register, and print its id, its code and its path."""
+    try:
+        root = resolve_root()
+        fields = _read_fields(source)
+        written = write_entry(root, program, kind, fields, by=by, clock=datetime.now(UTC))
+    except EntryRefusedError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1) from exc
+    except WorkRegisterError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=2) from exc
+    # The entry is in place: a failure from here on is a warning and never the exit code, or the
+    # session would record the fact a second time.
+    try:
+        _show_written(written)
+    except Exception as exc:
+        _warn_after_entry(written, exc)
+
+
+def _warn_after_entry(written: Written, exc: Exception) -> None:
+    try:
+        sys.stdout.flush()
+    except OSError:
+        # Its reader closed it, and the flush the interpreter does at exit would set the exit code.
+        sys.stdout = open(os.devnull, 'w', encoding='utf-8')
+    with contextlib.suppress(OSError):
+        typer.echo(
+            f'WARN: the entry {written.id} was written; a later step failed: {exc}', err=True
+        )
 
 
 @app.command('survey')
