@@ -72,8 +72,11 @@ _DOC_CUES = frozenset({'doctrine', 'concepts', 'readme', 'adr', 'contributing'})
 # PEP8, ISO8601, or the same with a trailing space before the number, handled by the number-cue).
 _DOC_ID_CUE_RE = re.compile(r'^(?:adr|rfc|pep|iso|sec|section)[-\s]?\d*$', re.IGNORECASE)
 _CUE_STRIP = '\'"`*()[]{}.,;:'  # surrounding punctuation peeled off a preceding cue word
-# Group 1 is the list markers ahead of a fence on their line; its width is the fence's column.
-_FENCE_RE = re.compile(r'^(?:(\s*(?:(?:[-*+]|\d{1,9}[.)]) {1,4})+)|\s{0,3})(`{3,}|~{3,})(.*)$')
+# Group 1 is the list markers ahead of a fence on their line; its width, with tabs counted at every
+# fourth column, is the fence's column.
+_FENCE_RE = re.compile(
+    r'^(?:(\s*(?:(?:[-*+]|\d{1,9}[.)])(?: {1,4}| {0,2}\t))+)|\s{0,3})(`{3,}|~{3,})(.*)$'
+)
 _OPEN = frozenset('([{')
 _CLOSE = frozenset(')]}')
 
@@ -89,15 +92,17 @@ def _mask_fenced(text: str) -> str:
     numbers the surviving lines exactly as the raw text did.
 
     A fence may also open on a list marker's line (`` - ``` `` or `` 1. ``` ``; an ordered marker
-    under a paragraph is read as a list whatever its number). It closes on a closing line indented
-    up to three spaces past the column after the marker, or where the list item ends: at the first
-    line that is not blank and is indented less than that column, which is then read as any other
-    line. A line that opens with backticks and holds another backtick after them is inline code,
-    not a fence.
+    under a paragraph is read as a list whatever its number), after one to four spaces, or up to two
+    spaces and one tab. It closes on a closing line indented up to three spaces past the column
+    after the marker, or where the list item ends: at the first line that is not blank and is
+    indented less than that column, which is then read as any other line. A line that opens with
+    backticks and holds another backtick after them is inline code, not a fence.
 
     An UNCLOSED fence on a line of its own masks to end-of-file, inside a list item too; one opened
-    on a marker's line masks to the end of its item. Both fail *closed*: a real certification below
-    is blanked, so B1 reports a missing block, and no passing verdict can be forged.
+    on a marker's line masks to the end of its item. A certification below the first kind is
+    blanked, so B1 reports it missing. A second verdict below it that takes the first back is
+    blanked too: inside a list item, where Markdown ends the fence with the item, the gate then
+    passes.
     """
     out: list[str] = []
     fence: str | None = None  # the fence char ("`"/"~") while inside a block

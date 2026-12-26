@@ -1253,10 +1253,14 @@ recorded here explicitly. `[triage]`
 
 ### KEEL-B62 — The mask does not follow every fence inside a list item
 
-- **Cause / evidence:** a fence on a line of its own indented four spaces or more, or after a tab
-  that follows the marker, is not seen, so a sample `Kind: single-change` in it still declares and
-  `keel decompose-check` passes with no review. And a fence on a line of its own that is left
-  unclosed inside a list item hides the rest of the file, not of the item.
+- **Cause / evidence:** a fence on a line of its own indented four spaces or more is not seen, so
+  a sample `Kind: single-change` in it still declares and `keel decompose-check` passes with no
+  review; nor is one after a list marker followed by a tab and then a space. And a fence on a line
+  of its own that is left unclosed inside a list item hides the rest of the file, not of the item:
+  with `- **Verdict:** CERTIFIED`, a list item with an unclosed fence, then
+  `- **Verdict:** NEEDS-REVISION`, `check-ready` passes. A closing line indented four columns or
+  more and at most three past the item's column, which Markdown accepts, does not close such a
+  fence either, and `keel re-anchor --body` rewrites a spec whose certification such a fence hides.
 - **Change:** the mask follows the list item's column for a fence on its own line too.
 - **Status:** open
 - **Effort:** M · **Source:** an independent reading of keel#116

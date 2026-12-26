@@ -3570,6 +3570,7 @@ def test_the_hash_of_a_spec_with_ordinary_fences_is_the_value_it_was(tmp_path, n
         ('- ```\n      ```\n  a\nlive', ['', '', '', 'live']),
         ('- ```\n  a\n\n  b\nlive', ['', '', '', '', 'live']),
         ('- ```\n  a\n```\nhidden\n```\nlive', ['', '', '', '', '', 'live']),
+        ('-\t```\n\ta\n\t```\nlive', ['', '', '', 'live']),
     ],
     ids=[
         'closed-by-its-line',
@@ -3582,6 +3583,7 @@ def test_the_hash_of_a_spec_with_ordinary_fences_is_the_value_it_was(tmp_path, n
         'four-past-the-column-is-content',
         'closed-by-the-end-of-the-item',
         'the-line-that-ends-the-item-opens-a-fence',
+        'tab-after-the-marker',
     ],
 )
 def test_a_fence_may_open_on_a_list_markers_line(text, read):
@@ -3624,8 +3626,16 @@ def test_a_tilde_fence_may_name_a_backtick():
         '1. ```\n   TODO: a sample\n   ```',
         '- ```\n  TODO: a sample',
         '```make()``` returns a widget.',
+        '-\t```\n\tTODO: a sample\n\t```',
     ],
-    ids=['closed-by-its-line', 'nested', 'ordered', 'closed-by-the-end-of-the-item', 'inline-code'],
+    ids=[
+        'closed-by-its-line',
+        'nested',
+        'ordered',
+        'closed-by-the-end-of-the-item',
+        'inline-code',
+        'tab-after-the-marker',
+    ],
 )
 def test_the_gate_reads_on_after_a_list_fence_and_after_inline_code(tmp_path, sample):
     heading = '### §2 Wire the widget into the CLI'
@@ -3662,6 +3672,14 @@ _LIST_FENCE_CONDITIONS = {
     'tab-before-the-marker': ('\t- ```\n     a', ['', '     a']),
     'marker-indented-past-three': ('     - ```\n       a\nlive', ['', '', 'live']),
     'no-space-after-the-marker': ('-```\nlive', ['-```', 'live']),
+    'tab-after-the-marker-ends-at-the-fourth-column': ('-\t```\n   a', ['', '   a']),
+    'two-tabs-after-the-marker': ('-\t\t```\nlive', ['-\t\t```', 'live']),
+    'own-line-after-a-tab': ('\t```\na\n```\nlive', ['', '', '', 'live']),
+    'space-and-tab-after-the-marker': ('- \t```\n    a\n    ```\nlive', ['', '', '', 'live']),
+    'two-spaces-and-tab-after-the-marker': ('-  \t```\n    a\n    ```\nlive', ['', '', '', 'live']),
+    'three-spaces-and-tab-after-the-marker': ('-   \t```\nlive', ['-   \t```', 'live']),
+    'ordered-marker-and-tab': ('1.\t```\n    a\n    ```\nlive', ['', '', '', 'live']),
+    'repeated-markers-and-tabs': ('-\t-\t```\n        a\n        ```\nlive', ['', '', '', 'live']),
 }
 
 
@@ -3669,3 +3687,17 @@ _LIST_FENCE_CONDITIONS = {
 def test_a_condition_of_the_list_fence(name):
     text, read = _LIST_FENCE_CONDITIONS[name]
     assert _mask_fenced(text).split('\n') == read
+
+
+@pytest.mark.parametrize(
+    'sample',
+    ['- ```markdown\n  a sample\n  ```', '```x``` is inline code'],
+    ids=['list-fence', 'inline-code'],
+)
+def test_the_hash_finds_the_certification_below_a_list_fence_and_inline_code(tmp_path, sample):
+    text = READY_SPEC.replace('## Pre-mortem', f'{sample}\n\n## Pre-mortem')
+    recorded = spec_hash(_write(tmp_path, text))
+    recertified = text.replace('2026-06-05', '2026-06-06')  # not the last line
+    assert spec_hash(_write(tmp_path, recertified)) == recorded
+    edited = text.replace('prints the widget', 'prints a widget')
+    assert spec_hash(_write(tmp_path, edited)) != recorded
