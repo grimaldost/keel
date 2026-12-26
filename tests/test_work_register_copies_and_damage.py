@@ -1103,7 +1103,8 @@ class Operator:
             # What it names is listed as well, and its own repair is followed.
             return None
         step = self._voided(name, first, tried)
-        if step and (repair == 'repair_names_nothing_fact' or name in self.damaged):
+        again = ('repair_names_nothing_fact', 'repair_names_nothing_correction')
+        if step and (repair in again or name in self.damaged):
             self._recorded_again(name, step)
         return step
 
@@ -1184,8 +1185,8 @@ class Operator:
     def _corrected_again(self, name: str, fields: Mapping[str, Any], step: Step) -> None:
         """Record a correction again, when what it corrected still stands without it.
 
-        One that gave a question a new text is refused once the question was answered; the text is
-        lost, and the answer stays.
+        What its fields name is named by the code it has now. One that gave a question a new text is
+        refused once the question was answered; the text is lost, and the answer stays.
         """
         target = self.meaning[name][fields['replaces']] or ''
         if target in self.again or target not in {c.entry.id for c in step.state.changes}:
@@ -1193,9 +1194,20 @@ class Operator:
         if 'entry' in fields and self.said[target][0] != name:
             return
         again = {'replaces': target, 'reason': fields['reason']}
-        tries = [again]
+        tries, named = [again], {}
         if 'entry' in fields:
             entry = {key: value for key, value in fields['entry'].items() if key != 'option_text'}
+            for code in _names(self.said[target][1]['kind'], entry)[1]:
+                subject = self.meaning[name][code]
+                if subject and subject not in _voided(self.before):
+                    now, step.state = self._code_of(subject, step.state)
+                    named[now] = self.again.get(subject, subject)
+            if 'blocks' in entry:
+                entry['blocks'] = [*named]
+            for about in {'decision', 'series'} & {*entry}:
+                if not named:
+                    return
+                (entry[about],) = named
             tries = [{**again, 'entry': entry}]
             if entry.get('option') not in (None, 'other'):
                 other = _his_choice(fields['entry'], entry, [])
@@ -1205,7 +1217,7 @@ class Operator:
                 written, step.state = self.write('correction', correction)
             except EntryRefusedError:
                 continue
-            self.meaning[written] = {**self.meaning[name], target: target}
+            self.meaning[written] = {target: target, **named}
             if 'entry' in fields:
                 step.rewrites[written] = target
             else:
@@ -1268,17 +1280,21 @@ def _settled(program: Written, state: State, again: Mapping[str, str]) -> dict[s
     }
 
 
-def _moved_to(before: State, meaning: Meaning, case: Case) -> set[str]:
-    """The questions whose file is damaged and whose answer a correction took from another one.
+def _moved_facts(
+    program: Written, state: State, meaning: Meaning, again: Mapping[str, str]
+) -> set[tuple[str, str]]:
+    """The latest answer or `state` of each entry that a correction took it to, with that entry.
 
-    Once the question is lost the answer is back where it was, and only the correction is listed.
-    Its repair voids it, and does not say to give the answer to the question that is recorded again.
+    What shares its code is left out, as in `_settled`.
     """
+    codes = [entry.get('code') for entry in program.entries]
+    origin = {new: old for old, new in again.items()}
     return {
-        item.id
-        for item in before.decisions
-        if item.id in case.damaged
-        and any(item.id not in meaning[answer.id].values() for answer in item.answers[-1:])
+        (origin.get(named.id, named.id), origin.get(item.id, item.id))
+        for item in _coded(state)
+        for named in _held(item)[-1:]
+        if codes.count(item.code) < 2
+        and origin.get(item.id, item.id) not in meaning[origin.get(named.id, named.id)].values()
     }
 
 
@@ -1307,10 +1323,10 @@ def _follow_to_the_end(root: Path, program: Written, case: Case, backup: bool) -
                 assert _moved(state, operator.meaning, operator.damaged) == [], words
     assert state.problems == [], words
     if told_apart:
-        left = set() if backup else _moved_to(*model, case)
         asked = _settled(program, model[0], {}).items()
-        kept = _settled(program, state, operator.again)
-        assert {name: how for name, how in asked if name not in left}.items() <= kept.items(), words
+        assert asked <= _settled(program, state, operator.again).items(), words
+        moved = _moved_facts(program, *model, {})
+        assert moved <= _moved_facts(program, state, model[1], operator.again), words
     return state
 
 
@@ -1385,6 +1401,50 @@ def test_the_repairs_of_a_damaged_series_keep_the_question_that_blocks_it(
     ]
     # The series that was recorded again has a new code, which only a question that waits takes.
     assert question.blocks == (('PARSE-S1',) if backup else ('PARSE-S2',) if waits else ())
+
+
+@with_or_without
+@pytest.mark.parametrize('how', DAMAGES)
+@pytest.mark.parametrize('kind', ['answer', 'state'])
+def test_the_repairs_keep_a_fact_that_a_correction_had_moved_to_what_is_lost(
+    tmp_path: Path, kind: str, how: str, backup: bool
+) -> None:
+    fact, subjects = {
+        'answer': (
+            {'decision': 'PARSE-D1', 'outcome': 'chosen', 'option': 'a', 'words': 'The first.'},
+            [('decision', _question(number, 'ab', [])) for number in (1, 2)],
+        ),
+        'state': (
+            {'series': 'PARSE-S1', 'state': 'active', 'evidence': 'example/parser#1'},
+            [('series', {'name': f'Series {number}', 'summary': 'One.'}) for number in (1, 2)],
+        ),
+    }[kind]
+    about = next(iter(fact))
+    files, codes, clock, last = {}, [], BEGIN, ''
+    with _repeatable(_dice('a fact is moved')):
+        for kind_, fields in (('program', PROGRAM), *subjects, (kind, fact), ('correction', {})):
+            if kind_ == 'correction':
+                entry = {**fact, about: codes[1]}
+                fields = {'replaces': last, 'reason': 'About the other one.', 'entry': entry}
+            clock += timedelta(seconds=1)
+            written = write_entry(
+                tmp_path / 'whole', 'PARSE', kind_, fields, by='a session', clock=clock
+            )
+            files[written.path.name] = written.path.read_bytes()
+            codes += [written.code] if written.code else []
+            last = written.id
+    program = Written('a fact is moved', 'one', files, tuple(codes))
+    lost = [name for name in files if f'-{subjects[0][0]}-' in name][1]
+    case = Case(program.words, files).damage(lost, how, _dice(how))
+
+    state = _follow_to_the_end(tmp_path / 'damaged', program, case, backup)
+
+    empty, second = _coded(state)
+    assert _held(empty) == ()
+    assert second.code == (codes[1] if backup else f'{codes[1][:-1]}3')
+    (held,) = _held(second)
+    kept = {key: getattr(held, key) for key in fact if key != about}
+    assert kept == {key: value for key, value in fact.items() if key != about}
 
 
 def test_a_series_put_back_after_it_was_voided_leaves_nothing_on_the_list(tmp_path: Path) -> None:
