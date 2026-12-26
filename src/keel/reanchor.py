@@ -59,7 +59,7 @@ class CertifiedBodyError(Exception):
 
 def _is_certified(text: str) -> bool:
     """A recorded certification, by the predicate W2 reads: a CERTIFIED verdict of either kind."""
-    cert = _find_section(_split_top_sections(_mask_fenced(text)), 'pre-mortem', 'certification')
+    cert = _find_section(_split_top_sections(text), 'pre-mortem', 'certification')
     if cert is None:
         return False
     return _verdict_head(_field(cert, 'verdict')) in ('CERTIFIED', 'CONDITIONAL-CERTIFY')
@@ -319,7 +319,9 @@ def reanchor(
 ) -> RepairReport:
     """Repoint drifted anchors — from their snippets, or from the tree at `by_content`."""
     text = _read_spec_text(spec_path, purpose='re-anchor', newline='')
-    if body and _is_certified(text):
+    # Both readings, so nothing is written that 0.27.1 would not write: the file's own text is
+    # what it refused on, and the masked text sees past a sample above the certification.
+    if body and (_is_certified(text) or _is_certified(_mask_fenced(text))):
         raise CertifiedBodyError(
             format_error(
                 what=f'--body would rewrite certified content in {spec_path}.',
@@ -332,8 +334,15 @@ def reanchor(
         )
     base = _resolve_base(spec_path)
     lines = text.splitlines(keepends=True)
-    in_ledger = _in_fold_ledger(_mask_fenced(text).splitlines())
-    in_ledger += [False] * (len(lines) - len(in_ledger))  # masking can drop an empty last line
+    masked = _mask_fenced(text).splitlines()
+    masked += [''] * (len(lines) - len(masked))  # masking can drop an empty last line
+    # In the ledger on both readings and visible: never a line 0.27.1 would not write.
+    in_ledger = [
+        own and seen and bool(shown)
+        for own, seen, shown in zip(
+            _in_fold_ledger(lines), _in_fold_ledger(masked), masked, strict=True
+        )
+    ]
     report = RepairReport(spec=spec_path, body_touched=body)
     remap = _ContentRemap(base, by_content) if by_content else None
     for index, line in enumerate(lines):

@@ -3685,6 +3685,7 @@ _LIST_FENCE_CONDITIONS = {
     'three-spaces-and-tab-after-the-marker': ('-   \t```\nlive', ['-   \t```', 'live']),
     'ordered-marker-and-tab': ('1.\t```\n    a\n    ```\nlive', ['', '', '', 'live']),
     'repeated-markers-and-tabs': ('-\t-\t```\n        a\n        ```\nlive', ['', '', '', 'live']),
+    'tab-then-space-after-the-marker': ('-\t ```\nlive', ['-\t ```', 'live']),
 }
 
 
@@ -3715,3 +3716,29 @@ def test_a_fenced_edits_sections_line_declares_nothing(tmp_path):
         f'\n## Amendments\n\n{sample}\n- **Edits sections:** §1\n'
     )
     assert declared_amendment_edits(_write(tmp_path, spec)) == ['§1', '§2']
+
+
+def test_a_second_verdict_below_a_closed_tab_fence_is_read(tmp_path):
+    verdict = '- **Verdict:** CERTIFIED'
+    below = '-\t```\n\ta sample\n\t```\n- **Verdict:** NEEDS-REVISION'
+    result = check_spec_ready(_write(tmp_path, READY_SPEC.replace(verdict, f'{verdict}\n{below}')))
+    messages = [v.message for v in result.violations if v.check == 'B1']
+    assert any('records 2 Verdict lines' in message for message in messages), messages
+
+
+# KEEL-B62: fences the mask does not follow. Each hides a second verdict, so the gate passes.
+_HIDDEN_RETRACTIONS = {
+    'unclosed-fence-inside-a-list-item': '- an item\n\n  ```\n  a',
+    'closing-line-four-columns-in': '- an item\n\n  ```\n  a\n    ```',
+    'fence-four-columns-in': '- an item\n\n    ```\n    a\n  ```',
+    'tab-then-space-after-the-marker': '-\t ```\n\t a\n\t ```',
+}
+
+
+@pytest.mark.xfail(strict=True, reason='KEEL-B62: the mask hides the second verdict')
+@pytest.mark.parametrize('name', list(_HIDDEN_RETRACTIONS))
+def test_a_second_verdict_below_a_fence_the_mask_does_not_follow(tmp_path, name):
+    verdict = '- **Verdict:** CERTIFIED'
+    below = f'{_HIDDEN_RETRACTIONS[name]}\n- **Verdict:** NEEDS-REVISION'
+    result = check_spec_ready(_write(tmp_path, READY_SPEC.replace(verdict, f'{verdict}\n{below}')))
+    assert not result.passed

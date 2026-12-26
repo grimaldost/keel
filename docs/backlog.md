@@ -1255,26 +1255,32 @@ recorded here explicitly. `[triage]`
 
 - **Cause / evidence:** a fence on a line of its own indented four spaces or more is not seen, so
   a sample `Kind: single-change` in it still declares and `keel decompose-check` passes with no
-  review; nor is one after a list marker followed by a tab and then a space. And a fence on a line
-  of its own that is left unclosed inside a list item hides the rest of the file, not of the item:
-  with `- **Verdict:** CERTIFIED`, a list item with an unclosed fence, then
-  `- **Verdict:** NEEDS-REVISION`, `check-ready` passes. A closing line indented four columns or
-  more and at most three past the item's column, which Markdown accepts, does not close such a
-  fence either, and `keel re-anchor --body` rewrites a spec whose certification such a fence hides.
+  review; nor is one after a list marker followed by a tab and then a space. In both forms the
+  closing line opens a fence only when it is indented three spaces or fewer, or by a tab; that
+  fence can hide a second verdict too, and a real `Edits sections:` line below it is not read, so
+  W5 names no section. A fence on a line of its own that is left unclosed inside a list item
+  hides the rest of the file, not of the item: with `- **Verdict:** CERTIFIED`, a list item with
+  an unclosed fence, then `- **Verdict:** NEEDS-REVISION`, `check-ready` passes. A closing line
+  indented four columns or more and at most three past the item's column, which Markdown accepts,
+  does not close such a fence either. The mask also reads two forms otherwise than Markdown: a
+  closing line indented by a tab closes a fence opened at the margin, and a fence line inside an
+  HTML comment opens one. And `keel re-anchor` without `--body` repairs no ledger row below a
+  sample with a heading of its own, nor a ledger that an unclosed fence hides: it then says there
+  is nothing to repoint.
 - **Change:** the mask follows the list item's column for a fence on its own line too.
 - **Status:** open
 - **Effort:** M · **Source:** an independent reading of keel#116
 
-### KEEL-B63 — Readers outside the two gates still take fenced text
+### KEEL-B63 — Some readers still take fenced text
 
 - **Cause / evidence:** a fenced sample is read as live text by `survey` (a sample certification
-  makes an uncertified spec read as certified), the requirements register (a fenced `RR-7` counts
-  as declared, so A13 asks for its ledger row), `bind-check` (a sample table is judged), the
+  makes an uncertified spec read as certified), the requirements register (`check-ready` counts a
+  fenced `RR-7` as declared and fails with A13), `bind-check` (a sample table is judged), the
   vocabulary block (a sample counts as the block, which `keel vocabulary --write` replaces, and a
   sample generated-file banner stops that write), `keel init`'s pointer (a sample line reads as
-  already written) and `re-anchor --body` (anchors inside a fence are repaired). The three readers
-  of a saved pass (verdict, hash, unverified count) read raw on purpose, since a pass may be saved
-  inside a fence.
+  already written) and `re-anchor --body` (anchors inside a fence are repaired). The readers of a
+  saved pass (verdict, hash, unverified count, and `decompose-check`'s own) read raw on purpose,
+  since a pass may be saved inside a fence.
 - **Change:** those six read fenced text masked.
 - **Status:** open
 - **Effort:** M · **Source:** an independent reading of the keel#118 follow-up
