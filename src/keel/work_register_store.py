@@ -405,15 +405,21 @@ def _labels(path: Path, key: str, value: Any) -> Mapping[str, str]:
                 'write it on one line: the page gives each label a place inside a line',
             )
         default = DEFAULT_LABELS[name]
+        known = _placeholders(default)
+        # A label for a count of 1 may say it in words.
+        may_go = {('count', '', None)} if name.endswith('_one') else set()
         try:
-            fits = _placeholders(text) <= _placeholders(default)
+            fits = known - may_go <= _placeholders(text) <= known
         except ValueError:
             fits = False
         if not fits:
+            spare = '; `{count}` may be left out' if may_go else ''
             raise _file_error(
                 path,
-                f'`{key}.{name}` has a placeholder its default does not have, or a brace alone',
-                f'use only the placeholders of the default, `{default}`, and double other braces',
+                f'`{key}.{name}` does not have the placeholders of its default, or has a brace '
+                'alone',
+                f'use every placeholder of the default, `{default}`, and no other{spare}; write '
+                'any other brace twice',
             )
     return MappingProxyType({**DEFAULT_LABELS, **value})
 

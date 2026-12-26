@@ -35,7 +35,13 @@ def _machine_file(home: Path, text: str) -> Path:
 @pytest.fixture
 def labels(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
-        store, 'DEFAULT_LABELS', {'now': 'Now', 'earlier': '{count} earlier: `{command}`.'}
+        store,
+        'DEFAULT_LABELS',
+        {
+            'now': 'Now',
+            'earlier': '{count} earlier: `{command}`.',
+            'looked_one': '{count} term of {programs}',
+        },
     )
 
 
@@ -45,13 +51,44 @@ def test_a_label_the_file_sets_replaces_its_default_and_the_others_stay(tmp_path
     assert store.read_rules(tmp_path).page.labels == {
         'now': 'Now',
         'earlier': '`{command}`: mais {count}.',
+        'looked_one': '{count} term of {programs}',
     }
 
 
 @pytest.mark.usefixtures('labels')
-def test_a_label_may_leave_a_placeholder_out(tmp_path: Path) -> None:
-    _rules_file(tmp_path, '[page.labels]\nearlier = "mais {count}, {{sic}}"\n')
-    assert store.read_rules(tmp_path).page.labels['earlier'] == 'mais {count}, {{sic}}'
+@pytest.mark.parametrize('text', ['one of {programs}, {{sic}}', '{count} of {programs}'])
+def test_a_label_for_a_count_of_one_may_leave_the_count_out(tmp_path: Path, text: str) -> None:
+    _rules_file(tmp_path, f'[page.labels]\nlooked_one = "{text}"\n')
+    assert store.read_rules(tmp_path).page.labels['looked_one'] == text
+
+
+@pytest.mark.usefixtures('labels')
+@pytest.mark.parametrize(
+    ('key', 'text'),
+    [
+        ('earlier', 'mais {count}, {{command}}'),
+        ('earlier', '`{command}`'),
+        ('earlier', ''),
+        ('looked_one', '{count} term'),
+        ('looked_one', '{total} of {programs}'),
+    ],
+)
+def test_a_label_that_leaves_a_placeholder_out_is_refused(
+    tmp_path: Path, key: str, text: str
+) -> None:
+    path = _rules_file(tmp_path, f'[page.labels]\n{key} = {json.dumps(text)}\n')
+    with pytest.raises(store.WorkRegisterError) as caught:
+        store.read_rules(tmp_path)
+    assert str(path) in str(caught.value)
+    assert f'page.labels.{key}' in str(caught.value)
+
+
+def test_the_label_of_an_option_shows_its_text(tmp_path: Path) -> None:
+    _rules_file(tmp_path, '[page.labels]\nactive_one = "one active"\n')
+    assert store.read_rules(tmp_path).page.labels['active_one'] == 'one active'
+    _rules_file(tmp_path, '[page.labels]\noption = "({label})"\n')
+    with pytest.raises(store.WorkRegisterError, match=r'page\.labels\.option'):
+        store.read_rules(tmp_path)
 
 
 @pytest.mark.usefixtures('labels')
