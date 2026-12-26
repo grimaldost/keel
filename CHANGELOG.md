@@ -36,7 +36,9 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   problem with its repair. It writes the page as `STATUS.md` and prints it; `--all` prints
   everything and writes nothing, and with no program it lists what waits in each. Every fixed string
   of the page is a label the register's rules file can set, and a label with a line break or an
-  unknown placeholder is refused. Exit codes: 0, and 2 when it cannot run.
+  unknown placeholder is refused. Exit codes: 0, and 2 when it cannot run. `keel record` renders
+  the page after each entry, prints a decision as the page has it, and ends with the reference
+  line, which names the page.
 
 ## [0.28.0] - 2026-12-26
 

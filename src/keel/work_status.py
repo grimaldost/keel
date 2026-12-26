@@ -341,11 +341,12 @@ class StatusPage:
     def _changed(self) -> list[str]:
         days = self.rules.changed_window_days
         try:
-            first = self.today - timedelta(days=days - 1)
+            # A window of no day lists nothing, and its heading still names a day: today.
+            first = self.today - timedelta(days=max(days, 1) - 1)
         except OverflowError:
             first = date.min
         changes = self._listed_changes()
-        inside = [change for change in changes if self._written(change.entry) >= first]
+        inside = [item for item in changes if days and self._written(item.entry) >= first]
         listed = list(reversed(inside))[: self.rules.changed_max_lines]
         counts = [('unlisted', len(inside) - len(listed)), ('earlier', len(changes) - len(inside))]
         counted = self._joined(self._counted(key, count) for key, count in counts if count)

@@ -6,7 +6,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,10 +49,11 @@ from keel.vocabulary import (
     resolve,
     user_file,
 )
-from keel.work_register import KINDS, fold, is_prefix, load_object
+from keel.work_register import KINDS, EntryFile, fold, fold_folder, is_prefix, load_object
 from keel.work_register_store import (
     PAGE_FILE,
     EntryRefusedError,
+    Refresh,
     Rules,
     WorkRegisterError,
     Written,
@@ -982,13 +983,49 @@ def _read_fields(source: str) -> dict[str, Any]:
 
 
 def _show_written(written: Written) -> None:
-    """What `keel record` says and does once the entry is in place."""
+    """What `keel record` says and does once the entry is in place.
+
+    The output ends with what a session puts in its message: a decision as the page prints it in
+    full, and the reference line.
+    """
     typer.echo(f'recorded: {written.id}')
     if written.code:
         typer.echo(f'code: {written.code}')
     typer.echo(f'path: {written.path}')
     if written.option_text:
         typer.echo(f'option: {written.option_text}')
+    clock = datetime.now(UTC)
+    folder = written.root / written.folder.program
+    try:
+        done = _refresh(folder, written.rules, clock, written.folder.files)
+        state, failure = done.state, done.failure
+    except OSError as exc:
+        # The folder cannot be listed now; what this run read still has the text to print.
+        state, failure = fold_folder(written.folder, clock), str(exc)
+    page = StatusPage(state, written.rules, clock)
+    # A correction may have given a decision its new text: that is printed as well.
+    for decision in state.decisions:
+        if written.id in decision.ids:
+            typer.echo(f'\n{page.decision_in_full(decision)}\n')
+    typer.echo(page.reference(folder / PAGE_FILE))
+    if failure is not None:
+        typer.echo(_not_refreshed(folder, failure, written.id), err=True)
+
+
+def _refresh(
+    folder: Path, rules: Rules, clock: datetime, known: Iterable[EntryFile] = ()
+) -> Refresh:
+    """Render the status page of a program into its folder."""
+    return refresh_page(folder, lambda state: StatusPage(state, rules, clock).page(), clock, known)
+
+
+def _not_refreshed(folder: Path, failure: str, entry: str | None = None) -> str:
+    """The one warning of a page that may be behind the register."""
+    after = f' after the entry {entry} was written' if entry else ''
+    return (
+        f'WARN: {folder / PAGE_FILE} was not refreshed{after} ({failure}). What was recorded is '
+        f'safe; `keel status {folder.name}` renders the page again.'
+    )
 
 
 @app.command('record')
@@ -1005,7 +1042,10 @@ def record_cmd(
         None, '--by', metavar='TEXT', help='Who writes the entry; wins over `by` in the input.'
     ),
 ) -> None:
-    """Write one entry of a program's work register, and print its id, its code and its path."""
+    """Write one entry of a program's work register, and print its id, its code and its path.
+
+    The program's status page is rendered again, and a decision is printed as the page has it.
+    """
     try:
         root = resolve_root()
         fields = _read_fields(source)
@@ -1032,7 +1072,9 @@ def _warn_after_entry(written: Written, exc: Exception) -> None:
         sys.stdout = open(os.devnull, 'w', encoding='utf-8')
     with contextlib.suppress(OSError):
         typer.echo(
-            f'WARN: the entry {written.id} was written; a later step failed: {exc}', err=True
+            f'WARN: the entry {written.id} was written; a later step failed, so the page of its '
+            f'program may not be refreshed: {exc}',
+            err=True,
         )
 
 
@@ -1144,7 +1186,7 @@ def status_cmd(
             page = StatusPage(fold(folder, clock), rules, clock)
             text, failure = page.long_form(), None
         else:
-            done = refresh_page(folder, lambda state: StatusPage(state, rules, clock).page(), clock)
+            done = _refresh(folder, rules, clock)
             page = StatusPage(done.state, rules, clock)
             text, failure = done.text, done.failure
     except OSError as exc:
@@ -1160,14 +1202,6 @@ def status_cmd(
     typer.echo(page.reference(folder / PAGE_FILE))
     if failure is not None:
         typer.echo(_not_refreshed(folder, failure), err=True)
-
-
-def _not_refreshed(folder: Path, failure: str) -> str:
-    """The one warning of a page that may be behind the register."""
-    return (
-        f'WARN: {folder / PAGE_FILE} was not refreshed ({failure}). What was recorded is safe; '
-        f'`keel status {folder.name}` renders the page again.'
-    )
 
 
 @app.command('init')

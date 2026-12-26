@@ -133,6 +133,10 @@ The command adds `schema`, `id`, `kind`, `program`, the code of a series or a de
 `--by` or from the input. `--from -` reads standard input. The command prints the entry's id, its
 code and its path, and for a chosen answer the text of the option, so that a wrong label shows.
 
+Then it renders [the status page](#the-status-page) of the program again. For a decision, and for a
+correction that gives one a new text, it prints the decision as the page prints it in full: the
+session pastes that into its message to the owner. The last line is the reference line of the page.
+
 An entry that breaks the format is refused, and so is one that would add a problem to the program
 or make a listed one larger, such as a third entry under a code that two already hold. Four rules
 are checked only here:
@@ -286,8 +290,9 @@ Do not copy, rename or move files in `entries/` by hand.
 ## The status page
 
 `keel status PROGRAM` builds one Markdown page from a program's entries, writes it as `STATUS.md`
-in the program's folder and prints it. Nobody edits that file: the next render replaces it. The
-page has these parts, and leaves out a heading with nothing under it:
+in the program's folder and prints it. `keel record` writes the same page after each entry. Nobody
+edits that file: the next render replaces it. The page has these parts, and leaves out a heading
+with nothing under it:
 
 1. **The title and a short list**: how many series are in each state, how many decisions wait and
    how many of them block a series, how many problems there are, the date of the newest entry, and
@@ -301,7 +306,8 @@ page has these parts, and leaves out a heading with nothing under it:
    `page.full_decisions` are printed in full and the rest in one line each. The decisions the owner
    returned are listed apart, because they wait for a new text and not for him.
 5. **Changed**: one line for each entry written in the last `page.changed_window_days` days, today
-   included, the newest first. `term` entries are neither listed nor counted.
+   included, the newest first, and a count of the others. `term` entries are neither listed nor
+   counted. With a window of 0 days only the count is printed.
 6. **Next and closed**: the planned series, and how many are done and dropped.
 7. **Problems**, when there are any, each with its file or code and its repair.
 
@@ -315,9 +321,9 @@ every change, and every series with its state. `keel status` alone prints a few 
 program: how many series run and how many decisions wait, those decisions, and the series that went
 quiet. A program with nothing running or waiting is only named, in the last line.
 
-The output for one program ends with a **reference line**: the program, the path of its page, and
-the command that prints a code in full. A session puts that line in its reply. It is not in
-`STATUS.md`, because the path belongs to the machine.
+The output of `keel status PROGRAM` and of `keel record` ends with a **reference line**: the
+program, the path of its page, and the command that prints a code in full. A session puts that line
+in its reply. It is not in `STATUS.md`, because the path belongs to the machine.
 
 **When the page is behind.** After it writes the page, the command lists the folder again, and
 renders again when a file came or went meanwhile, up to five times. When another program holds

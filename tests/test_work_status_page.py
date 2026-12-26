@@ -8,7 +8,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from keel import work_register_store as store
 from keel.cli import app
@@ -513,3 +513,107 @@ def test_a_temporary_file_held_for_a_moment_is_removed_at_the_end(
     assert refresh_page(register.folder, _Renders(), CLOCK).failure is not None
     assert len(refused) == 1
     assert [path.name for path in register.folder.iterdir()] == ['entries']
+
+
+# What `keel record` prints and leaves
+
+
+@pytest.fixture
+def record(
+    register: _Register, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Callable[..., Result]:
+    monkeypatch.setenv('KEEL_WORK_REGISTER', str(register.folder.parent))
+
+    def run(kind: str, **fields: object) -> Result:
+        source = tmp_path / 'input.json'
+        source.write_text(json.dumps(fields), encoding='utf-8')
+        arguments = ['record', 'PARSE', kind, '--from', str(source), '--by', 'zed']
+        return runner.invoke(app, arguments)
+
+    return run
+
+
+def _question(**fields: object) -> dict[str, object]:
+    return {
+        'name': 'Zask',
+        'context': 'Zon.',
+        'example': 'Zex.',
+        'terms': [],
+        'options': [{'label': 'a', 'text': 'Zone.'}, {'label': 'b', 'text': 'Ztwo.'}],
+        'recommendation': {'option': 'a', 'reason': 'Zis.'},
+        'if_it_waits': 'Zaits.',
+        **fields,
+    }
+
+
+def test_a_rewritten_decision_is_printed_with_its_new_text(
+    register: _Register, record: Callable[..., Result]
+) -> None:
+    code = register.decision(1)
+    register.add('answer', '2026-12-21', decision=code, outcome='returned', words='z')
+
+    done = record(
+        'correction', replaces=code, reason='Zis.', entry=_question(context='Zon in plain words.')
+    )
+
+    assert done.exit_code == 0, done.output
+    page = (register.folder / 'STATUS.md').read_text(encoding='utf-8')
+    block = page[page.index('### PARSE-D1') : page.index('\n\nIn full:')]
+    assert '- Zon in plain words.' in block
+    assert block in done.stdout
+
+
+def test_record_opens_each_entry_file_once_with_the_page(
+    register: _Register, record: Callable[..., Result], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    register.series(1)
+    opened: list[str] = []
+    _refuse_to_open(
+        monkeypatch, lambda path: path.parent == register.entries and bool(opened.append(path.name))
+    )
+    assert record('series', name='Zother', summary='zum.').exit_code == 0
+    assert len(opened) == len(set(opened)) == 2
+
+
+def test_a_folder_that_cannot_be_listed_after_the_write_still_prints_the_decision(
+    register: _Register, record: Callable[..., Result], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: object, **__: object) -> None:
+        raise PermissionError(13, 'Permission denied')
+
+    monkeypatch.setattr('keel.cli.refresh_page', refuse)
+    done = record('decision', **_question())
+
+    assert done.exit_code == 0
+    (path,) = register.entries.glob('*-decision-*')
+    assert '- (b) Ztwo.' in done.stdout
+    assert 'keel legend' in done.stdout.splitlines()[-1]
+    assert done.output.count('refreshed') == 1
+    assert path.stem in done.stderr
+
+
+def test_an_error_of_the_renderer_after_the_write_is_one_warning(
+    register: _Register, record: Callable[..., Result], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(self: StatusPage, *_: object) -> str:
+        raise ValueError('no such thing')
+
+    monkeypatch.setattr(StatusPage, 'page', fail)
+    monkeypatch.setattr(StatusPage, 'decision_in_full', fail)
+    done = record('decision', **_question())
+
+    assert done.exit_code == 0
+    (path,) = register.entries.glob('*-decision-*')
+    assert done.stderr.count('WARN') == 1
+    assert done.output.count('refreshed') == 1
+    assert path.stem in done.stderr
+
+
+def test_a_window_of_no_day_leaves_only_the_count(register: _Register) -> None:
+    register.series(1, day='2026-12-25')
+    text = register.page(_rules(changed_window_days=0)).page()
+    section = text.split('## Changed since ', 1)[1].split('\n## ', 1)[0]
+    assert section.strip().split('\n\n') == [
+        '2026-12-25',
+        '2 earlier changes: `keel status PARSE --all`.',
+    ]
