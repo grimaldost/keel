@@ -95,6 +95,7 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'problems_many': '{count} problems in the register, at the end of this page',
         'newest': 'Newest entry {date}. This page shows only what sessions recorded.',
         'no_entry': 'No entry yet. This page shows only what sessions recorded.',
+        'no_entry_used': 'No entry could be used; the problems say why.',
         'generated': 'Generated {date} {time}. Dates are at UTC{offset}.',
         # The headings
         'heading_about': 'What it is',
@@ -175,6 +176,9 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'held_by': 'Held by {ids}.',
         **{f'problem_{kind.key}': text for text, kind in PROBLEMS.items()},
         **{f'repair_{kind.key}': kind.repair for kind in PROBLEMS.values()},
+        # In the place of a repair that records something, while a file cannot be opened
+        'repair_after_opening': 'the file that cannot be opened is put right first, and nothing is '
+        'recorded for this until then',
         # What the commands print beside a page
         'program_line': '{program}: {series}; {decisions}',
         'nothing_running': 'Nothing running or waiting: {programs}.',

@@ -1,9 +1,11 @@
 """The renderer on its own, its labels, and the refresh of `STATUS.md`."""
 
 import json
+import os
 import re
 import string
 from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -180,7 +182,12 @@ def _everything(root: Path, labels: Mapping[str, str]) -> str:
     single.series(1)
     found.append(single.page(_rules(labels=labels, changed_max_lines=0)).page())
     found.append(StatusPage(states[1], _rules(labels=labels), CLOCK).page())
-    found.append(_Register(root, 'EMPTY').page(_rules(labels=labels)).page())
+    empty = _Register(root, 'EMPTY')
+    found.append(empty.page(_rules(labels=labels)).page())
+    (empty.entries / 'z.json').write_bytes(b'{')
+    found.append(empty.page(_rules(labels=labels)).page())
+    closed = replace(full, problems=[Problem(kind, 'zile', 'left out') for kind in PROBLEMS])
+    found.append(StatusPage(closed, _rules(labels=labels), CLOCK).page())
     return '\n'.join(found)
 
 
@@ -285,7 +292,7 @@ def test_an_entry_dated_quiet_days_ago_still_counts(
 def test_a_decision_in_one_line_carries_the_mark_of_its_age(register: _Register) -> None:
     register.decision(1, day='2026-11-20')
     (line,) = _lines(register.page(_rules(full_decisions=0)).page(), '- PARSE-D1 ')
-    assert line.endswith(' Asked more than 30 days ago.')
+    assert ': first asked 2026-11-20. Asked more than 30 days ago. ' in line
 
 
 def test_a_code_held_twice_is_marked_with_the_id_of_each_entry(register: _Register) -> None:
@@ -334,6 +341,171 @@ def test_a_folder_with_no_program_entry_still_has_a_page_with_its_problem(tmp_pa
     assert text.startswith('# PARSE\n')
     assert _lines(text, '- `PARSE`')
     assert '## What it is' not in text
+
+
+def _take_code(register: _Register, code: str) -> None:
+    """Create the file of a code, two minutes before the clock of the tests."""
+    path = register.folder / 'codes' / code
+    path.parent.mkdir(exist_ok=True)
+    path.touch()
+    os.utime(path, (CLOCK.timestamp() - 120,) * 2)
+
+
+@pytest.mark.parametrize('held', ['decision', 'program'])
+def test_no_repair_records_anything_while_a_file_cannot_be_opened(
+    register: _Register, held: str
+) -> None:
+    code = register.decision(1, blocks=[register.series(1)])
+    register.chosen(code, '2026-12-21')
+    _take_code(register, code)
+    (register.entries / '20261222T090000000Z-state-0badf00d.json').write_bytes(b'{')
+    (register.entries / 'notes.txt').touch()
+    before = fold(register.folder, CLOCK)
+
+    with pytest.MonkeyPatch.context() as patch:
+        _refuse_to_open(patch, lambda path: f'-{held}-' in path.name)
+        page = register.page()
+    text = page.page()
+
+    problems = text.split('## Problems\n\n', 1)[1].splitlines()
+    assert len(problems) == len(page.state.problems) > 3
+    assert 'the operator fixes its permissions' in problems[0]
+    for line in problems[1:]:
+        if 'notes.txt' in line:
+            assert 'takes it out of the folder' in line
+        else:
+            assert 'the file that cannot be opened is put right first' in line
+        assert '`correction` voids' not in line
+        assert '`replaces`' not in line
+        assert 'the program is recorded' not in line
+    assert fold(register.folder, CLOCK) == before
+    assert 'is put right first' not in register.page().page()
+
+
+def test_a_sentence_after_a_text_with_no_final_period_stands_apart(register: _Register) -> None:
+    code = register.decision(
+        1,
+        day='2026-11-20',
+        blocks=[register.series(1)],
+        risk='Zalls break',
+        options=[{'label': 'a', 'text': 'Zeep it'}, {'label': 'b', 'text': 'Zove it'}],
+    )
+    register.state('PARSE-S1', 'active', '2026-12-20', note='Zalf done', happened_on='2026-12-18')
+    register.state('PARSE-S1', 'active', '2026-12-21', note='Zone?', happened_on='2026-12-18')
+    register.state('PARSE-S1', 'active', '2026-12-22', note='Zalf done')
+    text = register.page(_rules(full_decisions=0)).page()
+
+    (short,) = _lines(text, f'- {code} ')
+    assert short.endswith(
+        ': first asked 2026-11-20. Asked more than 30 days ago. Recommended: (a) Zeep it. '
+        'Blocks PARSE-S1 — Zart. Risk while it waits: Zalls break'
+    )
+    assert _lines(text, '- 2026-12-20 ')[0].endswith(' Zalf done. It happened on 2026-12-18.')
+    assert _lines(text, '- 2026-12-21 ')[0].endswith(' Zone? It happened on 2026-12-18.')
+    assert _lines(text, '- 2026-12-22 ')[0].endswith(' Zalf done')
+
+
+@pytest.mark.parametrize(
+    ('text', 'ended'),
+    [
+        ('Zone', 'Zone.'),
+        ('Zone ', 'Zone.'),
+        ('Zone.', 'Zone.'),
+        ('Zone…', 'Zone…'),
+        ('Zay "zo!"', 'Zay "zo!"'),
+        ('Zone (z)', 'Zone (z).'),
+        ('終わり。', '終わり。'),
+    ],
+)
+def test_a_text_is_ended_only_when_it_does_not_end_a_sentence(
+    register: _Register, text: str, ended: str
+) -> None:
+    register.state(register.series(1), 'waiting', '2026-12-20', note=text, happened_on='2026-12-18')
+    (line,) = _lines(register.page().page(), '- 2026-12-20 ')
+    assert line.endswith(f'(zex). {ended} It happened on 2026-12-18.')
+
+
+def test_the_mark_of_an_old_question_follows_the_day_it_was_asked(register: _Register) -> None:
+    cites = {'document': 'zocs', 'label': 'zq'}
+    register.decision(1, day='2026-11-20', blocks=[register.series(1)], cites=cites)
+    assert (
+        '- First asked 2026-11-20. Asked more than 30 days ago. Blocks PARSE-S1 — Zart. '
+        'First asked as zq of zocs.'
+    ) in register.page().page().splitlines()
+
+
+@pytest.mark.parametrize('rewrites', [False, True], ids=['voided', 'corrected'])
+def test_a_corrected_entry_is_named_by_the_day_it_is_listed_under(
+    register: _Register, rewrites: bool
+) -> None:
+    code = register.series(1)
+    register.state(code, 'active', '2026-12-20')
+    wrong = register.state(code, 'done', '2026-12-21', happened_on='2026-12-20')
+    entry = {'entry': {'series': code, 'state': 'active', 'evidence': 'zex'}} if rewrites else {}
+    register.add('correction', '2026-12-22', replaces=wrong, reason='Zis.', **entry)
+
+    (line,) = _lines(register.page().page(), '- 2026-12-22 ')
+
+    word = 'corrected' if rewrites else 'voided'
+    assert line.endswith(f': its entry of 2026-12-21 was {word}. Zis.')
+
+
+@pytest.mark.parametrize('state', ['planned', 'active', 'waiting', 'done', 'dropped'])
+def test_only_a_series_that_is_not_closed_waits_on_a_decision(
+    register: _Register, state: str
+) -> None:
+    code = register.series(1)
+    register.state(code, state, '2026-12-20', note='Zis.')
+    register.decision(1, blocks=[code])
+    returned = register.decision(2, blocks=[code])
+    register.add('answer', '2026-12-21', decision=returned, outcome='returned', words='z')
+    waits = _lines(register.page().long_form(), '  - Waits on ')
+    assert len(waits) == (0 if state in ('done', 'dropped') else 2)
+
+
+def test_a_folder_whose_files_are_all_damaged_is_not_said_to_have_no_entry(tmp_path: Path) -> None:
+    register = _Register(tmp_path)
+    assert 'No entry yet.' in register.page().page()
+    (register.entries / 'notes.txt').touch()
+    assert 'No entry yet.' in register.page().page()
+    (register.entries / '20261222T090000000Z-program-0badf00d.json').write_bytes(b'{')
+    text = register.page().page()
+    assert 'No entry yet.' not in text
+    assert '- No entry could be used; the problems say why.' in text
+
+
+@pytest.mark.parametrize('offset', ['-23:59', '+00:00', '+23:59'])
+@pytest.mark.parametrize('time', ['00010101T000000000Z', '99991231T235959999Z'])
+def test_an_id_at_the_edge_of_the_calendar_renders(
+    register: _Register, time: str, offset: str
+) -> None:
+    ident = register.add('series', '2026-12-20', code='PARSE-S1', name='Zart', summary='zum.')
+    path = register.entries / f'{ident}.json'
+    edge = f'{time}-series-0000000a'
+    raw = path.read_text(encoding='utf-8').replace(ident, edge)
+    path.unlink()
+    (register.entries / f'{edge}.json').write_text(raw, encoding='utf-8')
+    register.state('PARSE-S1', 'active', '2026-12-20')
+    register.add(
+        'correction',
+        '2026-12-21',
+        replaces=edge,
+        reason='Zis.',
+        entry={'name': 'Zart', 'summary': 'zum.', 'happened_on': '2026-12-01'},
+    )
+    page = register.page(_rules(utc_offset=offset, changed_window_days=10**6))
+    assert page.overview()
+    for text in (page.page(), page.long_form()):
+        assert 'PARSE-S1 — Zart' in text
+
+
+def test_the_problem_of_a_code_held_twice_names_each_entry(register: _Register) -> None:
+    register.series(1, name='Zone')
+    register.series(1, name='Ztwo')
+    page = register.page()
+    one, two = page.state.series
+    (line,) = _lines(page.page(), '- `PARSE-S1`')
+    assert line.endswith(f' Held by `{one.id}` — Zone, `{two.id}` — Ztwo.')
 
 
 # The command
@@ -498,7 +670,7 @@ def test_a_temporary_file_held_for_a_moment_is_removed_at_the_end(
     unlink = Path.unlink
     refused: list[Path] = []
 
-    def replace(src: Path, dst: Path) -> None:
+    def refuse(src: Path, dst: Path) -> None:
         raise PermissionError(13, 'held by another program', str(dst))
 
     def unlink_later(path: Path, missing_ok: bool = False) -> None:
@@ -507,7 +679,7 @@ def test_a_temporary_file_held_for_a_moment_is_removed_at_the_end(
             raise PermissionError(13, 'held by another program', str(path))
         unlink(path, missing_ok=missing_ok)
 
-    monkeypatch.setattr(store.os, 'replace', replace)
+    monkeypatch.setattr(store.os, 'replace', refuse)
     monkeypatch.setattr(Path, 'unlink', unlink_later)
 
     assert refresh_page(register.folder, _Renders(), CLOCK).failure is not None

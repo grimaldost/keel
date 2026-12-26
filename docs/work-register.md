@@ -236,6 +236,12 @@ end of this section says when, and when a printed repair is the wrong thing to d
 | a program folder with no `program` entry the reader accepts | lists the folder | the program is recorded; when its first file is among the problems, a `correction` then voids that file |
 | a file in `entries/` whose name does not end in `.json` | leaves it out | the operator takes it out of the folder |
 
+While a file in `entries/` cannot be opened, put that right before anything else. The file may hold
+what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
+to have none. A `correction` recorded then would void something sound, and nothing undoes it. In
+that time the page prints, for every problem that is repaired by recording something, that the
+file comes first.
+
 A temporary file is any file whose name starts with a dot, in `entries/` or in the program's
 folder. A code file or a temporary file younger than one minute belongs to a write in progress and
 is not a problem.
@@ -329,9 +335,16 @@ in its reply. It is not in `STATUS.md`, because the path belongs to the machine.
 renders again when a file came or went meanwhile, up to five times. When another program holds
 `STATUS.md`, it tries again for up to two seconds. If the page still could not be brought up to
 date, the command says so in one warning and its exit code does not change. Without a warning, the
-page can be behind only because the day changed, the rules changed, entries were copied in from
-elsewhere, or a file left by a stopped command turned a minute old. `keel status PROGRAM` renders
-it again.
+page can be behind for these reasons only:
+
+- the day changed, or the rules changed;
+- entries were copied in from elsewhere;
+- a `keel record` was stopped after its entry was in place and before the page was;
+- an entry file could not be opened during two renders, which take about a second, and can be
+  opened now: the page lists it as a problem;
+- a file left by a stopped command turned a minute old.
+
+`keel status PROGRAM` renders it again.
 
 ## Where a register is, and its rules
 
@@ -425,6 +438,7 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `problems_many` | `{count} problems in the register, at the end of this page` | the same |
 | `newest` | `Newest entry {date}. This page shows only what sessions recorded.` | the date of the newest entry |
 | `no_entry` | `No entry yet. This page shows only what sessions recorded.` | in its place when there is no entry |
+| `no_entry_used` | `No entry could be used; the problems say why.` | in its place when every entry is among the problems |
 | `generated` | `Generated {date} {time}. Dates are at UTC{offset}.` | when the page was made |
 | `heading_about` | `What it is` | the headings of the page, in its order |
 | `heading_now` | `Now` | the same |
@@ -494,7 +508,8 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `other_changes` | `` {counts}: `{command}`. `` | the paragraph that gives both counts |
 | `closed` | `` Done: {done}. Dropped: {dropped}. `{command}` lists them. `` | the paragraph under the planned series |
 | `problem` | `` `{where}`: {problem}. Repair: {repair}. `` | a line of the problems |
-| `held_by` | `Held by {ids}.` | after a code held by two entries: their ids |
+| `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names |
+| `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
 | `program_line` | `{program}: {series}; {decisions}` | a program in the list `keel status` prints |
 | `nothing_running` | `Nothing running or waiting: {programs}.` | the last line of that list |
 | `no_program` | `The register holds no program yet.` | in place of the list when it is empty |

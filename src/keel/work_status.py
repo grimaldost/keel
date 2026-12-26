@@ -13,6 +13,9 @@ from keel.work_register import (
     CODE_HELD_TWICE,
     NONE,
     OTHER,
+    STRAY_FILE,
+    TEMPORARY_FILE,
+    UNOPENED,
     Answer,
     Change,
     Correction,
@@ -30,6 +33,14 @@ from keel.work_register_store import Rules
 # The states of a series in the order the counts give them.
 _COUNTED = ('done', 'active', 'waiting', 'planned', 'dropped')
 _RUNNING = ('active', 'waiting')
+_CLOSED = ('done', 'dropped')
+
+# The problems the operator repairs on the files; every other repair records an entry.
+_REPAIRED_BY_HAND = (UNOPENED, TEMPORARY_FILE, STRAY_FILE)
+
+# What ends a sentence, full-width marks included, and what may still follow it.
+_ENDS = ('.', '!', '?', '\u2026', '\u3002', '\uff01', '\uff1f')
+_CLOSERS = '"\'`*_)]}\u00bb\u201d\u2019'
 
 
 def _zone(offset: str) -> timezone:
@@ -44,6 +55,15 @@ def _items(texts: Iterable[str]) -> str:
 
 def _with_nested(text: str, nested: Iterable[str]) -> str:
     return '\n'.join((text, *(f'  - {line}' for line in nested)))
+
+
+def _sentences(texts: Sequence[str]) -> str:
+    """One line of `texts`, each ended before the next begins: a user's text may lack its period."""
+    ended = [
+        text if text.rstrip().rstrip(_CLOSERS).endswith(_ENDS) else f'{text.rstrip()}.'
+        for text in texts[:-1]
+    ]
+    return ' '.join([*ended, *texts[-1:]])
 
 
 class StatusPage:
@@ -89,7 +109,7 @@ class StatusPage:
         return entry.day(self.zone).isoformat()
 
     def _written(self, entry: Recorded) -> date:
-        return entry.written.astimezone(self.zone).date()
+        return entry.written_day(self.zone)
 
     def named(self, code: str, name: str | None, entry: Recorded | None = None) -> str:
         """A code with its name after it, marked when `entry` is one of two that hold the code."""
@@ -167,11 +187,19 @@ class StatusPage:
         if self.state.changes:
             lines.append(self.label('newest', date=self._date(self.state.changes[-1].entry)))
         else:
-            lines.append(self.label('no_entry'))
+            lines.append(self.label('no_entry_used' if self._holds_entries() else 'no_entry'))
         time = f'{self.now:%H:%M}'
         offset = self.rules.utc_offset
         lines.append(self.label('generated', date=self.today, time=time, offset=offset))
         return [f'# {title}', _items(lines)]
+
+    def _holds_entries(self) -> bool:
+        """Whether a problem is about an entry's file, which is then no empty register."""
+        return any(
+            problem.where.startswith('entries/')
+            and problem.kind not in (TEMPORARY_FILE, STRAY_FILE)
+            for problem in self.state.problems
+        )
 
     def _in_state(self, state: str) -> int:
         return sum(item.state == state for item in self.state.series)
@@ -209,7 +237,7 @@ class StatusPage:
             lines.append(self._state_line('last_entry', latest))
         if quiet := self._quiet(series):
             lines.append(quiet)
-        for decision in self.state.decisions:
+        for decision in self.state.decisions if series.state not in _CLOSED else ():
             if series.code in decision.blocks and decision.standing in ('open', 'returned'):
                 returned = decision.standing == 'returned'
                 key = 'waits_on_returned' if returned else 'waits_on'
@@ -256,12 +284,12 @@ class StatusPage:
 
     def decision_in_full(self, decision: Decision) -> str:
         """The text of a decision under a heading of its own, as the page prints it."""
-        asked = [self.label('first_asked', date=self._date(decision)), *self._blocks(decision)]
+        asked = [self.label('first_asked', date=self._date(decision)), *self._stale(decision)]
+        asked += self._blocks(decision)
         if cites := decision.cites:
             asked.append(self.label('cited_as', label=cites.label, document=cites.document))
-        asked += self._stale(decision)
         lines = [
-            ' '.join(asked),
+            _sentences(asked),
             decision.context,
             self.label('example', text=decision.example),
         ]
@@ -297,13 +325,14 @@ class StatusPage:
             ),
             self.label('recommended_none'),
         )
-        parts = [asked, recommended, *self._blocks(decision), *self._risk(decision)]
-        return self._item(self._subject(decision), ' '.join([*parts, *self._stale(decision)]))
+        parts = [asked, *self._stale(decision), recommended]
+        parts += [*self._blocks(decision), *self._risk(decision)]
+        return self._item(self._subject(decision), _sentences(parts))
 
     def _returned_item(self, decision: Decision) -> str:
         returned = self.label('returned_on', date=self._date(decision.answers[-1]))
         parts = [returned, *self._blocks(decision), *self._stale(decision)]
-        return self._item(self._subject(decision), ' '.join(parts))
+        return self._item(self._subject(decision), _sentences(parts))
 
     def _blocks(self, decision: Decision) -> list[str]:
         if not decision.blocks:
@@ -364,7 +393,7 @@ class StatusPage:
         subject = self._changed_subject(change)
         what = self._what_happened(change)
         if entry.happened_on and entry.happened_on != self._written(entry):
-            what = f'{what} {self.label("happened_on", date=entry.happened_on)}'
+            what = _sentences([what, self.label('happened_on', date=entry.happened_on)])
         return self.label('change', date=self._written(entry), subject=subject, what=what)
 
     def _changed_subject(self, change: Change) -> str:
@@ -402,7 +431,7 @@ class StatusPage:
         target = next(named, None)
         # A state and an answer go by the code of their series or decision, which stays in force.
         if isinstance(target, StateEntry | Answer):
-            return self.label(f'{key}_entry', date=self._date(target))
+            return self.label(f'{key}_entry', date=self._written(target))
         return self.label(key)
 
     # Next and closed, and the problems
@@ -428,17 +457,22 @@ class StatusPage:
 
     def problem(self, problem: Problem) -> str:
         """A problem in one line: its file or code, what it is, and its repair."""
+        # A file that cannot be opened may hold what another problem lacks: an entry recorded to
+        # repair that one would void what is sound.
+        closed = any(item.kind == UNOPENED for item in self.state.problems)
+        waits = closed and problem.kind not in _REPAIRED_BY_HAND
         text = self.label(
             'problem',
             # A file name may hold what no line of the page can.
             where=' '.join(problem.where.splitlines()),
             problem=self.label(f'problem_{problem.key}'),
-            repair=self.label(f'repair_{problem.key}'),
+            repair=self.label('repair_after_opening' if waits else f'repair_{problem.key}'),
         )
         if problem.kind != CODE_HELD_TWICE:
             return text
         coded = (*self.state.series, *self.state.decisions, *self.state.terms)
-        ids = self._joined(f'`{item.id}`' for item in coded if item.code == problem.where)
+        held = [item for item in coded if item.code == problem.where]
+        ids = self._joined(self.named(f'`{item.id}`', item.name) for item in held)
         return f'{text} {self.label("held_by", ids=ids)}'
 
     # The list of programs
