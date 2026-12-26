@@ -796,6 +796,7 @@ def test_a_root_that_is_a_file_cannot_run(tmp_path: Path) -> None:
         Writer(root).write('program', PROGRAM)
 
     assert not isinstance(found.value, EntryRefusedError)
+    assert root.read_bytes() == b''
 
 
 # After the entry is in place

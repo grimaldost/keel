@@ -309,7 +309,7 @@ def _load(path: Path, schema: str, known: tuple[str, ...]) -> dict[str, Any] | N
     """The keys of one TOML file, its schema and their names checked; None when it is absent."""
     try:
         data = tomllib.loads(path.read_bytes().decode('utf-8-sig'))
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as exc:
         raise _file_error(path, f'the file cannot be read ({exc})', 'make it readable') from exc

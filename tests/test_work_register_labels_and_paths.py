@@ -1,5 +1,6 @@
 """Labels merged over the defaults, and the paths and offsets the store refuses."""
 
+import errno
 import json
 from pathlib import Path
 
@@ -127,6 +128,16 @@ def test_a_rules_file_that_cannot_be_opened_is_not_an_absent_one(tmp_path: Path)
     (tmp_path / 'register.toml').mkdir()
     with pytest.raises(store.WorkRegisterError, match=r'register\.toml'):
         store.read_rules(tmp_path)
+
+
+def test_a_rules_file_under_a_folder_that_is_not_one_is_absent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def not_a_folder(_path: Path) -> bytes:
+        raise NotADirectoryError(errno.ENOTDIR, 'Not a directory')
+
+    monkeypatch.setattr(Path, 'read_bytes', not_a_folder)
+    assert store.read_rules(tmp_path) == store.Rules()
 
 
 @pytest.mark.parametrize('name', ['XDG_CONFIG_HOME', 'XDG_DATA_HOME'])
