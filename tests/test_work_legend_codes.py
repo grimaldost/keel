@@ -191,6 +191,17 @@ def test_two_programs_that_hold_one_term_give_a_line_each(register: _Register) -
     assert '1 term.' in found.text
 
 
+def test_a_missing_code_comes_after_the_known_ones_wherever_it_is_cited(
+    register: _Register,
+) -> None:
+    register.decision()
+    register.series()
+    text = 'PARSE-D9 comes first, then PARSE-D1 and PARSE-S1.'
+    lines = legend_of_text(register.states(), Rules(), CLOCK, text).text.splitlines()
+    starts = [line.removeprefix('- ')[:8] for line in lines if line]
+    assert starts[:3] == ['PARSE-D1', 'PARSE-S1', 'PARSE-D9']
+
+
 # What a code stands for
 
 

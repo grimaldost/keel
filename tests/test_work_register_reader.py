@@ -22,6 +22,7 @@ from tests.test_work_register import (
     QUESTION,
     RETURNED,
     WAITING,
+    WITHDRAWN,
     _asked,
     _copy,
     _entry,
@@ -307,6 +308,20 @@ def test_a_time_at_the_end_of_the_calendar_still_has_a_day(year):
         assert entry.day(timezone(timedelta(hours=hours))).year == written.year
 
 
+LINE_BREAKS = ['\n', '\r', '\v', '\x85', '\u2028']
+
+
+@pytest.mark.parametrize('line_break', LINE_BREAKS, ids=['LF', 'CR', 'VT', 'NEL', 'LS'])
+def test_a_single_line_holds_no_line_break_of_any_kind(line_break):
+    entry = _late('state', 1, **{**WAITING, 'note': f'One line.{line_break}Another.'})
+
+    read = work_register.read_entry('PARSE', f'{entry["id"]}.json', _text(entry).encode('utf-8'))
+
+    assert read.problem is not None
+    assert read.problem.kind == work_register.BAD_FIELD
+    assert '`note` holds a line break' in read.problem.detail
+
+
 # Values no field takes, and some that one field takes and another does not.
 ODD_VALUES = [
     *(None, True, 0, -1, 1e999, float('nan'), 10**4000),
@@ -521,6 +536,27 @@ def test_correcting_an_answer_does_not_move_it_to_another_question(tmp_path):
     assert [(item.id, item.standing) for item in state.decisions] == [(second, 'open')]
 
 
+@pytest.mark.parametrize(('option', 'listed'), [('a', False), ('x', True)])
+def test_the_option_of_a_corrected_answer_is_one_the_question_had_when_answered(
+    tmp_path, option, listed
+):
+    program, (answer, _) = _asked(tmp_path, CHOSEN, RETURNED)
+    later = [{'label': 'x', 'text': 'One file.'}, {'label': 'y', 'text': 'Many files.'}]
+    _rewrite(program, 30, options=later, recommendation={'option': 'x', 'reason': 'One is enough.'})
+    entry = {**CHOSEN, 'decision': 'PARSE-D1', 'option': option, 'words': 'A primeira.'}
+    fields = {'replaces': answer, 'reason': 'A word was missing.', 'entry': entry}
+    fixed = _write(program, _entry('correction', 31, **fields))
+
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == ([fixed] if listed else [])
+    first = state.decisions[0].answers[0]
+    assert first.words == (CHOSEN['words'] if listed else 'A primeira.')
+    if listed:
+        assert state.problems[0].kind == work_register.NAMES_NOTHING
+        assert '`x`' in state.problems[0].detail
+
+
 def test_nothing_belongs_to_an_entry_written_later(tmp_path):
     program = _small(tmp_path, ('program',))
     early = [
@@ -588,10 +624,13 @@ def test_a_rewrite_keeps_the_series_a_code_stood_for_and_binds_what_is_new(tmp_p
     program, _ = _blocked_by_two(tmp_path)
     question = _small_entries()['decision']['id']
 
-    kept = _rewrite(program, 40, blocks=['PARSE-S1'])
-    assert _wheres(work_register.fold(program, NOW)) == [question, kept]
+    kept = _rewrite(program, 40, blocks=['PARSE-S1'], context='A better text.')
+    state = work_register.fold(program, NOW)
+    assert _wheres(state) == [kept]
+    assert [(item.id, item.context, item.blocks) for item in state.decisions] == [
+        (question, 'A better text.', ())
+    ]
 
-    _write(program, _entry('correction', 41, replaces=kept, reason='It blocks nothing.'))
     _rewrite(program, 42)
     assert work_register.fold(program, NOW).problems == []
 
@@ -599,6 +638,123 @@ def test_a_rewrite_keeps_the_series_a_code_stood_for_and_binds_what_is_new(tmp_p
     state = work_register.fold(program, NOW)
     assert state.problems == []
     assert state.decisions[0].blocks == ('PARSE-S1',)
+
+
+THREE = [*QUESTION['options'], {'label': 'c', 'text': 'Neither of them.'}]
+THIRD = {**CHOSEN, 'option': 'c', 'option_text': 'Neither of them.'}
+
+
+@pytest.mark.parametrize('answered', [False, True], ids=['open', 'answered'])
+def test_a_question_keeps_the_text_it_was_given_when_a_series_it_blocks_is_lost(tmp_path, answered):
+    program, _ = _asked(tmp_path, RETURNED)
+    series = _small_entries()['series']['id']
+    rewrite = _rewrite(program, 21, options=THREE, blocks=['PARSE-S1'])
+    if answered:
+        _write(program, _entry('answer', 22, decision='PARSE-D1', **THIRD))
+    before = work_register.fold(program, NOW)
+    assert before.problems == []
+    _damage(program, series)
+
+    state = work_register.fold(program, NOW)
+
+    # The question is listed once, by the file that gave it the text it has now.
+    assert _wheres(state) == [series, rewrite]
+    (question,) = state.decisions
+    (asked,) = before.decisions
+    assert question == replace(asked, blocks=())
+    assert question.standing == ('answered' if answered else 'open')
+    assert [item.label for item in question.options] == ['a', 'b', 'c']
+
+
+@pytest.mark.parametrize(
+    ('answer', 'listed'),
+    [(None, True), (RETURNED, True), (CHOSEN, False), (WITHDRAWN, False)],
+    ids=['open', 'returned', 'answered', 'withdrawn'],
+)
+@pytest.mark.parametrize('damaged', [False, True], ids=['sound', 'damaged'])
+def test_a_settled_question_is_not_listed_for_a_series_that_was_voided(
+    tmp_path, answer, listed, damaged
+):
+    program = _small(tmp_path, ('program', 'series'))
+    series = _small_entries()['series']['id']
+    fields = {'code': 'PARSE-D1', 'name': 'Layout', **QUESTION, 'blocks': ['PARSE-S1']}
+    question = _write(program, _entry('decision', 12, **fields))
+    if answer:
+        _write(program, _entry('answer', 13, decision='PARSE-D1', **answer))
+    path = program / 'entries' / f'{series}.json'
+    whole = path.read_bytes()
+    if damaged:
+        _damage(program, series)
+        # Lost, and not voided: the question is listed however it stands.
+        assert _wheres(work_register.fold(program, NOW)) == [series, question]
+    _void(program, series)
+
+    assert _wheres(work_register.fold(program, NOW)) == ([question] if listed else [])
+    # The file that is put back later is the entry that was voided.
+    path.write_bytes(whole)
+    assert _wheres(work_register.fold(program, NOW)) == ([question] if listed else [])
+
+
+def _moved(program: Path, answer: str, minute: int, **fields: str) -> str:
+    entry = {'decision': 'PARSE-D2', **CHOSEN, **fields}
+    fields = {'replaces': answer, 'reason': 'It was about the other one.', 'entry': entry}
+    return _write(program, _entry('correction', minute, **fields))
+
+
+def _corrects(state: work_register.State) -> dict[str, str | None]:
+    return {Path(problem.where).stem: problem.corrects for problem in state.problems}
+
+
+def test_the_newest_correction_that_cannot_place_a_fact_says_which_it_corrects(tmp_path):
+    program, (answer,) = _asked(tmp_path, CHOSEN)
+    second = _entry('decision', 20, code='PARSE-D2', name='Size of the cache', **QUESTION)
+    _write(program, second)
+    first, last = _moved(program, answer, 21), _moved(program, answer, 22, words='A segunda.')
+    void = _write(program, _entry('correction', 23, replaces='PARSE-D9', reason='A mistake.'))
+    _damage(program, second['id'])
+
+    state = work_register.fold(program, NOW)
+
+    # The answer stands where it stood, and the last correction holds what it says now.
+    assert [(item.code, item.standing) for item in state.decisions] == [('PARSE-D1', 'answered')]
+    expected = {second['id']: None, first: None, last: answer, void: None}
+    assert _corrects(state) == expected
+
+    # Once it is voided, the one before it is the newest.
+    _write(program, _entry('correction', 30, replaces=last, reason='As printed.'))
+    assert _corrects(work_register.fold(program, NOW))[first] == answer
+    # And neither is, once another took effect.
+    _moved(program, answer, 31, decision='PARSE-D1')
+    assert _corrects(work_register.fold(program, NOW))[first] is None
+
+
+def test_a_correction_whose_option_the_question_lost_says_what_it_corrects(tmp_path):
+    program, (_, answer) = _asked(tmp_path, RETURNED, CHOSEN)
+    lacking = _moved(program, answer, 31, decision='PARSE-D1', option='z')
+    assert _corrects(work_register.fold(program, NOW)) == {lacking: answer}
+
+    # When the answer itself has no place, its own repair says to record it again.
+    _damage(program, FIRST)
+    listed = _corrects(work_register.fold(program, NOW))
+    assert listed.keys() > {answer, lacking}
+    assert {*listed.values()} == {None}
+
+
+def test_a_voided_series_does_not_hide_a_damaged_one_under_the_same_code(tmp_path):
+    program = _small(tmp_path, ('program', 'series'))
+    first = _small_entries()['series']['id']
+    fields = {'code': 'PARSE-S1', 'name': 'Emitter', 'summary': 'the emitter.'}
+    second = _write(program, _entry('series', 11, **fields))
+    asked = {'code': 'PARSE-D1', 'name': 'Layout', **QUESTION, 'blocks': ['PARSE-S1']}
+    question = _write(program, _entry('decision', 12, **asked))
+    _write(program, _entry('answer', 13, decision='PARSE-D1', **CHOSEN))
+    _write(program, _entry('correction', 14, replaces=second, reason='Two hold it.'))
+    assert work_register.fold(program, NOW).problems == []
+    _damage(program, first)
+
+    assert _wheres(work_register.fold(program, NOW)) == [first, question]
+    _void(program, first)
+    assert work_register.fold(program, NOW).problems == []
 
 
 def test_a_code_that_a_damaged_file_shows_too_is_named_by_an_id(tmp_path):

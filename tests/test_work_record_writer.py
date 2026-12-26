@@ -1,7 +1,9 @@
 """The write of an entry: what a second writer, a stopped write or a failed print may meet."""
 
+import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -9,7 +11,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from keel import cli, work_register_store
 from keel.work_register import CODE_HELD_TWICE, NAMES_NOTHING, fold, read_folder
@@ -127,6 +129,176 @@ def test_the_text_of_the_option_is_given_for_an_answer_and_for_its_correction(
     assert writer.write('correction', fields).option_text == 'The new one.'
 
 
+REWRITTEN = {
+    'new texts': [{'label': 'a', 'text': 'One file.'}, {'label': 'b', 'text': 'Many files.'}],
+    'new labels': [{'label': 'x', 'text': 'One file.'}, {'label': 'y', 'text': 'Many files.'}],
+}
+
+
+def _answered_then_rewritten(writer: Writer, options: list[dict]) -> str:
+    """The id of an answer to a question that was then returned and rewritten."""
+    writer.write('decision', DECISION)
+    answer = writer.write('answer', CHOSEN).id
+    writer.write('answer', {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'What?'})
+    entry = {**DECISION, 'options': options}
+    writer.write('correction', {'replaces': 'PARSE-D1', 'reason': 'Unclear.', 'entry': entry})
+    return answer
+
+
+def _fixed(answer: str, **fields: object) -> dict:
+    return {'replaces': answer, 'reason': 'His words.', 'entry': {**CHOSEN, **fields}}
+
+
+@pytest.mark.parametrize('options', REWRITTEN.values(), ids=REWRITTEN)
+def test_a_corrected_answer_keeps_the_text_the_owner_chose(
+    writer: Writer, options: list[dict]
+) -> None:
+    answer = _answered_then_rewritten(writer, options)
+
+    # The second is a correction of an answer that was corrected already.
+    for words in ('The first one.', 'The first one, please.'):
+        written = writer.write('correction', _fixed(answer, words=words))
+        assert written.option_text == 'The old one.'
+
+    state = fold(writer.folder, writer.clock)
+    assert state.problems == []
+    (decision,) = state.decisions
+    assert decision.standing == 'open'
+    assert decision.answers[0].words == 'The first one, please.'
+    assert decision.answers[0].option_text == 'The old one.'
+
+
+def test_a_corrected_answer_takes_no_option_the_question_got_later(writer: Writer) -> None:
+    answer = _answered_then_rewritten(writer, REWRITTEN['new labels'])
+
+    message = writer.refused('correction', _fixed(answer, option='x'))
+
+    assert '`x`' in message
+    assert 'option_text' not in message
+    assert _fix(message) == 'name an option the question had when it was answered'
+
+
+def test_an_answer_moved_to_another_question_takes_the_text_that_one_has_then(
+    writer: Writer,
+) -> None:
+    def rewrite(code: str, name: str, text: str) -> None:
+        options = [{'label': 'a', 'text': text}, {'label': 'b', 'text': 'Another.'}]
+        entry = {**DECISION, 'name': name, 'options': options}
+        writer.write('correction', {'replaces': code, 'reason': 'Unclear.', 'entry': entry})
+
+    writer.write('decision', DECISION)
+    writer.write('decision', {**DECISION, 'name': 'Size of the cache'})
+    answer = writer.write('answer', CHOSEN).id
+    rewrite('PARSE-D2', 'Size of the cache', 'One megabyte.')
+
+    moved = {'decision': 'PARSE-D2'}
+    assert writer.write('correction', _fixed(answer, **moved)).option_text == 'One megabyte.'
+
+    # Both questions get new texts: the answer keeps what each one said when it was given to it.
+    writer.write('answer', {'decision': 'PARSE-D2', 'outcome': 'returned', 'words': 'What?'})
+    rewrite('PARSE-D2', 'Size of the cache', 'Two megabytes.')
+    rewrite('PARSE-D1', DECISION['name'], 'One file.')
+    assert writer.write('correction', _fixed(answer, **moved)).option_text == 'One megabyte.'
+    assert writer.write('correction', _fixed(answer)).option_text == 'The old one.'
+    assert fold(writer.folder, writer.clock).problems == []
+
+
+def test_the_fix_for_an_option_says_which_text_of_the_question_counts(writer: Writer) -> None:
+    others = [{'label': 'x', 'text': 'One file.'}, {'label': 'y', 'text': 'Many files.'}]
+    writer.write('decision', DECISION)
+    writer.write('decision', {**DECISION, 'name': 'Size of the cache', 'options': others})
+    answer = writer.write('answer', CHOSEN).id
+    moved = {'decision': 'PARSE-D2', 'option': 'x'}
+
+    message = writer.refused('correction', _fixed(answer, **{**moved, 'option': 'a'}))
+    assert _fix(message) == 'name an option that question has now'
+
+    writer.write('correction', _fixed(answer, **moved))
+    entry = {**DECISION, 'options': others}
+    writer.write('correction', {'replaces': 'PARSE-D1', 'reason': 'Unclear.', 'entry': entry})
+    message = writer.refused('correction', _fixed(answer, option='x'))
+    assert _fix(message) == 'name an option the question had when it was answered'
+    assert writer.write('correction', _fixed(answer)).option_text == 'The old one.'
+
+    lost = writer.refused('correction', _fixed(answer, decision='PARSE-D7'))
+    assert 'the program has now' in _fix(lost)
+
+
+# The series that a settled question blocks
+
+
+SETTLED = {
+    'answered': CHOSEN,
+    'withdrawn': {'decision': 'PARSE-D1', 'outcome': 'withdrawn', 'reason': 'Not needed.'},
+}
+RETURNED = {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'What is it for?'}
+
+
+def _blocking(writer: Writer, answer: dict | None) -> str | None:
+    """`PARSE-D1`, rewritten once, blocks `PARSE-S1`; the id of its answer when it has one."""
+    fields = {**DECISION, 'blocks': ['PARSE-S1']}
+    writer.write('series', _series('Tokenizer'))
+    writer.write('decision', fields)
+    writer.write('correction', {'replaces': 'PARSE-D1', 'reason': 'Unclear.', 'entry': fields})
+    return writer.write('answer', answer).id if answer else None
+
+
+VOID_THE_SERIES = {'replaces': 'PARSE-S1', 'reason': 'Recorded by mistake.'}
+
+
+@pytest.mark.parametrize('answer', SETTLED.values(), ids=SETTLED)
+def test_a_series_that_only_settled_questions_block_can_be_voided(
+    writer: Writer, answer: dict
+) -> None:
+    _blocking(writer, answer)
+
+    writer.write('correction', VOID_THE_SERIES)
+
+    state = fold(writer.folder, writer.clock)
+    assert state.problems == []
+    assert [item.blocks for item in state.decisions] == [()]
+
+
+@pytest.mark.parametrize('answer', [None, RETURNED], ids=['open', 'returned'])
+def test_a_series_that_a_waiting_question_blocks_is_not_voided(
+    writer: Writer, answer: dict | None
+) -> None:
+    _blocking(writer, answer)
+
+    message = writer.refused('correction', VOID_THE_SERIES)
+
+    # The file listed is the correction that gave the text, and a correction is not corrected.
+    assert '-correction-' in message
+    assert 'a `correction` of the question it rewrote, by its code' in _fix(message)
+    entry = {'replaces': 'PARSE-D1', 'reason': 'It blocks nothing.', 'entry': DECISION}
+    writer.write('correction', entry)
+    writer.write('correction', VOID_THE_SERIES)
+    assert fold(writer.folder, writer.clock).problems == []
+
+
+@pytest.mark.parametrize('how', ['returned', 'voided', 'corrected'])
+def test_a_settled_question_whose_series_was_voided_does_not_wait_again(
+    writer: Writer, how: str
+) -> None:
+    answer = _blocking(writer, CHOSEN)
+    writer.write('correction', VOID_THE_SERIES)
+    void = {'replaces': answer, 'reason': 'Not his words.'}
+    kind, fields = {
+        'returned': ('answer', RETURNED),
+        'voided': ('correction', void),
+        'corrected': ('correction', {**void, 'entry': RETURNED}),
+    }[how]
+
+    message = writer.refused(kind, fields)
+
+    assert '`PARSE-S1`' in message
+    assert 'record a new `decision`' in _fix(message)
+    # What it can still take is another answer that settles it.
+    writer.write('answer', {**CHOSEN, 'option': 'b'})
+    writer.write('answer', SETTLED['withdrawn'])
+    assert fold(writer.folder, writer.clock).problems == []
+
+
 # Codes and ids
 
 
@@ -137,6 +309,23 @@ def test_a_code_that_an_answer_still_names_is_not_given_again(writer: Writer) ->
     (writer.folder / 'codes' / 'PARSE-D1').unlink()
 
     assert writer.write('decision', DECISION).code == 'PARSE-D2'
+
+
+@pytest.mark.parametrize('names_it', ['state', 'decision', 'correction'])
+def test_a_code_that_only_another_entry_names_is_not_given_again(
+    writer: Writer, names_it: str
+) -> None:
+    series = writer.write('series', _series('Tokenizer'))
+    fields = {
+        'state': ACTIVE,
+        'decision': {**DECISION, 'blocks': ['PARSE-S1']},
+        'correction': {'replaces': 'PARSE-S1', 'reason': 'Recorded by mistake.'},
+    }[names_it]
+    writer.write(names_it, fields)
+    series.path.unlink()
+    (writer.folder / 'codes' / 'PARSE-S1').unlink()
+
+    assert writer.write('series', _series('Emitter')).code == 'PARSE-S2'
 
 
 def test_a_code_shown_by_a_damaged_file_is_not_given_again(writer: Writer) -> None:
@@ -176,6 +365,86 @@ def test_a_series_is_voided_only_after_the_entries_that_name_it(writer: Writer) 
     assert fold(writer.folder, writer.clock).problems == []
 
 
+@pytest.mark.parametrize('by_code', [True, False], ids=['by its code', 'by its id'])
+def test_a_withdrawn_question_is_not_rewritten(writer: Writer, by_code: bool) -> None:
+    decision = writer.write('decision', DECISION)
+    withdrawn = {'decision': 'PARSE-D1', 'outcome': 'withdrawn', 'reason': 'Not needed.'}
+    answer = writer.write('answer', withdrawn)
+    replaces = 'PARSE-D1' if by_code else decision.id
+    rewrite = {'replaces': replaces, 'reason': 'Plain words.', 'entry': DECISION}
+
+    message = writer.refused('correction', rewrite)
+
+    assert 'PARSE-D1 was withdrawn' in message
+    assert 'new `decision`' in _fix(message)
+    # Once the withdrawal itself is voided, the question is open and takes a new text.
+    writer.write('correction', {'replaces': answer.id, 'reason': 'It is still asked.'})
+    writer.write('correction', rewrite)
+
+
+def test_a_rewrite_of_a_withdrawn_question_that_is_in_the_folder_is_read(writer: Writer) -> None:
+    writer.write('decision', DECISION)
+    withdrawn = {'decision': 'PARSE-D1', 'outcome': 'withdrawn', 'reason': 'Not needed.'}
+    writer.write('answer', withdrawn)
+    entry = {**DECISION, 'context': 'In plain words.'}
+    rewrite = {'replaces': 'PARSE-D1', 'reason': 'Plain words.', 'entry': entry}
+    writer.put('20261225T204010000Z-correction-00000000', **rewrite)
+
+    state = fold(writer.folder, writer.clock)
+
+    assert state.problems == []
+    assert [(item.standing, item.context) for item in state.decisions] == [
+        ('withdrawn', 'In plain words.')
+    ]
+
+
+@pytest.mark.parametrize('place', ['an entry', 'a correction', 'the entry of a correction'])
+@pytest.mark.parametrize(
+    ('clock', 'day', 'accepted'),
+    [
+        ('2026-12-25T23:59', '2026-12-26', True),
+        ('2026-12-25T23:59', '2026-12-27', False),
+        ('2026-12-26T00:01', '2026-12-27', True),
+        # Late on the 25th at three hours behind UTC, where it is the 26th.
+        ('2026-12-25T23:59-03:00', '2026-12-27', True),
+        ('2026-12-25T23:59-03:00', '2026-12-28', False),
+        ('9999-12-31T23:59', '9999-12-31', True),
+    ],
+)
+def test_a_fact_is_not_dated_after_the_next_day(
+    writer: Writer, place: str, clock: str, day: str, accepted: bool
+) -> None:
+    writer.write('series', _series('Tokenizer'))
+    kind, fields = {
+        'an entry': ('state', {**ACTIVE, 'happened_on': day}),
+        'a correction': (
+            'correction',
+            {'replaces': 'PARSE-S1', 'reason': 'Recorded by mistake.', 'happened_on': day},
+        ),
+        'the entry of a correction': (
+            'correction',
+            {
+                'replaces': 'PARSE-S1',
+                'reason': 'The day was wrong.',
+                'entry': {**_series('Tokenizer'), 'happened_on': day},
+            },
+        ),
+    }[place]
+    now = datetime.fromisoformat(clock)
+    writer.clock = now if now.tzinfo else now.replace(tzinfo=UTC)
+    writer.clock -= timedelta(seconds=1)
+
+    if accepted:
+        writer.write(kind, fields)
+    else:
+        message = writer.refused(kind, fields)
+        assert '`happened_on`' in message
+        assert day in message
+        assert ('in `entry`' in message) == (place == 'the entry of a correction')
+        # Without the field, the entry that is corrected keeps the day it has.
+        assert ('leave' in _fix(message)) == (place != 'the entry of a correction')
+
+
 def test_a_program_is_not_voided(writer: Writer) -> None:
     program = fold(writer.folder, writer.clock).program
     assert program is not None
@@ -196,6 +465,25 @@ def test_new_fields_for_what_has_none_are_refused(writer: Writer, target: str) -
     )
 
     assert 'rewrites nothing' in message
+
+
+@pytest.mark.parametrize('voided', ['the answer', 'the question'])
+def test_an_answer_that_is_voided_or_has_no_question_is_not_corrected(
+    writer: Writer, voided: str
+) -> None:
+    question = writer.write('decision', DECISION)
+    answer = writer.write('answer', CHOSEN)
+    # A question is voided under its answer by a writer that had not read the answer.
+    target = answer if voided == 'the answer' else question
+    void = {'replaces': target.id, 'reason': 'Recorded by mistake.'}
+    writer.put('20261225T204003500Z-correction-00000000', **void)
+
+    for fields in (CHOSEN, {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'What?'}):
+        message = writer.refused(
+            'correction', {'replaces': answer.id, 'reason': 'His words.', 'entry': fields}
+        )
+        lacking = 'rewrites nothing' if voided == 'the answer' else 'the decision `PARSE-D1`'
+        assert lacking in message
 
 
 def test_the_note_of_a_corrected_state_is_judged_where_the_entry_stands(writer: Writer) -> None:
@@ -302,6 +590,27 @@ def test_a_second_missing_name_in_one_entry_is_a_new_problem(writer: Writer) -> 
     assert [item.kind for item in fold(writer.folder, NOW).problems] == [NAMES_NOTHING]
 
     assert 'PARSE-S2' in writer.refused('correction', {**void, 'replaces': 'PARSE-S2'})
+
+
+def test_a_correction_that_changes_only_the_words_of_a_problem_is_accepted(
+    writer: Writer,
+) -> None:
+    first = writer.write('decision', DECISION)
+    second = '20261225T204002500Z-decision-00000000'
+    writer.put(second, code='PARSE-D1', **{**DECISION, 'name': 'Size of the cache'})
+    answer = writer.write('answer', CHOSEN)
+    # A writer that had not read the answer yet.
+    void = {'replaces': first.id, 'reason': 'Two hold it.'}
+    writer.put('20261225T204003500Z-correction-00000000', **void)
+    (problem,) = fold(writer.folder, writer.clock).problems
+    assert f'that `{first.id}` held' in problem.detail
+    assert problem.about == {'PARSE-D1'}
+
+    writer.write('correction', {**void, 'replaces': second})
+
+    (problem,) = fold(writer.folder, writer.clock).problems
+    assert problem.where == f'entries/{answer.id}.json'
+    assert 'held' not in problem.detail
 
 
 # What cannot run
@@ -530,6 +839,43 @@ def test_a_missing_register_is_told_from_a_program_that_is_not_open(tmp_path: Pa
         Writer(tmp_path / 'register').write('series', _series('Tokenizer'))
 
 
+def _record_term(writer: Writer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Result:
+    source = tmp_path / 'term.json'
+    term = {'code': 'G-14', 'name': 'Trailing comma rule', 'where': 'docs/grammar.md'}
+    source.write_text(json.dumps(term), encoding='utf-8')
+    monkeypatch.setenv('KEEL_WORK_REGISTER', str(writer.root))
+    return CliRunner().invoke(
+        cli.app, ['record', 'PARSE', 'term', '--from', str(source), '--by', 'one']
+    )
+
+
+def test_a_program_that_is_not_open_says_how_many_problems_it_has(
+    writer: Writer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (path,) = (writer.folder / 'entries').iterdir()
+    path.write_bytes(b'{')
+
+    done = _record_term(writer, tmp_path, monkeypatch)
+
+    assert done.exit_code == 2, done.output
+    assert 'is not open' in done.stdout
+    (line,) = done.stderr.splitlines()
+    assert '2 problems' in line
+    assert 'keel status PARSE' in line
+
+
+@pytest.mark.parametrize('missing', ['the program', 'the register'])
+def test_a_program_with_no_folder_has_no_problem_to_tell(
+    writer: Writer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    shutil.rmtree(writer.folder if missing == 'the program' else writer.root)
+
+    done = _record_term(writer, tmp_path, monkeypatch)
+
+    assert done.exit_code == 2, done.output
+    assert done.stderr == ''
+
+
 def test_a_refused_rules_file_writes_nothing(writer: Writer) -> None:
     (writer.root / 'register.toml').write_text('stale_days = 3\n', encoding='utf-8')
     before = sorted(writer.root.rglob('*'))
@@ -593,6 +939,7 @@ def test_a_step_that_fails_after_the_entry_is_a_warning(
     (entry,) = (writer.folder / 'entries').glob('*-series-*.json')
     assert done.stderr.count('WARN') == 1
     assert entry.stem in done.stderr
+    assert 'PARSE-S1' in done.stderr
     assert 'the page has a defect' in done.stderr
 
 
@@ -615,3 +962,22 @@ def test_an_output_its_reader_closed_does_not_change_the_exit_code(writer: Write
     assert done.returncode == 0, done.stderr
     (entry,) = (writer.folder / 'entries').glob('*-series-*.json')
     assert entry.stem.encode() in done.stderr
+    # The line with the code was not printed either.
+    assert b'PARSE-S1' in done.stderr
+    page = (writer.folder / 'STATUS.md').read_text(encoding='utf-8')
+    assert 'PARSE-S1 — Tokenizer' in page
+
+
+# The module
+
+
+def test_the_store_starts_no_program_and_uses_no_network() -> None:
+    tree = ast.parse(Path(work_register_store.__file__).read_text(encoding='utf-8'))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.name.split('.')[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported.add((node.module or '').split('.')[0])
+    assert 'json' in imported
+    assert not imported & {'subprocess', 'socket', 'urllib', 'http'}

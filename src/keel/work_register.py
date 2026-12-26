@@ -128,9 +128,10 @@ class ProblemKind:
     repair: str
 
 
-_VOID_THE_FILE = (
-    "a `correction` whose `replaces` is the file's name without `.json`; then the fact is "
-    'recorded again'
+_PUT_THE_FILE_BACK = (
+    'the file is put back from a backup; without one, a `correction` whose `replaces` is the '
+    "file's name without `.json`, and then the fact is recorded again, with the fields of its last "
+    '`correction` when it has one'
 )
 
 UNOPENED = 'a file in `entries/` that cannot be opened'
@@ -153,12 +154,12 @@ STRAY_FILE = 'a file in `entries/` whose name does not end in `.json`'
 # Every kind of problem, in the words of the description's table and in its order.
 PROBLEMS: dict[str, ProblemKind] = {
     UNOPENED: ProblemKind('unopened', 'the operator fixes its permissions'),
-    NOT_JSON: ProblemKind('not_json', _VOID_THE_FILE),
+    NOT_JSON: ProblemKind('not_json', _PUT_THE_FILE_BACK),
     UNKNOWN_FORMAT: ProblemKind(
-        'unknown_format', f'a newer keel, which may have written it; or {_VOID_THE_FILE}'
+        'unknown_format', f'a newer keel, which may have written it; or {_PUT_THE_FILE_BACK}'
     ),
-    BAD_FIELD: ProblemKind('bad_field', _VOID_THE_FILE),
-    WRONG_PLACE: ProblemKind('wrong_place', _VOID_THE_FILE),
+    BAD_FIELD: ProblemKind('bad_field', _PUT_THE_FILE_BACK),
+    WRONG_PLACE: ProblemKind('wrong_place', _PUT_THE_FILE_BACK),
     CODE_HELD_TWICE: ProblemKind(
         'code_held_twice',
         'a `correction` voids one of them, named by its id; a series or a decision is then '
@@ -190,13 +191,15 @@ class Problem:
     `kind` is a key of `PROBLEMS`. `where` is a code, the program's folder name, or a file's path
     under the program's folder, written with `/` on every system. `detail` says what was found.
     `about` holds what is wrong there when that can be more than one thing: what the state lacks,
-    or the ids that hold a code. The problem is larger once the set has a new member.
+    or the ids that hold a code. The problem is larger once the set has a new member. `corrects` is
+    the entry in place whose newest fields a listed correction holds, None for any other problem.
     """
 
     kind: str
     where: str
     detail: str
     about: frozenset[str] = frozenset()
+    corrects: str | None = None
 
     @property
     def key(self) -> str:
@@ -962,6 +965,8 @@ class _Fold:
         }
         self.corrections: dict[str, Correction] = {}
         self.refused: dict[str, Problem] = {}
+        # For each correction refused because its new fields name nothing, the entry they are for.
+        self.unplaced: dict[str, _Kept] = {}
         self.voided: dict[str, Voided] = {}
         # The code of each correction that voided a file left out or a code with no entry.
         self.cleared: dict[str, str] = {}
@@ -1047,9 +1052,28 @@ class _Fold:
         bound = self.belongs[since].get(code)
         return None if bound is None or bound.voided else bound
 
-    def _lacks(self, kind: str, fields: Mapping[str, Any], since: str) -> list[str]:
-        """What these fields name that the state lacks; `since` is the id that gave them."""
-        found = []
+    def asked(self, answer: _Kept, code: str, since: str) -> Mapping[str, Any] | None:
+        """The fields of the question an answer is about, as they stood when it was answered.
+
+        `since` is the id that gave the answer the fields that name `code`. A correction that keeps
+        the answer with its question does not move the time: it is that of the first fields that
+        named the same entry.
+        """
+        question = self._target(since, code)
+        if question is None:
+            return None
+        for version, fields in answer.versions:
+            if self.belongs[version].get(fields['decision']) is question:
+                return question.fields_at(version)
+        return question.fields_at(since)
+
+    def _lacks(self, kept: _Kept, fields: Mapping[str, Any], since: str) -> dict[str, str]:
+        """What these fields of an entry name that the state lacks, each with the words for it.
+
+        `since` is the id that gave the fields.
+        """
+        found = {}
+        kind = kept.entry.kind
         held_by, codes = _codes_named(kind, fields)
         for code in codes:
             if self._target(since, code) is None:
@@ -1061,13 +1085,13 @@ class _Fold:
                         if bound
                         else f' that an entry other than `{other.entry.id}` held'
                     )
-                found.append(lacking)
-        target = self._target(since, fields['decision']) if kind == 'answer' else None
-        if target and fields['outcome'] == 'chosen':
-            labels = [option['label'] for option in target.fields_at(since)['options']]
+                found[code] = lacking
+        asked = self.asked(kept, fields['decision'], since) if kind == 'answer' else None
+        if asked and fields['outcome'] == 'chosen':
+            labels = [option['label'] for option in asked['options']]
             if fields['option'] not in (*labels, OTHER):
-                name = _quoted(fields['option'])
-                found.append(f'the option {name} of {_quoted(fields["decision"])}')
+                lacking = f'the option {_quoted(fields["option"])} of {_quoted(fields["decision"])}'
+                found[lacking] = lacking
         return found
 
     def _answers_of(self, decision: _Kept) -> list[_Kept]:
@@ -1076,8 +1100,24 @@ class _Fold:
             for answer in self.answers
             if not answer.voided
             and self._target(answer.since, answer.now['decision']) is decision
-            and not self._lacks('answer', answer.now, answer.since)
+            and not self._lacks(answer, answer.now, answer.since)
         ]
+
+    def _settled(self, decision: _Kept) -> bool:
+        """Whether a question is answered or withdrawn, so that nothing waits on it any more."""
+        answers = self._answers_of(decision)
+        return bool(answers) and answers[-1].now['outcome'] != 'returned'
+
+    def _was_voided(self, since: str, code: str) -> bool:
+        """Whether what a code stood for in the fields given by `since` was voided, and not lost.
+
+        While an entry of that time that held the code cannot be read, it is taken as lost: another
+        one with the same code, voided, says nothing of it.
+        """
+        bound = self.belongs[since].get(code)
+        if bound is not None:
+            return bound.voided
+        return code in self.voided and not self._unread(code, since)
 
     # Corrections
 
@@ -1186,9 +1226,11 @@ class _Fold:
                 self._refuse(entry, ANSWERED_REWRITTEN, f'rewrites `{code}`, already answered')
                 return
         self._bind(entry.id, kind, fields, self.belongs[kept.since])
-        if lacking := self._lacks(kind, fields, entry.id):
-            detail = f'names {", ".join(lacking)}, not in the state'
+        # A question takes its new text although a series it blocks is lacking, as when it is asked.
+        if kind != 'decision' and (lacking := self._lacks(kept, fields, entry.id)):
+            detail = f'names {", ".join(lacking.values())}, not in the state'
             self._refuse(entry, NAMES_NOTHING, detail, lacking)
+            self.unplaced[entry.id] = kept
             return
         own = {name: value for name, value in fields.items() if name != 'happened_on'}
         if kind in _CODE_LETTERS:
@@ -1201,8 +1243,6 @@ class _Fold:
 
     def state(self, clock: datetime) -> State:
         problems = [file.problem for file in self.left_out if file.problem is not None]
-        problems += self.refused.values()
-
         in_force = [kept for kept in self.kept.values() if not kept.voided]
         programs = [kept for kept in in_force if kept.entry.kind == 'program']
         out_of_place = {kept.entry.id for kept in programs[1:]}
@@ -1210,13 +1250,27 @@ class _Fold:
             detail = f'the program is already open, by `{programs[0].entry.id}`'
             problems.append(Problem(SECOND_PROGRAM, _path(f'{kept.entry.id}.json'), detail))
         for kept in in_force:
-            if lacking := self._lacks(kept.entry.kind, kept.now, kept.since):
-                detail = f'names {", ".join(lacking)}, not in the state'
-                where = _path(f'{kept.entry.id}.json')
+            asks = kept.entry.kind == 'decision'
+            lacking = self._lacks(kept, kept.now, kept.since)
+            if asks and self._settled(kept):
+                lacking = {
+                    code: words
+                    for code, words in lacking.items()
+                    if not self._was_voided(kept.since, code)
+                }
+            if lacking:
+                detail = f'names {", ".join(lacking.values())}, not in the state'
+                # A question is listed by the file that gave it the text it has now.
+                where = _path(f'{kept.since if asks else kept.entry.id}.json')
                 problems.append(Problem(NAMES_NOTHING, where, detail, frozenset(lacking)))
                 # A question stays in sight although a series it blocks is gone.
-                if kept.entry.kind != 'decision':
+                if not asks:
                     out_of_place.add(kept.entry.id)
+        newest = self._newest_unplaced(out_of_place)
+        problems += [
+            replace(problem, corrects=newest.get(entry_id))
+            for entry_id, problem in self.refused.items()
+        ]
 
         twice = {code for code in self.by_code if len(self._holders(code)) > 1}
         for code in twice:
@@ -1266,6 +1320,15 @@ class _Fold:
             changes=self._changes(built),
             problems=sorted(problems, key=lambda item: (_PROBLEM_ORDER[item.kind], item.where)),
         )
+
+    def _newest_unplaced(self, out_of_place: set[str]) -> dict[str, str]:
+        """The listed corrections that hold the newest fields of an entry in place, with its id."""
+        last: dict[str, str] = {}
+        for entry_id, kept in self.unplaced.items():
+            in_place = not kept.voided and kept.entry.id not in out_of_place
+            if entry_id in self.refused and in_place and entry_id > kept.since:
+                last[kept.entry.id] = entry_id
+        return {entry_id: corrected for corrected, entry_id in last.items()}
 
     def _leftovers(self, clock: datetime, given: list[str]) -> Iterator[Problem]:
         """The code files with no entry and the temporary files that no write still owns."""
@@ -1369,6 +1432,20 @@ def fold_folder(folder: Folder, clock: datetime) -> State:
 def entries_named(folder: Folder, name: str) -> list[Entry]:
     """The entries in force that a correction written now would name with `name`."""
     return [kept.entry for kept in _Fold(folder).named(name)]
+
+
+def options_answered(folder: Folder, answer: str, code: str, since: str) -> dict[str, str]:
+    """The texts, by label, of the options a corrected answer has to choose from.
+
+    `answer` is the id of an answer in force, `code` the decision its new fields name, and `since`
+    the id of the correction that gives them, not written yet. They are the options the decision
+    had when it was answered; empty when the state lacks it.
+    """
+    fold = _Fold(folder)
+    kept = fold.kept[answer]
+    fold._bind(since, 'answer', {'decision': code}, fold.belongs[kept.since])
+    asked = fold.asked(kept, code, since)
+    return {option['label']: option['text'] for option in asked['options']} if asked else {}
 
 
 def fold(folder: Path, clock: datetime) -> State:

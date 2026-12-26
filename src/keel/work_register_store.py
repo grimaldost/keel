@@ -17,7 +17,7 @@ import time
 import tomllib
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, fields, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -45,6 +45,7 @@ from keel.work_register import (
     is_prefix,
     make_code,
     make_id,
+    options_answered,
     parse_code,
     read_folder,
     written_at,
@@ -165,6 +166,7 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'change_corrected': 'corrected.',
         'change_corrected_entry': 'its entry of {date} was corrected.',
         'happened_on': 'It happened on {date}.',
+        'change_voided_later': 'Voided later.',
         'unlisted_one': '{count} more change in these days',
         'unlisted_many': '{count} more changes in these days',
         'earlier_one': '{count} earlier change',
@@ -177,6 +179,17 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'held_by': 'Held by {ids}.',
         **{f'problem_{kind.key}': text for text, kind in PROBLEMS.items()},
         **{f'repair_{kind.key}': kind.repair for kind in PROBLEMS.values()},
+        # In the place of `repair_names_nothing`, which is for a correction: for a question that is
+        # open or returned, for one that is answered or withdrawn, for an answer or a state, and for
+        # a correction that holds the newest fields of one
+        'repair_names_nothing_question': 'a `correction` with `entry`, whose `replaces` is the '
+        'code of the question, gives it again with `blocks` put right',
+        'repair_names_nothing_settled': 'what it names is put right, as listed for it or from a '
+        'backup; this question and its answer stay',
+        'repair_names_nothing_fact': 'a `correction` voids it; then the fact is recorded again, '
+        'with the fields of its last `correction` when it has one',
+        'repair_names_nothing_correction': 'a `correction` voids it; then what it corrected is '
+        'corrected again, with the same fields and what they name put right',
         # In the place of a repair that records something, while a file cannot be opened
         'repair_after_opening': 'the file that cannot be opened is put right first, and nothing is '
         'recorded for this until then',
@@ -202,6 +215,8 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'are not checked.',
         # What the commands print beside a page
         'program_line': '{program}: {series}; {decisions}',
+        'problems_here_one': '; {count} problem in the register',
+        'problems_here_many': '; {count} problems in the register',
         'nothing_running': 'Nothing running or waiting: {programs}.',
         'no_program': 'The register holds no program yet.',
         'reference': 'Page of {program}: {path} (any code in full: `keel legend <code>`)',
@@ -394,15 +409,21 @@ def _labels(path: Path, key: str, value: Any) -> Mapping[str, str]:
                 'write it on one line: the page gives each label a place inside a line',
             )
         default = DEFAULT_LABELS[name]
+        known = _placeholders(default)
+        # A label for a count of 1 may say it in words.
+        may_go = {('count', '', None)} if name.endswith('_one') else set()
         try:
-            fits = _placeholders(text) <= _placeholders(default)
+            fits = known - may_go <= _placeholders(text) <= known
         except ValueError:
             fits = False
         if not fits:
+            spare = '; `{count}` may be left out' if may_go else ''
             raise _file_error(
                 path,
-                f'`{key}.{name}` has a placeholder its default does not have, or a brace alone',
-                f'use only the placeholders of the default, `{default}`, and double other braces',
+                f'`{key}.{name}` does not have the placeholders of its default, or has a brace '
+                'alone',
+                f'use every placeholder of the default, `{default}`, and no other{spare}; write '
+                'any other brace twice',
             )
     return MappingProxyType({**DEFAULT_LABELS, **value})
 
@@ -477,6 +498,10 @@ class EntryRefusedError(WorkRegisterError):
     """An entry that may not be written: it breaks the format or a rule, or adds a problem."""
 
 
+class ProgramNotOpenError(WorkRegisterError):
+    """The program has no `program` entry that can be read, so it takes no other entry."""
+
+
 @dataclass(frozen=True)
 class Written:
     """An entry in place, with what the run that wrote it had read.
@@ -541,7 +566,7 @@ def write_entry(
         state,
         folder,
     )
-    _check_rules(rules, state, folder, entry)
+    _check_rules(rules, state, folder, entry, clock)
     _check_fold(folder, state, entry, clock)
     path = _put_in_place(root / program, entry, _codes_seen(folder) if coded else None)
 
@@ -636,7 +661,7 @@ def _open_program(
             )
         )
     if not opening and state.program is None:
-        raise WorkRegisterError(
+        raise ProgramNotOpenError(
             format_error(
                 what=f'the program {program} is not open in {root}',
                 why='its folder holds no `program` entry that can be read, and nothing else is '
@@ -675,7 +700,10 @@ def _whole_entry(
     taken = {name: given[name] for name in (*known, *given) if name in given}
     entry = {**head, **{name: taken[name] for name in taken if not _is_given(name, known)}}
     if kind == 'answer':
-        entry |= _option_text(state, entry)
+        code = entry.get('decision')
+        asked = next((item for item in state.decisions if item.code == code), None)
+        options = {item.label: item.text for item in asked.options} if asked else {}
+        entry |= _option_text(options, entry)
     rewritten = entry.get('entry')
     if kind == 'correction' and isinstance(rewritten, dict):
         target = _target(folder, entry.get('replaces'))
@@ -685,7 +713,12 @@ def _whole_entry(
             if target.kind == 'answer':
                 if 'option_text' in rewritten:
                     defects.append('`entry.option_text` is a field the command gives')
-                rewritten = {**rewritten, **_option_text(state, rewritten)}
+                code = rewritten.get('decision')
+                known_code = isinstance(code, str)
+                options = (
+                    options_answered(folder, target.id, code, entry['id']) if known_code else {}
+                )
+                rewritten = {**rewritten, **_option_text(options, rewritten)}
                 entry['entry'] = rewritten
             found = corrected_defects(target.kind, rewritten)
             defects += [f'in `entry`: {defect}' for defect in found]
@@ -699,8 +732,8 @@ def _whole_entry(
     return entry
 
 
-def _option_text(state: State, answer: Mapping[str, Any]) -> dict[str, str]:
-    """The `option_text` of an answer: the text its option has now, for a chosen one.
+def _option_text(options: Mapping[str, str], answer: Mapping[str, Any]) -> dict[str, str]:
+    """The `option_text` of an answer, for a chosen one: the text `options` gives to its label.
 
     An option that is missing, or that the decision lacks, gets a `?`, so that no defect asks the
     session for this field. Such an answer is never written: the format refuses the first, and
@@ -709,9 +742,7 @@ def _option_text(state: State, answer: Mapping[str, Any]) -> dict[str, str]:
     option = answer.get('option')
     if answer.get('outcome') != 'chosen' or option == OTHER:
         return {}
-    asked = next((item for item in state.decisions if item.code == answer.get('decision')), None)
-    options = asked.options if asked else ()
-    return {'option_text': next((item.text for item in options if item.label == option), '?')}
+    return {'option_text': next((text for label, text in options.items() if label == option), '?')}
 
 
 def _target(folder: Folder, replaces: object) -> Entry | None:
@@ -720,13 +751,30 @@ def _target(folder: Folder, replaces: object) -> Entry | None:
     return found[0] if found else None
 
 
-def _check_rules(rules: Rules, state: State, folder: Folder, entry: Mapping[str, Any]) -> None:
+def _check_rules(
+    rules: Rules, state: State, folder: Folder, entry: Mapping[str, Any], clock: datetime
+) -> None:
     """Refuse what the reader would take and a writer may not write."""
     kind, values, own = entry['kind'], entry, entry['id']
+    today = clock.astimezone(UTC).date()
+    for where, dated in (('', entry), ('in `entry`: ', entry.get('entry', {}))):
+        day = dated.get('happened_on')
+        # One day more than the clock's: it may be the next day already where the session is.
+        if day is not None and (date.fromisoformat(day) - today).days > 1:
+            defect = f'{where}`happened_on` is {day}, over one day after today, {today} in UTC'
+            fix = 'write the day the fact happened'
+            if not where:
+                fix += ', or leave `happened_on` out when that is today'
+            raise _refused(kind, [defect], fix)
     if 'entry' in entry:
         target = _target(folder, entry['replaces'])
         if target is not None:
             kind, values, own = target.kind, entry['entry'], target.id
+        for item in state.decisions:
+            if item.id == own and item.standing == 'withdrawn':
+                defect = f'{item.code} was withdrawn, and a withdrawn question is not rewritten'
+                fix = 'record a new `decision` for a new question; the name of this one is free'
+                raise _refused(entry['kind'], [defect], fix)
     if kind == 'decision':
         length, most = _request_chars(values), rules.decision.request_max_chars
         if length > most:
@@ -799,15 +847,44 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
         f'{item.where} would be a problem: {item.detail}' for item in added if item not in own
     ]
     named = next((item for item in state.corrections if item.id == entry.get('replaces')), None)
+    asked = entry.get('entry', {}).get('decision')
     if named:
         fix = 'record the fact again, as a new entry'
         if named.rewrites:
             fix = f'name `{named.target}` in `replaces`'
     elif not own and added[0].kind == NAMES_NOTHING:
-        fix = 'record a `correction` of each entry listed above first, since it names this one'
+        settled = {
+            f'entries/{item.ids[-1]}.json'
+            for item in state.decisions
+            if item.standing in ('answered', 'withdrawn')
+        }
+        if any(item.where in settled for item in added):
+            fix = (
+                'record a new `decision`; this one names a series that was voided, so it does not '
+                'wait for an answer again'
+            )
+        else:
+            fix = 'record a `correction` of each entry listed above first, since it names this one'
+            if any('-correction-' in item.where for item in added):
+                fix += (
+                    '; for the file of a `correction`, a `correction` of the question it rewrote, '
+                    'by its code'
+                )
+    elif added[0].kind == NAMES_NOTHING and asked and asked not in added[0].about:
+        # The question is there, so it is the option that it lacks.
+        fix = 'name an option that question has now'
+        if _was_with(folder, state, entry['replaces'], asked):
+            fix = 'name an option the question had when it was answered'
     else:
         fix = _FOLD_FIXES.get(added[0].kind, 'correct what is listed above')
     raise _refused(entry['kind'], defects, fix)
+
+
+def _was_with(folder: Folder, state: State, answer: str, code: str) -> bool:
+    """Whether an answer in force named that decision in any of the fields it has had."""
+    given = {answer, *(item.id for item in state.corrections if item.target == answer)}
+    fields = [file.entry.fields for file in folder.files if file.entry and file.entry.id in given]
+    return any(item.get('entry', item).get('decision') == code for item in fields)
 
 
 # Codes, the time of an id, and the files

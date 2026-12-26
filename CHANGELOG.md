@@ -46,6 +46,24 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   and `keel legend` now say in one line on standard error that a register has problems, with the
   command that lists them; no exit code changes for it.
 
+### Fixed
+
+- **The work register, after a first independent reading** (consumer-affecting). `keel record` now
+  refuses with exit 1 a new text for a withdrawn question and a `happened_on` more than one day
+  after the clock's day in UTC. A correction of an answer keeps the text the owner chose when the
+  question was rewritten since, and a correction that only changes the words of a listed problem is
+  no longer refused. When the program is not open, `keel record` says on standard error that it has
+  problems; and it renders the page before it prints. On the page, the line of an answer or a state
+  that was voided later says so, a question that blocks only closed series does not count as
+  blocking work, and the repair of an entry that names something the state lacks no longer says to
+  void a question. `keel status` with no program counts the problems of each program and never calls
+  one that has any idle. A label in `register.toml` that leaves out a placeholder of its default is
+  refused, and the commands then exit 2; a label for a count of one may leave out `{count}`. A
+  question keeps its latest text and its answer when the file of a series it blocks is damaged, and
+  the problem is listed by the file that gave that text. A series that only answered or withdrawn
+  questions block can be voided. The repair of a damaged file starts with a backup, and one that
+  records a fact again says with which fields, also for a correction that moved an answer.
+
 ## [0.28.0] - 2026-12-26
 
 ### Changed

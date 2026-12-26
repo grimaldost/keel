@@ -69,12 +69,15 @@ Every text field is a single line that is not blank. Only `words` may have sever
 lengths are counted in characters. An optional field with nothing to say is left out.
 
 A field is plain prose, and the status page prints it as it was written, without escaping it. A
-viewer that renders the page reads a leading `#` or a `<name>` in a field as markup.
+viewer that renders the page reads a leading `#` or a `<name>` in a field as markup, and a code
+fence or an HTML comment that a field opens and does not close hides what follows it. A control
+character in a field is written to the page as given.
 
 A question needs a `decision` entry when it blocks a series, when it leaves something exposed
 while it waits, or when the session may end before the answer comes. A go-ahead asked and answered
 in one exchange needs none. The owner's words live in one place: where a document of the program
-already holds them, the answer carries `words_at`; otherwise it carries `words`.
+already holds them, the answer carries `words_at`; otherwise it carries `words`. keel does not check
+that an answer's words are the owner's; `by` says who recorded them.
 
 An example:
 
@@ -135,13 +138,14 @@ The command adds `schema`, `id`, `kind`, `program`, the code of a series or a de
 `--by` or from the input. `--from -` reads standard input. The command prints the entry's id, its
 code and its path, and for a chosen answer the text of the option, so that a wrong label shows.
 
-Then it renders [the status page](#the-status-page) of the program again. For a decision, and for a
-correction that gives one a new text, it prints the decision as the page prints it in full: the
-session pastes that into its message to the owner. The last line is the reference line of the page.
+Before it prints anything, it renders [the status page](#the-status-page) of the program again, so
+the page holds the entry even when the output is cut short. For a decision, and for a correction
+that gives one a new text, it also prints the decision as the page prints it in full: the session
+pastes that into its message to the owner. The last line is the reference line of the page.
 
 An entry that breaks the format is refused, and so is one that would add a problem to the program
-or make a listed one larger, such as a third entry under a code that two already hold. Four rules
-are checked only here:
+or make a listed one larger, such as a third entry under a code that two already hold. Six rules are
+checked only here:
 
 - The text of a decision is not longer than `decision.request_max_chars`: its context, example,
   terms, options, the reason of its recommendation, its risk and `if_it_waits`, added up.
@@ -151,6 +155,10 @@ are checked only here:
   `planned`.
 - The code of a `term` does not have the shape of the register's own codes, and is not the prefix of
   the program.
+- A `happened_on`, also the one in the `entry` of a correction, is at most one day after the day of
+  the clock in UTC.
+- A decision whose latest answer is `withdrawn` takes no `correction` with `entry`. A new question
+  is a new decision.
 
 The exit code is 0 once the entry is in place, 1 when the entry is refused, and 2 when the command
 cannot run; with 1 and 2 no entry was written. A failure after the entry is in place prints a
@@ -188,7 +196,11 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   stands and the earlier one stays in the history. What was chosen is shown in the words the
   answer holds, not in those the decision has now.
 - **The option of an answer** is checked against the decision as it stood when the answer was
-  written, so rewriting a question makes no earlier answer a problem.
+  written, so rewriting a question makes no earlier answer a problem. A correction that leaves the
+  answer with the same decision is checked against that same text, and `keel record` takes the
+  `option_text` from it. A correction that moves the answer to another decision is checked against
+  that one as it stands when the correction is written, and one that takes it back to a decision it
+  was with before, against the text that decision had then.
 - **A returned decision** is open again once a later correction replaces its text. Until then it
   still blocks the series it names.
 - **A correction without `entry`** voids what it names. The entry leaves the state. Its code stays
@@ -199,15 +211,28 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   one common field it may carry is `happened_on`, and without it the date stays as it was. The
   latest correction of an entry wins. A decision whose latest answer is `chosen` takes none: a new
   question is a new decision.
+- **A correction with `entry` that names something the state lacks** is a problem, and what it
+  would have changed stays as it was. A decision is the exception: it takes its new text also when
+  a series in its `blocks` is lacking, and the problem is then listed by the file of the correction.
 - **An entry that names one that was voided** names something the state lacks, and is a problem
-  too. Before a series or a decision is voided, void the entries that name it.
+  too. Before a series or a decision is voided, void the entries that name it. A decision that is
+  answered or withdrawn is no problem because of a series that was voided, so a series that only
+  such decisions block can be voided as it is. It is listed while the series is lacking for another
+  reason, such as a damaged file. Once the series is voided, such a decision does not wait for an
+  answer again: `keel record` refuses what would open it, and the question is asked as a new
+  decision. For example, `PARSE-D1` is answered and blocks `PARSE-S1`, which is then voided. When
+  the owner sends the question back, `keel record` refuses the `returned` answer, and the session
+  records the question again as a new `decision`, such as `PARSE-D2`.
 - **A code that two entries hold** stands for the first of them until one is voided. A correction
   then has to name the id. The same goes when one of the two, or each of them, cannot be read.
 - **What an entry names by a code** (the decision of an answer, the series of a `state` entry, the
   series a decision blocks) is the entry that held the code when it was written. It never passes to
   another one with the same code: an answer to one question never becomes the answer to another.
-  When that entry cannot be read, or none held the code yet, it names something the state lacks,
-  whatever is recorded later. A correction with `entry` keeps this for a code it repeats.
+  The exception is two folders merged by hand. When two entries already held the code, the first
+  one gets what names it, even if that was written for the second and every file can be read.
+  When the entry that held the code cannot be read, or none held it yet, it names something the
+  state lacks, whatever is recorded later. A correction with `entry` keeps this for a code it
+  repeats.
 - **What a correction names by a code** is also the one entry that held it when the correction was
   written. An entry recorded later under the same code changes nothing in it.
 
@@ -222,16 +247,21 @@ about and its repair. One cause can list more than one problem: an answer to a d
 cannot be read is a problem as well. What was moved or covered by hand may not be found at all; the
 end of this section says when, and when a printed repair is the wrong thing to do.
 
+The reader looks at the files in `entries/`, at the names in `codes/` that are codes of the program,
+and at temporary files. Any other file in the program's folder or in `codes/` is not listed.
+
 `keel record`, `keel status` and `keel legend` say in one line on standard error that a program has
-problems, how many, and that `keel status PROGRAM` lists them. A problem changes no exit code.
+problems, how many, and that `keel status PROGRAM` lists them. `keel record` says it also when it
+refuses the entry, and when it exits 2 because the program is not open. A problem changes no exit
+code.
 
 | Problem | What the reader does | Repair |
 |---|---|---|
 | a file in `entries/` that cannot be opened | tries it again for a quarter of a second, then leaves it out | the operator fixes its permissions |
-| a file that is not UTF-8 or not valid JSON | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
-| a `schema` or a `kind` this keel does not know | leaves it out | a newer keel, which may have written it; or a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
-| a missing, unknown, over-long or multi-line field, or a value the format does not take | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
-| an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
+| a file that is not UTF-8 or not valid JSON | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
+| a `schema` or a `kind` this keel does not know | leaves it out | a newer keel, which may have written it; or the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
+| a missing, unknown, over-long or multi-line field, or a value the format does not take | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
+| an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | a code held by two entries | keeps both, marked, each with its id | a `correction` voids one of them, named by its id; a series or a decision is then recorded again and takes a new code |
 | an entry that names a series, a decision, an option or an entry the state lacks | keeps it out of its place; a decision stays among the decisions, without the series it cannot block | a `correction` voids it, also when it is itself a `correction` |
 | a `correction` with `entry` written while the latest answer of the decision it names was `chosen` | keeps the decision as it was answered | a `correction` voids it |
@@ -241,6 +271,24 @@ problems, how many, and that `keel status PROGRAM` lists them. A problem changes
 | a program folder with no `program` entry the reader accepts | lists the folder | the program is recorded; when its first file is among the problems, a `correction` then voids that file |
 | a file in `entries/` whose name does not end in `.json` | leaves it out | the operator takes it out of the folder |
 
+For an entry that names something the state lacks, the table has the repair of a `correction` that
+voids, or that names in `replaces` what the state lacks. The page prints another one for the others:
+
+- **a decision that is open or returned**: a `correction` with `entry`, whose `replaces` is the code
+  of the question, gives it again with `blocks` put right. The question stays on the page. The file
+  listed is the one that gave the question the text it has now, which may be a `correction`;
+- **a decision that is answered or withdrawn**: what it names is put right, as listed for it or from
+  a backup. The question and its answer stay, and nothing is recorded for them. When the file of a
+  series is put back, or voided because there is no backup, the decision is listed no more;
+- **an `answer` or a `state`**: a `correction` voids it; then the fact is recorded again, with the
+  fields of its last `correction` when it has one. That `correction` may be listed as a problem too,
+  and it still holds them;
+- **a `correction` with `entry` of an `answer` or a `state` that is in its place**, such as one that
+  moved an answer to a decision whose file was lost: a `correction` voids it; then what it corrected
+  is corrected again, with the same fields and what they name put right. Until then the answer or
+  the `state` stands as it did before. Of several such corrections of one entry only the last has
+  this repair, and none has it once a later one took effect.
+
 While a file in `entries/` cannot be opened, put that right before anything else. The file may hold
 what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
 to have none. A `correction` recorded then would void something sound, and nothing undoes it. In
@@ -249,7 +297,7 @@ file comes first.
 
 A temporary file is any file whose name starts with a dot, in `entries/` or in the program's
 folder. A code file or a temporary file younger than one minute belongs to a write in progress and
-is not a problem.
+is not a problem. Do not void such a code: the entry that arrives would be voided with it.
 
 A file left out may still show which entry it was, by an id anywhere in its name or by the `id` in
 its text. A **copy** is a file left out that shows in this way the id of an entry that can be read,
@@ -260,9 +308,9 @@ text show two ids and neither entry can be read, the name counts.
 When the entry's own file is damaged, that file and any copy of it are one entry that cannot be
 read. If one of them still shows the code, the code is known with that file, and is not listed a
 second time as a code with no entry. The code of a `term` is known in this way only while the file
-is still a JSON object. A correction without `entry` that names the entry's id, or its code when no
-other entry holds it, voids the entry with all its files. A damaged `program` entry holds the
-prefix in the same way.
+is a JSON object that still shows that it is a term and which code it has. A correction without
+`entry` that names the entry's id, or its code when no other entry holds it, voids the entry with
+all its files. A damaged `program` entry holds the prefix in the same way.
 
 A file that does not show which entry it was holds no code. Only a correction that names the file
 clears it.
@@ -271,14 +319,16 @@ There is a limit when two entries were recorded with one code, as when two sessi
 at the same moment, when two folders are merged by hand, or when a voided label is recorded again.
 Some file then says which of the two was meant: that of one of them, of a correction that voided
 one, or of a correction that rewrote an entry that names one. If that file cannot be read or hides
-the code, what named one entry may be taken as naming the other.
+the code, what named one entry may be taken as naming the other. After two folders were merged by
+hand this happens even when every file can be read: an answer, a `state` or a `blocks` that names
+the code goes to the first entry that holds it. A `correction` has to name the id.
 
 In the same way, a correction may take effect that was refused only because of what a damaged entry
 said, such as the rewrite of a question already answered. That holds also when the damaged entry
 stood behind another one that is now listed, and when the correction was voided meanwhile.
 
-The damaged file is listed in each case. Put that file right, from a backup for example, or record
-its fact again, before you go on.
+A damaged file is listed in each case. Put that file back from a backup, or without one void it and
+record its fact again, before you go on.
 
 **When not to follow a printed repair.** The repairs are for a file that was damaged or that a
 stopped writer left. keel cannot tell when a whole file was put in the wrong place by hand, and
@@ -306,20 +356,22 @@ edits that file: the next render replaces it. The page has these parts, and leav
 with nothing under it:
 
 1. **The title and a short list**: how many series are in each state, how many decisions wait and
-   how many of them block a series, how many problems there are, the date of the newest entry, and
-   when the page was made.
+   how many of them block work, how many problems there are, the date of the newest entry, and when
+   the page was made. A decision blocks work when at least one of the series in its `blocks` is
+   neither done nor dropped.
 2. **What it is**: the program's summary and the document that governs it.
 3. **Now**: each series that is `active` or `waiting`, with the date its state began, its latest
    entry, and the decisions it waits on. An `active` series is marked when no entry that names it
    (its own, one of its states, a decision that blocks it) is dated within `page.quiet_days` days.
-4. **Waiting for you**: the open decisions. Those that block a series come first, then those with a
+4. **Waiting for you**: the open decisions. Those that block work come first, then those with a
    `risk`, then the others, and inside each group the one asked first. The first
    `page.full_decisions` are printed in full and the rest in one line each. The decisions the owner
    returned are listed apart, because they wait for a new text and not for him. A decision first
    asked more than `page.stale_days` days ago is marked in each of these forms.
 5. **Changed**: one line for each entry written in the last `page.changed_window_days` days, today
-   included, the newest first, and a count of the others. `term` entries are neither listed nor
-   counted. With a window of 0 days only the count is printed.
+   included, the newest first, and a count of the others. The line of an `answer` or a `state` that
+   a later correction voided says so at its end. `term` entries are neither listed nor counted. With
+   a window of 0 days only the count is printed.
 6. **Next and closed**: the planned series, and how many are done and dropped.
 7. **Problems**, when there are any, each with its file or code and its repair.
 
@@ -330,8 +382,10 @@ without a Markdown viewer.
 
 `keel status PROGRAM --all` prints a long form and writes nothing: every open decision in full,
 every change, and every series with its state. `keel status` alone prints a few lines for each
-program: how many series run and how many decisions wait, those decisions, and the series that went
-quiet. A program with nothing running or waiting is only named, in the last line.
+program: how many series are active, waiting, planned and done, how many decisions wait and, when
+there are any, how many problems there are; then the open decisions, the returned ones, and the
+series that went quiet. A program is only named, in the last line, when it has no active, waiting or
+planned series, no open or returned decision, and no problem.
 
 The output of `keel status PROGRAM` and of `keel record` ends with a **reference line**: the
 program, the path of its page, and the command that prints a code in full. A session puts that line
@@ -356,7 +410,8 @@ page can be behind for these reasons only:
 
 `keel legend CODE...` prints what each code stands for, whatever its state. A code is one the
 register gave, the prefix of a program, or a label with a `term` entry, which is looked for in
-every program:
+every program. It is looked for exactly as given, in the same case: `parse-d3` is not `PARSE-D3`.
+What is printed depends on what the code stands for:
 
 - **A decision**: its text as the page prints it in full, how it stands, and each of its answers
   with the owner's words or the place that holds them.
@@ -372,12 +427,17 @@ the id of the entry and not the one of the correction. When more than one progra
 a term, each is printed with its program. The dates are those of the page: the date of the entry, at
 `page.utc_offset`. The output ends with the reference line of each program it showed.
 
-A code whose entry cannot be read is not said to be missing, but for one case. It is printed with
-the file that holds it. When a code was given out and no file shows it, the line names the files of
-its kind that cannot be opened, or says that the write may be in progress, or, once the code is
-listed as a problem, gives the repair. The one case is a `term` whose file cannot be opened or is no
-longer JSON: a term has no file in `codes/`, so nothing shows its code, `keel legend` says that the
-register does not hold it, and `--for` does not find it.
+A code whose entry cannot be read is not said to be missing while something still shows the code. It
+is printed with the file that holds it. When a code was given out and no file shows it, the line
+names the files of its kind that cannot be opened, or says that the write may be in progress, or,
+once the code is listed as a problem, gives the repair. When another entry that can be read has the
+same code, the legend prints that one and does not say that a second one cannot be read; the
+problems list the file.
+
+Nothing shows the code of a `term` when its file cannot be opened, is no longer a JSON object, or no
+longer shows that it is a term or which code it has, because a term has no file in `codes/`. `keel
+legend` then says that the register does not hold the code, and `--for` does not find it. The code of
+a series or a decision is said to be missing in this way only when its file in `codes/` is gone too.
 
 `keel legend --for FILE` reads a text, such as a report or a message, and prints one line for each
 code the text cites: the code, its name, and how it stands. `--for -` reads standard input. The
@@ -443,12 +503,14 @@ A rule the file does not set keeps its default:
 
 A number is a whole number, 0 or more. An offset is a sign, hours from `00` to `23`, a colon and
 minutes from `00` to `59`. `[page.labels]` sets the labels it names and leaves the others in
-English; [the labels](#the-labels) are listed below. A label is one line. It may use only the
-placeholders its default has, such as `{count}`, and writes any other brace twice.
+English; [the labels](#the-labels) are listed below. A label is one line. It has every placeholder
+of its default, such as `{date}`, and no other, and writes any other brace twice. One exception: a
+label whose key ends in `_one` may leave out `{count}`.
 
-Either file is TOML in UTF-8. A file with an unknown key, a wrong or missing `schema`, or a value
-of the wrong type is refused with the file named: every register command then exits 2, and none
-writes anything.
+Either file is TOML in UTF-8. A file with an unknown key, a wrong or missing `schema`, a value of
+the wrong type or a label that breaks these rules is refused with the file named: every register
+command then exits 2, and none writes anything. A broken symbolic link in the place of either file
+counts as an absent file.
 
 ### The labels
 
@@ -479,7 +541,7 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `dropped_many` | `{count} dropped` | the same |
 | `decisions_one` | `{count} decision waits for you` | the open decisions |
 | `decisions_many` | `{count} decisions wait for you` | the same |
-| `blocking_one` | `, {count} blocks work` | after them, those that block a series |
+| `blocking_one` | `, {count} blocks work` | after them, those that block work |
 | `blocking_many` | `, {count} block work` | the same |
 | `returned_one` | `; {count} was returned and is being rewritten` | after them, the returned ones |
 | `returned_many` | `; {count} were returned and are being rewritten` | the same |
@@ -550,6 +612,7 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `change_corrected` | `corrected.` | a correction with `entry` |
 | `change_corrected_entry` | `its entry of {date} was corrected.` | the same, of a `state` or an `answer` |
 | `happened_on` | `It happened on {date}.` | after a change that happened on another day than the day of writing |
+| `change_voided_later` | `Voided later.` | at the end of the line of an `answer` or a `state` that a later correction voided |
 | `unlisted_one` | `{count} more change in these days` | the changes of the window that `page.changed_max_lines` leaves out |
 | `unlisted_many` | `{count} more changes in these days` | the same |
 | `earlier_one` | `{count} earlier change` | the changes before the window |
@@ -558,6 +621,10 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `closed` | `` Done: {done}. Dropped: {dropped}. `{command}` lists them. `` | the paragraph under the planned series |
 | `problem` | `` `{where}`: {problem}. Repair: {repair}. `` | a line of the problems |
 | `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names |
+| `repair_names_nothing_question` | `` a `correction` with `entry`, whose `replaces` is the code of the question, gives it again with `blocks` put right `` | in place of `repair_names_nothing`, for a decision that is open or returned |
+| `repair_names_nothing_settled` | `what it names is put right, as listed for it or from a backup; this question and its answer stay` | the same, for a decision that is answered or withdrawn |
+| `repair_names_nothing_fact` | `` a `correction` voids it; then the fact is recorded again, with the fields of its last `correction` when it has one `` | the same, for an `answer` or a `state` |
+| `repair_names_nothing_correction` | `` a `correction` voids it; then what it corrected is corrected again, with the same fields and what they name put right `` | the same, for a `correction` that holds the newest fields of an `answer` or a `state` |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
 | `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id |
 | `stands` | `How it stands: {text}` | the legend: a series or a decision in full |
@@ -576,6 +643,8 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `looked_for_many` | `Looked for the codes of {programs} and for {count} terms. Other labels are not checked.` | the same |
 | `looked_for_nothing` | `Looked for no code, because the register holds no program. Labels are not checked.` | the same, in a register with no program |
 | `program_line` | `{program}: {series}; {decisions}` | a program in the list `keel status` prints |
+| `problems_here_one` | `; {count} problem in the register` | after it, the count of the problems, when there is one |
+| `problems_here_many` | `; {count} problems in the register` | the same |
 | `nothing_running` | `Nothing running or waiting: {programs}.` | the last line of that list |
 | `no_program` | `The register holds no program yet.` | in place of the list when it is empty |
 | `reference` | `` Page of {program}: {path} (any code in full: `keel legend <code>`) `` | the reference line |
@@ -675,11 +744,16 @@ machine that holds the folder.
 
 `keel status PROGRAM` lists each problem of the program with its file or code and its repair; the
 [table above](#problems-and-their-repairs) has the repair of every kind. Do not edit or delete an
-entry file, a damaged one included. There are three kinds of repair:
+entry file, a damaged one included, except to put it back as it was. There are four kinds of repair:
 
-- **By a later entry**, for almost every problem: a session records a `correction` that names the
-  damaged file, the entry or the code, and then records the fact again when it was lost.
-  `keel legend CODE` prints the ids of the entries behind a code.
+- **By the operator, from a backup**: the first one for a damaged file. The operator puts the file
+  back as it was, and what named its entry is right again.
+- **By a later entry**, for a damaged file without a backup and for almost every other problem: a
+  session records a `correction` that names the damaged file, the entry or the code, and then
+  records the fact again when it was lost. When the fact had been corrected, the fields to record
+  are those of its last `correction`. Several answers of one question that are recorded again are
+  recorded in the order they had, since the last one stands. `keel legend CODE` prints the ids of
+  the entries behind a code.
 - **By the operator, on permissions**: a file that cannot be opened needs the rights described
   under the second account above.
 - **By the operator, on leftovers**: a temporary file, whose name starts with a dot, is left by a
