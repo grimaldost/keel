@@ -622,10 +622,8 @@ def test_a_code_that_a_damaged_file_shows_too_is_named_by_an_id(tmp_path):
 
 def test_a_correction_keeps_the_code_it_cleared_when_another_voids_the_same_code(tmp_path):
     program = _small(tmp_path, ('program', 'mistake'))
-    series = _small_entries()['mistake']
-    damaged = _write(
-        program, {**series, 'schema': 'work-register/v2'}, stem=_late('series', 1)['id']
-    )
+    fields = {'code': 'PARSE-S2', 'name': 'Linter', 'summary': 'a linter.'}
+    damaged = _write(program, {**_late('series', 1, **fields), 'schema': 'work-register/v2'})
     clears = _write(program, _late('correction', 2, replaces=damaged, reason='Damaged.'))
     voids = _write(program, _late('correction', 3, replaces='PARSE-S2', reason='It is a task.'))
 
@@ -635,6 +633,349 @@ def test_a_correction_keeps_the_code_it_cleared_when_another_voids_the_same_code
     about = {change.entry.id: (change.code, change.name) for change in state.changes}
     assert about[clears] == ('PARSE-S2', None)
     assert about[voids] == ('PARSE-S2', 'Printer')
+
+
+# A code is held by entries, never by files
+
+FIRST = _small_entries()['decision']['id']
+
+
+def _damage(program: Path, entry_id: str) -> str:
+    """Cut the end of an entry's file; its id and its code can still be read."""
+    path = program / 'entries' / f'{entry_id}.json'
+    path.write_bytes(path.read_bytes().removesuffix(b'}\n'))
+    return entry_id
+
+
+def _duplicate(program: Path, entry_id: str, name: str = '') -> str:
+    """Copy an entry's file, as a file manager does; the stem of the copy."""
+    path = program / 'entries' / (name or f'{entry_id} - Copy.json')
+    path.write_bytes((program / 'entries' / f'{entry_id}.json').read_bytes())
+    return path.stem
+
+
+def _second_question(program: Path, minute: int) -> str:
+    entry = _entry('decision', minute, code='PARSE-D1', name='Publish today', **QUESTION)
+    return _write(program, entry)
+
+
+def _voided_by(minute: int, name: str) -> dict:
+    return _entry('correction', minute, replaces=name, reason='Asked by mistake.')
+
+
+def test_copies_change_nothing_and_leave_no_trace_once_they_are_voided(tmp_path):
+    # Every correction here names a code that one entry held.
+    program, _ = _asked(tmp_path, RETURNED)
+    _rewrite(program, 21, context='A better text.')
+    _write(program, _entry('decision', 22, code='PARSE-D2', name='The licence', **QUESTION))
+    _write(program, _voided_by(23, 'PARSE-D2'))
+    _write(program, _entry('state', 24, **{**WAITING, 'series': 'PARSE-S1'}))
+    before = work_register.fold(program, NOW)
+    assert before.problems == []
+    assert [(item.context, item.standing) for item in before.decisions] == [
+        ('A better text.', 'open')
+    ]
+    assert [item.code for item in before.voided] == ['PARSE-D2']
+
+    entry_ids = sorted(path.stem for path in (program / 'entries').iterdir())
+    copies = [_duplicate(program, entry_id) for entry_id in entry_ids]
+    beside = work_register.fold(program, NOW)
+    assert _wheres(beside) == copies
+    assert replace(beside, problems=[]) == before
+
+    voids = [
+        _write(program, _late('correction', minute, replaces=copy, reason='A copy.'))
+        for minute, copy in enumerate(copies, start=1)
+    ]
+    after = work_register.fold(program, NOW)
+    changes = tuple(change for change in after.changes if change.entry.id not in voids)
+    corrections = tuple(item for item in after.corrections if item.id not in voids)
+    assert replace(after, changes=changes, corrections=corrections) == before
+
+
+def test_a_code_names_the_entry_that_can_be_read_beside_its_copy(tmp_path):
+    program, _ = _asked(tmp_path)
+    copy = _duplicate(program, FIRST)
+    _void(program, 'PARSE-D1')
+
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == [copy]
+    assert state.decisions == ()
+    assert [(item.code, item.entry) for item in state.voided] == [('PARSE-D1', FIRST)]
+
+
+def test_the_id_of_a_voided_entry_does_not_name_a_copy_of_it(tmp_path):
+    program, _ = _asked(tmp_path)
+    _write(program, _voided_by(20, FIRST))
+    again = _write(program, _voided_by(21, FIRST))
+    _write(program, _voided_by(22, again))
+    before = work_register.fold(program, NOW)
+    assert before.problems == []
+
+    _duplicate(program, FIRST)
+    _duplicate(program, FIRST, f'{FIRST}.txt')
+
+    state = work_register.fold(program, NOW)
+    assert len(state.problems) == 2
+    assert replace(state, problems=[]) == before
+
+
+@pytest.mark.parametrize('beside', ['nothing', 'a sound copy', 'a damaged copy'])
+@pytest.mark.parametrize('named', ['PARSE-D1', FIRST], ids=['by its code', 'by its id'])
+def test_an_entry_and_its_copies_are_one_that_cannot_be_read(tmp_path, beside, named):
+    program, answers = _asked(tmp_path, RETURNED)
+    rewrite = _rewrite(program, 21, context='A better text.')
+    files = [FIRST]
+    if beside == 'a sound copy':
+        files.append(_duplicate(program, FIRST))
+    _damage(program, FIRST)
+    if beside == 'a damaged copy':
+        files.append(_duplicate(program, FIRST))
+
+    state = work_register.fold(program, NOW)
+    assert sorted(_wheres(state)) == sorted([*files, *answers, rewrite])
+    assert state.decisions == ()
+    assert [item.code for item in state.unreadable] == ['PARSE-D1']
+
+    _void(program, named)
+    state = work_register.fold(program, NOW)
+    assert _wheres(state) == [*answers, rewrite]
+    assert state.unreadable == ()
+    assert [(item.code, item.reason) for item in state.voided] == [
+        ('PARSE-D1', 'Recorded by mistake.')
+    ]
+
+
+def test_an_entry_is_not_voided_while_another_file_of_it_is_left(tmp_path):
+    program, _ = _asked(tmp_path)
+    _damage(program, FIRST)
+    copy = _duplicate(program, FIRST)
+    _write(program, _late('correction', 1, replaces=copy, reason='A copy.'))
+
+    state = work_register.fold(program, NOW)
+    assert _wheres(state) == [FIRST]
+    assert state.voided == ()
+
+    _void(program, FIRST)
+    state = work_register.fold(program, NOW)
+    assert state.problems == []
+    assert [item.reason for item in state.voided] == ['Recorded by mistake.']
+
+
+@pytest.mark.parametrize('damaged', ['first', 'second'])
+def test_a_code_held_by_one_readable_entry_and_one_that_is_not(tmp_path, damaged):
+    program, between = _asked(tmp_path, RETURNED)
+    second = _second_question(program, 30)
+    after = _write(program, _entry('answer', 40, decision='PARSE-D1', **RETURNED))
+    by_code = _write(program, _voided_by(41, 'PARSE-D1'))
+    lost = _damage(program, FIRST if damaged == 'first' else second)
+
+    state = work_register.fold(program, NOW)
+
+    told = [(item.id, [answer.id for answer in item.answers]) for item in state.decisions]
+    if damaged == 'first':
+        assert told == [(second, [])]
+        assert _wheres(state) == [lost, *between, after, by_code]
+    else:
+        assert told == [(FIRST, [*between, after])]
+        assert _wheres(state) == [lost, by_code]
+    assert 'name an id' in state.problems[-1].detail
+
+
+def test_a_code_held_by_two_readable_entries(tmp_path):
+    program, between = _asked(tmp_path, RETURNED)
+    second = _second_question(program, 30)
+    after = _write(program, _entry('answer', 40, decision='PARSE-D1', **RETURNED))
+    by_code = _write(program, _voided_by(41, 'PARSE-D1'))
+
+    state = work_register.fold(program, NOW)
+    assert [(item.id, len(item.answers)) for item in state.decisions] == [(FIRST, 2), (second, 0)]
+    assert _wheres(state) == ['PARSE-D1', by_code]
+    assert 'name an id' in state.problems[-1].detail
+
+    _void(program, FIRST)
+    state = work_register.fold(program, NOW)
+    assert [(item.id, len(item.answers)) for item in state.decisions] == [(second, 0)]
+    assert _wheres(state) == [*between, after, by_code]
+
+
+@pytest.mark.parametrize('later', ['a copy', 'a readable entry', 'a damaged entry'])
+def test_an_old_correction_by_code_goes_on_meaning_the_entry_it_named(tmp_path, later):
+    program, _ = _asked(tmp_path)
+    rewrite = _rewrite(program, 20, context='A better text.')
+    if later == 'a copy':
+        listed = [_duplicate(program, FIRST)]
+    else:
+        second = _second_question(program, 30)
+        listed = [_damage(program, second)] if later == 'a damaged entry' else ['PARSE-D1']
+
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == listed
+    assert state.decisions[0].ids == (FIRST, rewrite)
+    assert state.decisions[0].context == 'A better text.'
+
+
+def test_an_old_void_by_code_holds_when_the_file_is_damaged_since(tmp_path):
+    program, _ = _asked(tmp_path)
+    _write(program, _voided_by(20, 'PARSE-D1'))
+    _damage(program, FIRST)
+
+    state = work_register.fold(program, NOW)
+
+    assert state.problems == []
+    assert [(item.code, item.reason) for item in state.voided] == [
+        ('PARSE-D1', 'Asked by mistake.')
+    ]
+
+
+def test_an_old_void_by_label_does_not_clear_a_later_entry(tmp_path):
+    program = _small(tmp_path, ('program', 'term'))
+    first = _small_entries()['term']['id']
+    _write(program, _voided_by(20, 'T-1'))
+    again = _entry('term', 21, code='T-1', name='A rule', where='docs/grammar.md')
+    _write(program, {**again, 'schema': 'work-register/v2'})
+
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == [again['id']]
+    assert state.unreadable == (work_register.Unreadable('T-1', f'entries/{again["id"]}.json'),)
+    assert [change.entry.id for change in state.changes if change.voided] == [first]
+
+
+def test_a_code_held_by_two_entries_that_cannot_be_read(tmp_path):
+    program, _ = _asked(tmp_path)
+    second = _second_question(program, 30)
+    by_code = _write(program, _voided_by(41, 'PARSE-D1'))
+    _damage(program, FIRST)
+    _damage(program, second)
+
+    state = work_register.fold(program, NOW)
+    assert _wheres(state) == [FIRST, second, by_code]
+    assert 'name an id' in state.problems[-1].detail
+
+    for minute, name in enumerate((FIRST, second, by_code), start=1):
+        _write(program, _late('correction', minute, replaces=name, reason='As printed.'))
+    assert work_register.fold(program, NOW).problems == []
+
+
+def test_a_file_that_does_not_say_which_entry_it_was_holds_no_code(tmp_path):
+    program, _ = _asked(tmp_path)
+    (program / 'entries' / 'lost.json').write_bytes(b'{"code": "PARSE-D1", ')
+    (program / 'entries' / 'found.json').write_bytes(b'{"code": "PARSE-D7", ')
+    (program / 'codes' / 'PARSE-D7').touch()
+    late = NOW + timedelta(days=9999)
+
+    # It explains only the code that nothing else does.
+    state = work_register.fold(program, late)
+    assert _wheres(state) == ['found', 'lost']
+    assert state.unreadable == (work_register.Unreadable('PARSE-D7', 'entries/found.json'),)
+
+    for minute, code in enumerate(('PARSE-D1', 'PARSE-D7'), start=1):
+        _write(program, _late('correction', minute, replaces=code, reason='A mistake.'))
+    state = work_register.fold(program, late)
+    assert _wheres(state) == ['found', 'lost']
+    assert state.unreadable == ()
+    assert sorted(item.code for item in state.voided) == ['PARSE-D1', 'PARSE-D7']
+
+
+def _with_a_changed_digit(program: Path, stem: str) -> None:
+    """Make the `id` in a file another valid one, earlier than the one it was."""
+    path = program / 'entries' / f'{stem}.json'
+    raw, wrong = path.read_bytes(), FIRST.replace('T1003', 'T1002')
+    assert wrong != FIRST
+    assert FIRST.encode('ascii') in raw
+    path.write_bytes(raw.replace(FIRST.encode('ascii'), wrong.encode('ascii')))
+
+
+def test_a_damaged_copy_is_known_by_its_name_when_a_digit_of_its_id_changed(tmp_path):
+    program, answers = _asked(tmp_path, RETURNED)
+    _rewrite(program, 21, context='A better text.')
+    before = work_register.fold(program, NOW)
+    copy = _duplicate(program, FIRST)
+    _with_a_changed_digit(program, copy)
+
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == [copy]
+    assert replace(state, problems=[]) == before
+    assert [answer.id for answer in state.decisions[0].answers] == answers
+
+
+@pytest.mark.parametrize('name', ['(1) {}.json', 'Copy of {}.json', '{}.sync-conflict-1.json'])
+def test_a_copy_is_known_by_the_id_anywhere_in_its_name(tmp_path, name):
+    # The first of these names sorts before the original's, the others after it.
+    program, answers = _asked(tmp_path, RETURNED)
+    copy = _duplicate(program, FIRST, name.format(FIRST))
+    _with_a_changed_digit(program, copy)
+    _damage(program, FIRST)
+
+    state = work_register.fold(program, NOW)
+    assert sorted(_wheres(state)) == sorted([FIRST, copy, *answers])
+
+    # The two files are one entry, so its code names it and voids both.
+    _void(program, 'PARSE-D1')
+    state = work_register.fold(program, NOW)
+    assert _wheres(state) == answers
+    assert [item.code for item in state.voided] == ['PARSE-D1']
+
+
+def test_the_prefix_names_a_program_entry_that_cannot_be_read(tmp_path):
+    program = _small(tmp_path, ('program', 'series'))
+    first = _small_entries()['program']['id']
+    fields = {'name': 'New name', 'summary': 'a parser.', 'governed_by': 'docs/brief.md'}
+    rewrite = _entry('correction', 20, replaces='PARSE', reason='A new name.', entry=fields)
+    _write(program, rewrite)
+    _damage(program, first)
+
+    state = work_register.fold(program, NOW)
+    assert _wheres(state) == [first, rewrite['id'], 'PARSE']
+
+    # The repair of the table: the program is recorded, then its first file is voided.
+    second = _write(program, _program(1, 'Second name'))
+    by_prefix = _write(program, _late('correction', 2, replaces='PARSE', reason='Damaged.'))
+    state = work_register.fold(program, NOW)
+    assert state.program is not None
+    assert state.program.id == second
+    assert _wheres(state) == [first, rewrite['id'], by_prefix]
+    assert 'name an id' in state.problems[-1].detail
+
+    for minute, name in enumerate((first, rewrite['id'], by_prefix), start=3):
+        _write(program, _late('correction', minute, replaces=name, reason='As printed.'))
+    state = work_register.fold(program, NOW)
+    assert state.problems == []
+    assert state.program is not None
+    assert state.program.id == second
+
+
+def test_an_old_void_by_the_prefix_holds_when_the_file_is_damaged_since(tmp_path):
+    program = _small(tmp_path, ('program', 'series'))
+    _write(program, _voided_by(20, 'PARSE'))
+    second = _write(program, _program(1, 'Second name'))
+    _damage(program, _small_entries()['program']['id'])
+
+    state = work_register.fold(program, NOW)
+
+    assert state.problems == []
+    assert state.program is not None
+    assert state.program.id == second
+
+
+def test_a_corrected_answer_stays_with_a_question_that_cannot_be_read(tmp_path):
+    program = _small(tmp_path, ('program', 'series', 'decision'))
+    second = _second_question(program, 15)
+    answer = _write(program, _entry('answer', 20, decision='PARSE-D1', **RETURNED))
+    _write(program, _voided_by(21, FIRST))
+    entry = {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'Qual das duas?'}
+    fields = {'replaces': answer, 'reason': 'A word was missing.', 'entry': entry}
+    rewrite = _write(program, _entry('correction', 22, **fields))
+    before = work_register.fold(program, NOW)
+    _damage(program, FIRST)
+
+    for state in (before, work_register.fold(program, NOW)):
+        assert _wheres(state) == [answer, rewrite]
+        assert [(item.id, item.standing) for item in state.decisions] == [(second, 'open')]
 
 
 # What the state says of a code with no readable entry

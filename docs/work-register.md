@@ -138,13 +138,14 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
 - **An entry that names one that was voided** names something the state lacks, and is a problem
   too. Before a series or a decision is voided, void the entries that name it.
 - **A code that two entries hold** stands for the first of them until one is voided. A correction
-  then has to name the id. The same goes when one of the two is a file that was left out and still
-  shows the code.
+  then has to name the id. The same goes when one of the two, or each of them, cannot be read.
 - **What an entry names by a code** (the decision of an answer, the series of a `state` entry, the
   series a decision blocks) is the entry that held the code when it was written. It never passes to
   another one with the same code: an answer to one question never becomes the answer to another.
-  When no readable entry held the code yet, it names something the state lacks, whatever is
-  recorded later. A correction with `entry` keeps this for a code it repeats.
+  When that entry cannot be read, or none held the code yet, it names something the state lacks,
+  whatever is recorded later. A correction with `entry` keeps this for a code it repeats.
+- **What a correction names by a code** is also the one entry that held it when the correction was
+  written. An entry recorded later under the same code changes nothing in it.
 
 A limit that belongs to the rules of a register, such as the length of a decision's text, is
 checked when an entry is written and never when it is read. The same goes for the note of a
@@ -176,7 +177,26 @@ A temporary file is any file whose name starts with a dot, in `entries/` or in t
 folder. A code file or a temporary file younger than one minute belongs to a write in progress and
 is not a problem.
 
-When a file left out still shows its code, that code is known with the file, and is not listed a
+A file left out may still show which entry it was, by an id anywhere in its name or by the `id` in
+its text. A **copy** is a file left out that shows in this way the id of an entry that can be read,
+such as the `… - Copy.json` a file manager makes. It is listed and changes nothing else: the code
+goes on naming the entry. To clear a copy, name its file in a correction. When the name and the
+text show two ids and neither entry can be read, the name counts.
+
+When the entry's own file is damaged, that file and any copy of it are one entry that cannot be
+read. If one of them still shows the code, the code is known with that file, and is not listed a
 second time as a code with no entry. The code of a `term` is known in this way only while the file
-is still a JSON object. A correction that names the code voids the file, when no other entry
-holds that code.
+is still a JSON object. A correction without `entry` that names the entry's id, or its code when no
+other entry holds it, voids the entry with all its files. A damaged `program` entry holds the
+prefix in the same way.
+
+A file that does not show which entry it was holds no code. Only a correction that names the file
+clears it.
+
+There is a limit when two entries were recorded with one code, as when two sessions record one label
+at the same moment, when two folders are merged by hand, or when a voided label is recorded again:
+if the file of one of them, or of the correction that voided one, cannot be read or hides the code,
+what named one entry may be taken as naming the other. In the same way, a correction that was listed
+only because of what a damaged entry said, such as the rewrite of a question already answered, may
+take effect. The damaged file is listed in each case. Put that file right, from a backup for
+example, or record its fact again, before you go on.

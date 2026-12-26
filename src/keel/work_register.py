@@ -458,14 +458,16 @@ class Entry:
 class EntryFile:
     """One file of `entries/` once read: its entry, or the problem that leaves it out.
 
-    `code` is the code a file left out holds, when it still shows one: that of a series or a
-    decision in its bytes, or that of a term when the file is still a JSON object.
+    The rest is what a file left out still shows. `code` is a code: that of a series or a decision
+    in its bytes, or that of a term when the file is still a JSON object. `ids` are the ids its name
+    holds, then those its bytes show; the fold tells from them which entry the file was.
     """
 
     name: str
     entry: Entry | None = None
     problem: Problem | None = None
     code: str | None = None
+    ids: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -536,6 +538,13 @@ def _code_in(raw: bytes, program: str) -> str | None:
     return None
 
 
+def _ids_in(name: str, raw: bytes = b'') -> tuple[str, ...]:
+    """The ids a file's name holds, anywhere in it, then those its bytes give as `id`."""
+    named = [match[0] for match in _ID.finditer(name)]
+    shown = [match[1].decode('ascii') for match in re.finditer(rb'"id"\s*:\s*"([\w-]+)"', raw)]
+    return tuple(text for text in (*named, *shown) if written_at(text))
+
+
 def read_entry(program: str, name: str, raw: bytes) -> EntryFile:
     """Read the bytes of the file `name` of `entries/`, in the folder of `program`."""
 
@@ -546,7 +555,8 @@ def read_entry(program: str, name: str, raw: bytes) -> EntryFile:
         if found.get('kind') == 'term':
             label = found.get('code')
             code = None if any(_text_defects('code', KINDS['term']['code'], label)) else label
-        return EntryFile(name, problem=Problem(kind, _path(name), detail), code=code)
+        problem = Problem(kind, _path(name), detail)
+        return EntryFile(name, problem=problem, code=code, ids=_ids_in(name, raw))
 
     try:
         found = load_object(raw)
@@ -645,11 +655,12 @@ def read_folder(folder: Path, known: Iterable[EntryFile] = ()) -> Folder:
             files[name] = read_entry(program, name, raw)
         else:
             detail = raw.strerror or type(raw).__name__
-            files[name] = EntryFile(name, problem=Problem(UNOPENED, _path(name), detail))
+            closed = Problem(UNOPENED, _path(name), detail)
+            files[name] = EntryFile(name, problem=closed, ids=_ids_in(name))
     for path in entries:
         if path.suffix != '.json':
             stray = Problem(STRAY_FILE, _path(path.name), 'an entry is a `.json` file')
-            files[path.name] = EntryFile(path.name, problem=stray)
+            files[path.name] = EntryFile(path.name, problem=stray, ids=_ids_in(path.name))
     codes = {path.name: seen for path, seen in _modified(_listed(folder / 'codes'))}
     return Folder(
         program=program,
@@ -847,7 +858,7 @@ class Voided:
 
 @dataclass(frozen=True)
 class Unreadable:
-    """A code whose entry is in a file that was left out."""
+    """A code whose entry cannot be read, with a file left out that shows it."""
 
     code: str
     file: str
@@ -929,8 +940,15 @@ class _Fold:
         self.by_code: dict[str, list[_Kept]] = {}
         self.answers: list[_Kept] = []
         # For the id that gave an entry its fields, the entry behind each code those fields name.
-        self.belongs: dict[str, dict[str, _Kept]] = {}
+        self.belongs: dict[str, dict[str, _Kept | None]] = {}
         self.left_out = [file for file in folder.files if file.problem is not None]
+        self.readable = {file.entry.id for file in folder.files if file.entry is not None}
+        # Which entry each file left out was: one that can be read when it shows its id (a copy),
+        # else the one it is named after, since one changed byte can make another valid id.
+        self.own_id = {
+            file.name: next((i for i in file.ids if i in self.readable), next(iter(file.ids), None))
+            for file in self.left_out
+        }
         self.corrections: dict[str, Correction] = {}
         self.refused: dict[str, Problem] = {}
         self.voided: dict[str, Voided] = {}
@@ -953,16 +971,17 @@ class _Fold:
         self._bind(entry.id, entry.kind, entry.fields, {})
 
     def _bind(
-        self, since: str, kind: str, fields: Mapping[str, Any], earlier: Mapping[str, _Kept]
+        self, since: str, kind: str, fields: Mapping[str, Any], earlier: Mapping[str, _Kept | None]
     ) -> None:
         """Tie each code these fields name to the entry that holds it now, as they are written.
 
-        `earlier` is what the fields they replace were tied to, which a code they keep stays tied
-        to. A code with no entry behind it is tied to nothing, and no later entry changes that.
+        A code with no readable entry behind it is tied to None, and no later entry changes that.
+        `earlier` is what the fields they replace were tied to: a code they keep stays as it was.
         """
         held_by, codes = _codes_named(kind, fields)
-        found = {code: earlier.get(code) or self._first(code, held_by) for code in codes}
-        self.belongs[since] = {code: kept for code, kept in found.items() if kept}
+        self.belongs[since] = {
+            code: earlier[code] if code in earlier else self._first(code, held_by) for code in codes
+        }
 
     # What an entry names
 
@@ -980,14 +999,27 @@ class _Fold:
         programs = [kept for kept in self.kept.values() if kept.entry.kind == 'program']
         return [*(kept for kept in programs if not kept.voided), *self._holders(code)]
 
+    def _unread(self, code: str, before: str | None = None) -> set[str]:
+        """The ids of the entries that hold a code and cannot be read, whatever files each has.
+
+        A code is held by entries, never by files. A copy of an entry that can be read holds none,
+        nor does a file that does not say which entry it was. A `program` entry holds the prefix,
+        which its file does not show as a code. With `before`, only the entries written before that
+        id count.
+        """
+        found = set()
+        for file in self.left_out:
+            own_id = self.own_id[file.name]
+            if own_id is None or own_id in self.readable or (before and own_id >= before):
+                continue
+            if file.code == code or (code == self.folder.program and '-program-' in own_id):
+                found.add(own_id)
+        return found
+
     def _first(self, code: str, kind: str) -> _Kept | None:
-        """The first entry that holds a code now; None too when that one is in a file left out."""
+        """The first entry that holds a code now; None too when that one cannot be read."""
         holder = self._holder(code, kind)
-        if holder and any(
-            file.code == code and file.name < holder.entry.id for file in self.left_out
-        ):
-            return None
-        return holder
+        return None if holder and self._unread(code, holder.entry.id) else holder
 
     def _target(self, since: str, code: str) -> _Kept | None:
         """The entry a code stands for in the fields given by `since`, None when the state lacks it.
@@ -1013,8 +1045,8 @@ class _Fold:
                         else f' that an entry other than `{other.entry.id}` held'
                     )
                 found.append(lacking)
-        if kind == 'answer' and not found and fields['outcome'] == 'chosen':
-            target = self.belongs[since][fields['decision']]
+        target = self._target(since, fields['decision']) if kind == 'answer' else None
+        if target and fields['outcome'] == 'chosen':
             labels = [option['label'] for option in target.fields_at(since)['options']]
             if fields['option'] not in (*labels, OTHER):
                 name = _quoted(fields['option'])
@@ -1036,9 +1068,7 @@ class _Fold:
         replaces, rewritten = entry.fields['replaces'], entry.fields.get('entry')
         by_id = self.kept.get(replaces)
         named = [by_id] if by_id and not by_id.voided else self._named(replaces)
-        # A file left out that shows the same code holds it as well as a readable entry does.
-        shown = [file for file in self.left_out if file.code == replaces]
-        if len(named) + len(shown) > 1:
+        if len(named) + len(self._unread(replaces, entry.id)) > 1:
             self._refuse(entry, NAMES_NOTHING, f'two entries hold {_quoted(replaces)}: name an id')
         elif named:
             if rewritten is None:
@@ -1088,20 +1118,30 @@ class _Fold:
     def _clear(self, entry: Entry) -> bool:
         """Void what holds no place in the state; False when nothing has that name.
 
-        That is a correction listed as a problem, a file left out (by its stem or by the code it
-        holds) or a code with no entry.
+        That is a correction listed as a problem, an entry that cannot be read (by its id or its
+        code, with all its files), one file left out (by its stem) or a code with no entry. The id
+        of an entry that can be read names that entry alone, and none of its copies.
         """
         replaces = entry.fields['replaces']
         if replaces in self.refused:
             del self.refused[replaces]
             self._accept(entry, replaces)
             return True
+        if replaces in self.readable:
+            return False
+        ids = {replaces, *self._unread(replaces, entry.id)}
         files = [
-            file for file in self.left_out if replaces in (PurePosixPath(file.name).stem, file.code)
+            file
+            for file in self.left_out
+            if self.own_id[file.name] in ids or PurePosixPath(file.name).stem == replaces
         ]
         if files:
+            shown = {file.code: self.own_id[file.name] for file in files if file.code}
+            held = {code: own_id for code, own_id in shown.items() if own_id in self._unread(code)}
             self.left_out = [file for file in self.left_out if file not in files]
-            code = next((file.code for file in files if file.code), None)
+            # An entry with another file left is not voided yet, and neither is its code.
+            rest = {self.own_id[file.name] for file in self.left_out}
+            code = next((code for code, own_id in held.items() if own_id not in rest), None)
         elif replaces in self.folder.codes and replaces not in self.voided:
             code = replaces
         else:
@@ -1163,11 +1203,14 @@ class _Fold:
             ids = ' and '.join(f'`{kept.entry.id}`' for kept in self._holders(code))
             problems.append(Problem(CODE_HELD_TWICE, code, f'held by {ids}'))
 
-        unreadable = {
-            file.code: Unreadable(file.code, _path(file.name))
-            for file in self.left_out
-            if file.code and not self._holders(file.code)
-        }
+        unreadable: dict[str, Unreadable] = {}
+        for file in self.left_out:
+            if file.code and not self._holders(file.code):
+                held, own_id = self._unread(file.code), self.own_id[file.name]
+                # A file that does not say which entry it was explains a code nothing else does.
+                last = own_id is None and not held and file.code not in self.voided
+                if own_id in held or last:
+                    unreadable[file.code] = Unreadable(file.code, _path(file.name))
         voided = [
             item
             for code, item in self.voided.items()
