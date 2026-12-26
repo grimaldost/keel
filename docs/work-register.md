@@ -133,8 +133,9 @@ The command adds `schema`, `id`, `kind`, `program`, the code of a series or a de
 `--by` or from the input. `--from -` reads standard input. The command prints the entry's id, its
 code and its path, and for a chosen answer the text of the option, so that a wrong label shows.
 
-An entry that breaks the format is refused, and so is one with which the program would have a
-problem it does not have now. Four rules are checked only here:
+An entry that breaks the format is refused, and so is one that would add a problem to the program
+or make a listed one larger, such as a third entry under a code that two already hold. Four rules
+are checked only here:
 
 - The text of a decision is not longer than `decision.request_max_chars`: its context, example,
   terms, options, the reason of its recommendation, its risk and `if_it_waits`, added up.
@@ -148,9 +149,20 @@ The exit code is 0 once the entry is in place, 1 when the entry is refused, and 
 cannot run; with 1 and 2 no entry was written. A failure after the entry is in place prints a
 warning with the entry's id and still exits 0: do not record that fact again.
 
+An entry is checked against all the others. When one of their files cannot be opened, the command
+tries it again for up to two seconds and then exits 2 with the file named. Only a `correction`
+without `entry` that names that very file is written all the same; any other entry waits until the
+file can be opened.
+
 Several sessions may write to one program at once. A code goes to the one that creates its file,
 and an entry appears whole, by one move. A write that is stopped halfway may leave a code with no
 entry or a temporary file, which the reader lists [with their repair](#problems-and-their-repairs).
+A write that goes on more than a minute after it took its code, on a machine that slept for
+example, removes what it made and exits 2, since another session may have voided the code by then.
+
+An `id` is always later than that of every entry its writer had read. A damaged file counts by its
+name until a correction voids it. If the name of a file holds the last time a date can have, no
+entry can follow it, and the command exits 2 with the file named until it is voided.
 
 ## How the entries are read
 

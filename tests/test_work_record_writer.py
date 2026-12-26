@@ -4,14 +4,15 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
-from keel import cli
-from keel.work_register import NAMES_NOTHING, fold, read_folder
+from keel import cli, work_register_store
+from keel.work_register import CODE_HELD_TWICE, NAMES_NOTHING, fold, read_folder
 from keel.work_register_store import (
     EntryRefusedError,
     WorkRegisterError,
@@ -55,6 +56,14 @@ class Writer:
         before = sorted(self.root.rglob('*'))
         with pytest.raises(EntryRefusedError) as found:
             self.write(kind, fields)
+        assert sorted(self.root.rglob('*')) == before
+        return str(found.value)
+
+    def cannot_run(self, kind: str, fields: dict) -> str:
+        before = sorted(self.root.rglob('*'))
+        with pytest.raises(WorkRegisterError) as found:
+            self.write(kind, fields)
+        assert not isinstance(found.value, EntryRefusedError)
         assert sorted(self.root.rglob('*')) == before
         return str(found.value)
 
@@ -176,22 +185,6 @@ def test_a_program_is_not_voided(writer: Writer) -> None:
     assert 'give the `correction` an `entry`' in message
 
 
-def test_a_problem_told_in_other_words_refuses_no_entry(writer: Writer) -> None:
-    # The copied question names two series; once the first exists, its problem names one.
-    copied = '20261225T204000500Z-decision-00000000'
-    writer.put(copied, code='PARSE-D1', blocks=['PARSE-S1', 'PARSE-S7'], **DECISION)
-    (writer.folder / 'codes').mkdir()
-    (writer.folder / 'codes' / 'PARSE-S7').touch()
-    before = fold(writer.folder, writer.clock).problems
-
-    writer.put('20261225T204000600Z-series-00000000', code='PARSE-S1', **_series('Tokenizer'))
-    void = {'replaces': 'PARSE-S1', 'reason': 'Copied by mistake.'}
-    writer.write('correction', void)
-
-    after = fold(writer.folder, writer.clock).problems
-    assert [item.kind for item in after] == [item.kind for item in before] == [NAMES_NOTHING]
-
-
 @pytest.mark.parametrize('target', ['nothing', 'the-correction'])
 def test_new_fields_for_what_has_none_are_refused(writer: Writer, target: str) -> None:
     writer.write('decision', DECISION)
@@ -230,7 +223,196 @@ def test_kind_is_refused_in_the_input(writer: Writer) -> None:
     assert '`kind`' in writer.refused('series', {**_series('Tokenizer'), 'kind': 'series'})
 
 
+def test_an_option_that_is_missing_is_the_one_field_asked_for(writer: Writer) -> None:
+    writer.write('decision', DECISION)
+    answer = {name: value for name, value in CHOSEN.items() if name != 'option'}
+
+    message = writer.refused('answer', answer)
+
+    assert '`option` is missing' in message
+    assert 'option_text' not in message
+
+
+def test_the_program_is_corrected_by_its_prefix(writer: Writer) -> None:
+    fields = {'replaces': 'PARSE', 'reason': 'A new name.', 'entry': {**PROGRAM, 'name': 'New'}}
+    writer.write('correction', fields)
+
+    program = fold(writer.folder, writer.clock).program
+    assert program is not None
+    assert program.name == 'New'
+
+
+# What makes a listed problem larger is a new problem
+
+
+def test_a_label_that_two_terms_hold_takes_no_third(writer: Writer) -> None:
+    term = {'code': 'G-14', 'name': 'Trailing comma rule', 'where': 'docs/grammar.md'}
+    writer.write('term', term)
+    writer.put('20261225T204001500Z-term-00000000', **term)
+
+    assert 'G-14' in writer.refused('term', term)
+
+
+def test_one_of_three_holders_of_a_label_can_be_voided(writer: Writer) -> None:
+    term = {'code': 'G-14', 'name': 'Trailing comma rule', 'where': 'docs/grammar.md'}
+    first = writer.write('term', term)
+    for digits in ('00000000', '00000001'):
+        writer.put(f'20261225T204001500Z-term-{digits}', **term)
+
+    writer.write('correction', {'replaces': first.id, 'reason': 'Recorded twice.'})
+
+    (problem,) = fold(writer.folder, writer.clock).problems
+    assert problem.kind == CODE_HELD_TWICE
+    assert len(problem.about) == 2
+
+
+def test_a_second_missing_name_in_one_entry_is_a_new_problem(writer: Writer) -> None:
+    writer.write('series', _series('Tokenizer'))
+    writer.write('series', _series('Emitter'))
+    writer.write('decision', {**DECISION, 'blocks': ['PARSE-S1', 'PARSE-S2']})
+    # A writer that had not read the question yet.
+    void = {'replaces': 'PARSE-S1', 'reason': 'Recorded by mistake.'}
+    writer.put('20261225T204004000Z-correction-00000000', **void)
+    assert [item.kind for item in fold(writer.folder, NOW).problems] == [NAMES_NOTHING]
+
+    assert 'PARSE-S2' in writer.refused('correction', {**void, 'replaces': 'PARSE-S2'})
+
+
 # What cannot run
+
+
+def _hold(monkeypatch: pytest.MonkeyPatch, held: Path, seconds: float = 3600) -> None:
+    """Refuse every open of one entry file for that long, as a program that holds it does."""
+    real, until = Path.read_bytes, time.monotonic() + seconds
+
+    def read_bytes(path: Path) -> bytes:
+        if path == held and time.monotonic() < until:
+            raise PermissionError(13, 'held by another program', str(path))
+        return real(path)
+
+    monkeypatch.setattr(Path, 'read_bytes', read_bytes)
+
+
+@pytest.mark.parametrize('held', ['program', 'decision', 'correction', 'answer'])
+def test_nothing_is_checked_against_a_program_that_was_not_read_whole(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch, held: str
+) -> None:
+    rewrite = {'replaces': 'PARSE-D1', 'reason': 'Plain words.', 'entry': DECISION}
+    writer.write('decision', DECISION)
+    if held in ('correction', 'answer'):
+        writer.write('answer', {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'What?'})
+        writer.write('correction', rewrite)
+    if held == 'answer':
+        writer.write('answer', CHOSEN)
+    path = sorted((writer.folder / 'entries').glob(f'*-{held}-*.json'))[-1]
+    # Each would be accepted, and wrongly, if the held file were left out.
+    kind, fields = {
+        'program': ('program', PROGRAM),
+        'decision': ('decision', DECISION),
+        'correction': ('answer', CHOSEN),
+        'answer': ('correction', rewrite),
+    }[held]
+    monkeypatch.setattr(work_register_store, 'HELD_SECONDS', 0.1)
+    _hold(monkeypatch, path)
+
+    assert path.name in writer.cannot_run(kind, fields)
+
+
+def test_a_file_that_another_writer_is_moving_is_waited_for(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _hold(monkeypatch, writer.write('decision', DECISION).path, seconds=1)
+
+    assert writer.write('answer', CHOSEN).option_text == 'The old one.'
+
+
+def test_a_file_that_cannot_be_opened_can_be_voided_by_its_name(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = writer.write('decision', DECISION)
+    monkeypatch.setattr(work_register_store, 'HELD_SECONDS', 0.1)
+    _hold(monkeypatch, held.path)
+    void = {'replaces': held.id, 'reason': 'It cannot be read.'}
+
+    assert held.path.name in writer.cannot_run('correction', {**void, 'entry': DECISION})
+    writer.write('correction', void)
+
+    assert fold(writer.folder, writer.clock).problems == []
+
+
+def test_a_name_with_the_last_time_there_is_stops_the_write_until_it_is_voided(
+    writer: Writer,
+) -> None:
+    last = '99991231T235959999Z-state-00000000'
+    (writer.folder / 'entries' / f'{last}.json').write_bytes(b'{')
+
+    assert f'{last}.json' in writer.cannot_run('decision', DECISION)
+
+    writer.write('correction', {'replaces': last, 'reason': 'A damaged file.'})
+    assert writer.write('decision', DECISION).id.startswith('20261225T')
+    assert fold(writer.folder, writer.clock).problems == []
+
+
+def _refuse_moves(monkeypatch: pytest.MonkeyPatch) -> None:
+    def replace(source: Path, _target: Path) -> None:
+        raise PermissionError(13, 'held by another program', str(source))
+
+    monkeypatch.setattr(os, 'replace', replace)
+    monkeypatch.setattr(work_register_store, 'HELD_SECONDS', 0.1)
+
+
+def test_a_program_that_was_not_written_leaves_no_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _refuse_moves(monkeypatch)
+    writer = Writer(tmp_path / 'data' / 'register')
+
+    writer.cannot_run('program', PROGRAM)
+
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_a_program_that_was_not_written_leaves_the_folders_it_found(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (writer.root / 'EMIT').mkdir()
+    _refuse_moves(monkeypatch)
+
+    with pytest.raises(WorkRegisterError, match='no entry was written'):
+        write_entry(writer.root, 'EMIT', 'program', PROGRAM, by='a session', clock=NOW)
+
+    assert list((writer.root / 'EMIT').iterdir()) == []
+
+
+def _age(code: Path) -> None:
+    taken = time.time() - 61
+    os.utime(code, (taken, taken))
+
+
+@pytest.mark.parametrize('stalled_at', ['the-flush', 'a-try-of-the-move'])
+def test_a_writer_that_stalled_for_a_minute_does_not_move_its_entry(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch, stalled_at: str
+) -> None:
+    # By then the reader lists the code as left behind, and another session may have voided it.
+    code = writer.folder / 'codes' / 'PARSE-D1'
+    writer.write('series', _series('Tokenizer'))
+    real_fsync, tries = os.fsync, []
+
+    def fsync(descriptor: int) -> None:
+        real_fsync(descriptor)
+        if stalled_at == 'the-flush':
+            _age(code)
+
+    def replace(source: Path, _target: Path) -> None:
+        tries.append(source)
+        _age(code)
+        raise PermissionError(13, 'held by another program', str(source))
+
+    monkeypatch.setattr(os, 'fsync', fsync)
+    monkeypatch.setattr(os, 'replace', replace)
+
+    assert 'no entry was written' in writer.cannot_run('decision', DECISION)
+    assert len(tries) == (0 if stalled_at == 'the-flush' else 1)
 
 
 def test_a_missing_register_is_told_from_a_program_that_is_not_open(tmp_path: Path) -> None:

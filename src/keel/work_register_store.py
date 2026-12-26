@@ -6,6 +6,7 @@ are the one declaration of each rule: its key, its type and its default. `write_
 entry and puts it in its program's folder.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -25,6 +26,7 @@ from keel.work_register import (
     ANSWERED_REWRITTEN,
     CODE_HELD_TWICE,
     COMMON_FIELDS,
+    IN_PROGRESS_SECONDS,
     KINDS,
     NAMES_NOTHING,
     NO_PROGRAM,
@@ -34,6 +36,7 @@ from keel.work_register import (
     Folder,
     State,
     corrected_defects,
+    entries_named,
     entry_defects,
     fold_folder,
     is_prefix,
@@ -360,14 +363,16 @@ def write_entry(
                 fix=f'use one of {", ".join(KINDS)}',
             )
         )
+    # What a correction without `entry` voids. It may be a file nothing can be read from.
+    voids = fields.get('replaces') if kind == 'correction' and 'entry' not in fields else None
     rules = read_rules(root)
-    folder, state = _open_program(root, program, kind, clock)
+    folder, state = _open_program(root, program, kind, voids, clock)
     coded = _is_given('code', KINDS[kind])
     number = _next_number(program, kind, _codes_seen(folder)) if coded else None
     entry = _whole_entry(
         {
             'schema': SCHEMA,
-            'id': make_id(kind, _time_after(folder, clock), secrets.token_hex(4)),
+            'id': make_id(kind, _time_after(folder, state, voids, clock), secrets.token_hex(4)),
             'kind': kind,
             'program': program,
             # Another writer may take this code first: the one given is known once it is taken.
@@ -392,7 +397,9 @@ def _is_given(name: str, table: Mapping[str, Any]) -> bool:
     return name in table and table[name].given
 
 
-def _open_program(root: Path, program: str, kind: str, clock: datetime) -> tuple[Folder, State]:
+def _open_program(
+    root: Path, program: str, kind: str, voids: object, clock: datetime
+) -> tuple[Folder, State]:
     """The program's folder and its state, once it is known that it can take an entry of `kind`."""
     opening = kind == 'program'
     if not is_prefix(program):
@@ -423,7 +430,7 @@ def _open_program(root: Path, program: str, kind: str, clock: datetime) -> tuple
             )
         )
     try:
-        folder = read_folder(root / program)
+        folder = read_folder(root / program, patience=HELD_SECONDS)
     except OSError as exc:
         raise WorkRegisterError(
             format_error(
@@ -432,6 +439,16 @@ def _open_program(root: Path, program: str, kind: str, clock: datetime) -> tuple
                 fix='make the folder readable and writable by this account',
             )
         ) from exc
+    if folder.unopened and not (voids and f'{voids}.json' in folder.unopened):
+        raise WorkRegisterError(
+            format_error(
+                what=f'no entry was written: {", ".join(sorted(folder.unopened))} in '
+                f'{root / program / "entries"} cannot be opened',
+                why='an entry is checked against all the others, and what these hold is not known',
+                fix='close the program that holds the file or make it readable by this account, '
+                'and run the command again',
+            )
+        )
     state = fold_folder(folder, clock)
     if opening and state.program is not None:
         raise EntryRefusedError(
@@ -485,7 +502,7 @@ def _whole_entry(
         entry |= _option_text(state, entry)
     rewritten = entry.get('entry')
     if kind == 'correction' and isinstance(rewritten, dict):
-        target = _target(folder, state, entry.get('replaces'))
+        target = _target(folder, entry.get('replaces'))
         if target is None:
             defects.append('`entry` rewrites nothing: `replaces` names no entry that has fields')
         else:
@@ -509,32 +526,29 @@ def _whole_entry(
 def _option_text(state: State, answer: Mapping[str, Any]) -> dict[str, str]:
     """The `option_text` of an answer: the text its option has now, for a chosen one.
 
-    An option the decision lacks gets its own label, only so that the format finds the answer
-    whole: folding the program with that answer then refuses it.
+    An option that is missing, or that the decision lacks, gets a `?`, so that no defect asks the
+    session for this field. Such an answer is never written: the format refuses the first, and
+    folding the program with the answer refuses the second.
     """
     option = answer.get('option')
-    if answer.get('outcome') != 'chosen' or not isinstance(option, str) or option == OTHER:
+    if answer.get('outcome') != 'chosen' or option == OTHER:
         return {}
     asked = next((item for item in state.decisions if item.code == answer.get('decision')), None)
-    texts = {item.label: item.text for item in asked.options} if asked else {}
-    return {'option_text': texts.get(option, option)}
+    options = asked.options if asked else ()
+    return {'option_text': next((item.text for item in options if item.label == option), '?')}
 
 
-def _target(folder: Folder, state: State, replaces: object) -> Entry | None:
-    """The entry whose fields a correction may replace, by its id or by the code it holds."""
-    entries = {file.entry.id: file.entry for file in folder.files if file.entry}
-    held = {item.code: item.id for item in (*state.series, *state.decisions, *state.terms)}
-    if not isinstance(replaces, str):
-        return None
-    found = entries.get(replaces) or entries.get(held.get(replaces, ''))
-    return found if found and found.kind != 'correction' else None
+def _target(folder: Folder, replaces: object) -> Entry | None:
+    """The entry whose fields a correction may replace; the fold refuses a name two entries hold."""
+    found = entries_named(folder, replaces) if isinstance(replaces, str) else []
+    return found[0] if found else None
 
 
 def _check_rules(rules: Rules, state: State, folder: Folder, entry: Mapping[str, Any]) -> None:
     """Refuse what the reader would take and a writer may not write."""
     kind, values, own = entry['kind'], entry, entry['id']
     if 'entry' in entry:
-        target = _target(folder, state, entry['replaces'])
+        target = _target(folder, entry['replaces'])
         if target is not None:
             kind, values, own = target.kind, entry['entry'], target.id
     if kind == 'decision':
@@ -588,12 +602,16 @@ _FOLD_FIXES: Mapping[str, str] = MappingProxyType(
 
 
 def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: datetime) -> None:
-    """Refuse an entry with which the program would have a problem it does not have now."""
+    """Refuse an entry that would add a problem to the program, or make one it has larger."""
     name = f'{entry["id"]}.json'
     after = fold_folder(folder.with_entry(name, _encoded(entry)), clock)
-    # One problem may be told in other words after an entry that leaves it there.
-    known = {(problem.kind, problem.where) for problem in state.problems}
-    added = [item for item in after.problems if (item.kind, item.where) not in known]
+    # The words of a problem may change with an entry that leaves it there or makes it smaller.
+    known = {(problem.kind, problem.where): problem.about for problem in state.problems}
+    added = [
+        item
+        for item in after.problems
+        if (item.kind, item.where) not in known or item.about - known[item.kind, item.where]
+    ]
     if not added:
         return
     own = [item for item in added if item.where.endswith(name)]
@@ -652,11 +670,34 @@ def take_code(folder: Path, kind: str, known: Iterable[str]) -> str:
             return code
 
 
-def _time_after(folder: Folder, clock: datetime) -> datetime:
-    """The clock, or one millisecond after the newest entry when the clock is behind it."""
-    times = (written_at(file.name.removesuffix('.json')) for file in folder.files)
-    newest = max((found for found in times if found), default=None)
-    return clock if newest is None else max(clock, newest + timedelta(milliseconds=1))
+def _time_after(folder: Folder, state: State, voids: object, clock: datetime) -> datetime:
+    """The clock, or one millisecond after the newest entry when the clock is behind it.
+
+    A file that was left out counts by its name, for it may be read one day; it counts no more
+    once it is voided, or for the correction that voids it.
+    """
+    times: dict[datetime, str] = {}
+    for file in folder.files:
+        stem = file.name.removesuffix('.json')
+        gone = file.problem and (file.problem not in state.problems or stem == voids)
+        written = None if gone else written_at(stem)
+        if written is not None:
+            times[written] = file.name
+    if not times:
+        return clock
+    newest = max(times)
+    try:
+        return max(clock, newest + timedelta(milliseconds=1))
+    except OverflowError as exc:
+        raise WorkRegisterError(
+            format_error(
+                what=f'no entry was written: {times[newest]} in {folder.program} holds the last '
+                'time there is',
+                why='a new entry sorts after every other one, and nothing sorts after that file',
+                fix='when the file is listed as a problem, record a `correction` whose `replaces` '
+                'is its name without `.json`; otherwise the operator takes it out of the folder',
+            )
+        ) from exc
 
 
 def _encoded(entry: Mapping[str, Any]) -> bytes:
@@ -669,24 +710,43 @@ def _put_in_place(folder: Path, entry: dict[str, Any], codes: Iterable[str] | No
     `codes` are those already read, for a kind that takes one: the code taken is put in `entry`.
     """
     entries = folder / 'entries'
+    code_file: Path | None = None
     path = entries / f'{entry["id"]}.json'
     temporary = entries / f'.{entry["id"]}.tmp'
+    folders: list[Path] = []
     made: list[Path] = []
+
+    def move() -> None:
+        # Judged at each try: a machine that slept may wake up between two of them.
+        if code_file and time.time() - code_file.stat().st_mtime >= IN_PROGRESS_SECONDS:
+            raise _StalledError(
+                f'the write took over {IN_PROGRESS_SECONDS} seconds, after which its code is '
+                'listed as left behind and another session may have voided it'
+            )
+        os.replace(temporary, path)
+
     try:
-        entries.mkdir(parents=True, exist_ok=True)
+        _make_folders(entries, folders)
         if codes is not None:
             entry['code'] = take_code(folder, entry['kind'], codes)
-            made.append(folder / 'codes' / entry['code'])
+            code_file = folder / 'codes' / entry['code']
+            made.append(code_file)
         with temporary.open('xb') as handle:
             made.append(temporary)
             handle.write(_encoded(entry))
             handle.flush()
             os.fsync(handle.fileno())
-        _insist(lambda: os.replace(temporary, path))
-    except OSError as exc:
+        _insist(move)
+    except (OSError, _StalledError) as exc:
         left = [str(item) for item in reversed(made) if not _removed(item)]
+        for made_folder in reversed(folders):
+            # One that holds something by now belongs to another writer too.
+            with contextlib.suppress(OSError):
+                made_folder.rmdir()
         kept = f'; {" and ".join(left)} could not be removed' if left else ''
         fix = 'check that this account can write there and that no program holds the files'
+        if isinstance(exc, _StalledError):
+            fix = 'keep the machine awake'
         if left:
             fix += '; what was left is listed as a problem after a minute, with its repair'
         raise WorkRegisterError(
@@ -697,6 +757,25 @@ def _put_in_place(folder: Path, entry: dict[str, Any], codes: Iterable[str] | No
             )
         ) from exc
     return path
+
+
+class _StalledError(Exception):
+    """A write that took so long that its code may no longer be its own."""
+
+
+def _make_folders(folder: Path, made: list[Path]) -> None:
+    """Create `folder` and the ones above it that are missing, adding to `made` those it created."""
+    missing = [folder]
+    for above in folder.parents:
+        if above.exists():
+            break
+        missing.append(above)
+    for item in reversed(missing):
+        try:
+            item.mkdir()
+        except FileExistsError:
+            continue
+        made.append(item)
 
 
 def _insist(act: Callable[[], object]) -> None:
