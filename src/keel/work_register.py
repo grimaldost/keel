@@ -705,8 +705,12 @@ class Recorded:
 
     def day(self, zone: tzinfo) -> date:
         """The date of the entry: the day it happened when it says so, else the day of writing."""
+        return self.happened_on or self.written_day(zone)
+
+    def written_day(self, zone: tzinfo) -> date:
+        """The day of writing."""
         try:
-            return self.happened_on or self.written.astimezone(zone).date()
+            return self.written.astimezone(zone).date()
         except OverflowError:
             # The first or the last day of the calendar, which the offset would leave.
             return self.written.date()

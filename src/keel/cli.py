@@ -6,7 +6,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -49,14 +49,20 @@ from keel.vocabulary import (
     resolve,
     user_file,
 )
-from keel.work_register import KINDS, load_object
+from keel.work_register import KINDS, EntryFile, fold, fold_folder, is_prefix, load_object
 from keel.work_register_store import (
+    PAGE_FILE,
     EntryRefusedError,
+    Refresh,
+    Rules,
     WorkRegisterError,
     Written,
+    read_rules,
+    refresh_page,
     resolve_root,
     write_entry,
 )
+from keel.work_status import StatusPage, overview
 
 app = typer.Typer(
     no_args_is_help=True,
@@ -977,13 +983,49 @@ def _read_fields(source: str) -> dict[str, Any]:
 
 
 def _show_written(written: Written) -> None:
-    """What `keel record` says and does once the entry is in place."""
+    """What `keel record` says and does once the entry is in place.
+
+    The output ends with what a session puts in its message: a decision as the page prints it in
+    full, and the reference line.
+    """
     typer.echo(f'recorded: {written.id}')
     if written.code:
         typer.echo(f'code: {written.code}')
     typer.echo(f'path: {written.path}')
     if written.option_text:
         typer.echo(f'option: {written.option_text}')
+    clock = datetime.now(UTC)
+    folder = written.root / written.folder.program
+    try:
+        done = _refresh(folder, written.rules, clock, written.folder.files)
+        state, failure = done.state, done.failure
+    except OSError as exc:
+        # The folder cannot be listed now; what this run read still has the text to print.
+        state, failure = fold_folder(written.folder, clock), str(exc)
+    page = StatusPage(state, written.rules, clock)
+    # A correction may have given a decision its new text: that is printed as well.
+    for decision in state.decisions:
+        if written.id in decision.ids:
+            typer.echo(f'\n{page.decision_in_full(decision)}\n')
+    typer.echo(page.reference(folder / PAGE_FILE))
+    if failure is not None:
+        typer.echo(_not_refreshed(folder, failure, written.id), err=True)
+
+
+def _refresh(
+    folder: Path, rules: Rules, clock: datetime, known: Iterable[EntryFile] = ()
+) -> Refresh:
+    """Render the status page of a program into its folder."""
+    return refresh_page(folder, lambda state: StatusPage(state, rules, clock).page(), clock, known)
+
+
+def _not_refreshed(folder: Path, failure: str, entry: str | None = None) -> str:
+    """The one warning of a page that may be behind the register."""
+    after = f' after the entry {entry} was written' if entry else ''
+    return (
+        f'WARN: {folder / PAGE_FILE} was not refreshed{after} ({failure}). What was recorded is '
+        f'safe; `keel status {folder.name}` renders the page again.'
+    )
 
 
 @app.command('record')
@@ -1000,7 +1042,10 @@ def record_cmd(
         None, '--by', metavar='TEXT', help='Who writes the entry; wins over `by` in the input.'
     ),
 ) -> None:
-    """Write one entry of a program's work register, and print its id, its code and its path."""
+    """Write one entry of a program's work register, and print its id, its code and its path.
+
+    The program's status page is rendered again, and a decision is printed as the page has it.
+    """
     try:
         root = resolve_root()
         fields = _read_fields(source)
@@ -1027,7 +1072,9 @@ def _warn_after_entry(written: Written, exc: Exception) -> None:
         sys.stdout = open(os.devnull, 'w', encoding='utf-8')
     with contextlib.suppress(OSError):
         typer.echo(
-            f'WARN: the entry {written.id} was written; a later step failed: {exc}', err=True
+            f'WARN: the entry {written.id} was written; a later step failed, so the page of its '
+            f'program may not be refreshed: {exc}',
+            err=True,
         )
 
 
@@ -1065,6 +1112,96 @@ def bind_check_cmd(bindings: Path) -> None:
 def budget_drift_cmd(series: Path, actuals: Path) -> None:
     """Flag wave cost drift past the threshold."""
     _emit(lambda: check_budget_drift(series, actuals))
+
+
+def _open_register() -> tuple[Path, Rules]:
+    """The root of the work register and its rules; exit 2 when a command cannot read them."""
+    try:
+        root = resolve_root()
+        rules = read_rules(root)
+    except WorkRegisterError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=2) from exc
+    if not root.is_dir():
+        typer.echo(
+            format_error(
+                what=f'{root}: there is no work register here',
+                why='the folder is created by the first program recorded in it, and none was',
+                fix='record a program, or point KEEL_WORK_REGISTER at the register you mean',
+            )
+        )
+        raise typer.Exit(code=2)
+    return root, rules
+
+
+def _program_folder(root: Path, program: str) -> Path:
+    """The folder of a program of the register; exit 2 when the register has none of that name."""
+    # The shape first: a file system that ignores case would find `PARSE` under `parse`.
+    if not is_prefix(program) or not (root / program).is_dir():
+        typer.echo(
+            format_error(
+                what=f'{program}: not a program of the work register at {root}',
+                why='a program is named by its prefix, which is also the name of its folder there',
+                fix='run `keel status` to see the programs, or record this one first',
+            )
+        )
+        raise typer.Exit(code=2)
+    return root / program
+
+
+@app.command('status')
+def status_cmd(
+    program: str | None = typer.Argument(
+        None, help='The prefix of a program, such as PARSE; default: every program, in short.'
+    ),
+    everything: bool = typer.Option(
+        False,
+        '--all',
+        help='Print every open decision in full, every change and every series; write nothing.',
+    ),
+) -> None:
+    """Show from the work register what runs, what waits for the owner and what changed.
+
+    With a program, its status page is rendered, written as STATUS.md in its folder and printed.
+    """
+    if everything and program is None:
+        typer.echo(
+            format_error(
+                what='--all needs a program',
+                why='it prints the long form of the page of one program',
+                fix='name the program, as in `keel status PARSE --all`',
+            )
+        )
+        raise typer.Exit(code=2)
+    root, rules = _open_register()
+    clock = datetime.now(UTC)
+    try:
+        if program is None:
+            folders = sorted(path for path in root.iterdir() if is_prefix(path.name))
+            states = [fold(path, clock) for path in folders if path.is_dir()]
+            typer.echo(overview(states, rules, clock), nl=False)
+            return
+        folder = _program_folder(root, program)
+        if everything:
+            page = StatusPage(fold(folder, clock), rules, clock)
+            text, failure = page.long_form(), None
+        else:
+            done = _refresh(folder, rules, clock)
+            page = StatusPage(done.state, rules, clock)
+            text, failure = done.text, done.failure
+    except OSError as exc:
+        typer.echo(
+            format_error(
+                what=f'the work register at {root} cannot be read ({exc})',
+                why='a page made from a part of the entries would hide the rest',
+                fix='give this account the right to read the folder and what is in it',
+            )
+        )
+        raise typer.Exit(code=2) from exc
+    typer.echo(text)
+    typer.echo(page.reference(folder / PAGE_FILE))
+    if failure is not None:
+        typer.echo(_not_refreshed(folder, failure), err=True)
 
 
 @app.command('init')

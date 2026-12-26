@@ -133,6 +133,10 @@ The command adds `schema`, `id`, `kind`, `program`, the code of a series or a de
 `--by` or from the input. `--from -` reads standard input. The command prints the entry's id, its
 code and its path, and for a chosen answer the text of the option, so that a wrong label shows.
 
+Then it renders [the status page](#the-status-page) of the program again. For a decision, and for a
+correction that gives one a new text, it prints the decision as the page prints it in full: the
+session pastes that into its message to the owner. The last line is the reference line of the page.
+
 An entry that breaks the format is refused, and so is one that would add a problem to the program
 or make a listed one larger, such as a third entry under a code that two already hold. Four rules
 are checked only here:
@@ -232,6 +236,12 @@ end of this section says when, and when a printed repair is the wrong thing to d
 | a program folder with no `program` entry the reader accepts | lists the folder | the program is recorded; when its first file is among the problems, a `correction` then voids that file |
 | a file in `entries/` whose name does not end in `.json` | leaves it out | the operator takes it out of the folder |
 
+While a file in `entries/` cannot be opened, put that right before anything else. The file may hold
+what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
+to have none. A `correction` recorded then would void something sound, and nothing undoes it. In
+that time the page prints, for every problem that is repaired by recording something, that the
+file comes first.
+
 A temporary file is any file whose name starts with a dot, in `entries/` or in the program's
 folder. A code file or a temporary file younger than one minute belongs to a write in progress and
 is not a problem.
@@ -283,6 +293,59 @@ there the printed repair can lose a fact. Before you void anything, look for the
 
 Do not copy, rename or move files in `entries/` by hand.
 
+## The status page
+
+`keel status PROGRAM` builds one Markdown page from a program's entries, writes it as `STATUS.md`
+in the program's folder and prints it. `keel record` writes the same page after each entry. Nobody
+edits that file: the next render replaces it. The page has these parts, and leaves out a heading
+with nothing under it:
+
+1. **The title and a short list**: how many series are in each state, how many decisions wait and
+   how many of them block a series, how many problems there are, the date of the newest entry, and
+   when the page was made.
+2. **What it is**: the program's summary and the document that governs it.
+3. **Now**: each series that is `active` or `waiting`, with the date its state began, its latest
+   entry, and the decisions it waits on. An `active` series is marked when no entry that names it
+   (its own, one of its states, a decision that blocks it) is dated within `page.quiet_days` days.
+4. **Waiting for you**: the open decisions. Those that block a series come first, then those with a
+   `risk`, then the others, and inside each group the one asked first. The first
+   `page.full_decisions` are printed in full and the rest in one line each. The decisions the owner
+   returned are listed apart, because they wait for a new text and not for him.
+5. **Changed**: one line for each entry written in the last `page.changed_window_days` days, today
+   included, the newest first, and a count of the others. `term` entries are neither listed nor
+   counted. With a window of 0 days only the count is printed.
+6. **Next and closed**: the planned series, and how many are done and dropped.
+7. **Problems**, when there are any, each with its file or code and its repair.
+
+A date on the page is the date of the entry, except in the list of changes, which goes by the day
+of writing and gives the other date after it when they differ. Dates are taken at
+`page.utc_offset`. A line break has no meaning of its own on the page, so it reads the same with or
+without a Markdown viewer.
+
+`keel status PROGRAM --all` prints a long form and writes nothing: every open decision in full,
+every change, and every series with its state. `keel status` alone prints a few lines for each
+program: how many series run and how many decisions wait, those decisions, and the series that went
+quiet. A program with nothing running or waiting is only named, in the last line.
+
+The output of `keel status PROGRAM` and of `keel record` ends with a **reference line**: the
+program, the path of its page, and the command that prints a code in full. A session puts that line
+in its reply. It is not in `STATUS.md`, because the path belongs to the machine.
+
+**When the page is behind.** After it writes the page, the command lists the folder again, and
+renders again when a file came or went meanwhile, up to five times. When another program holds
+`STATUS.md`, it tries again for up to two seconds. If the page still could not be brought up to
+date, the command says so in one warning and its exit code does not change. Without a warning, the
+page can be behind for these reasons only:
+
+- the day changed, or the rules changed;
+- entries were copied in from elsewhere;
+- a `keel record` was stopped after its entry was in place and before the page was;
+- an entry file could not be opened during two renders, which take about a second, and can be
+  opened now: the page lists it as a problem;
+- a file left by a stopped command turned a minute old.
+
+`keel status PROGRAM` renders it again.
+
 ## Where a register is, and its rules
 
 keel looks for a register's folder, its **root**, in three places and takes the first it finds:
@@ -331,12 +394,146 @@ A rule the file does not set keeps its default:
 
 A number is a whole number, 0 or more. An offset is a sign, hours from `00` to `23`, a colon and
 minutes from `00` to `59`. `[page.labels]` sets the labels it names and leaves the others in
-English. A label may use only the placeholders its default has, such as `{count}`, and writes any
-other brace twice.
+English; [the labels](#the-labels) are listed below. A label is one line. It may use only the
+placeholders its default has, such as `{count}`, and writes any other brace twice.
 
 Either file is TOML in UTF-8. A file with an unknown key, a wrong or missing `schema`, or a value
 of the wrong type is refused with the file named: every register command then exits 2, and none
 writes anything.
+
+### The labels
+
+These are the keys of `[page.labels]`, with their defaults. A key that ends in `_one` is used when
+the count is 1, and the one that ends in `_many` for any other count.
+
+| Label | Default | Where it is used |
+|---|---|---|
+| `named` | `{code} — {name}` | a code with its name, wherever one is printed |
+| `named_twice` | `` {code} — {name} (two entries hold this code; this is `{id}`) `` | the same, when two entries hold the code |
+| `item` | `{subject}: {text}` | a line that says something of a series or a decision |
+| `separator` | `, ` | between the parts of a list |
+| `with_note` | `{text}: {note}` | the state of a series, or its last entry, with a note |
+| `without_note` | `{text}.` | the same, with no note |
+| `title` | `{name} ({program})` | the title of the page |
+| `series_one` | `{count} series: {states}` | the count of the series |
+| `series_many` | `{count} series: {states}` | the same |
+| `no_series` | `No series yet` | in its place when there is none |
+| `planned_one` | `{count} planned` | the series in each state |
+| `planned_many` | `{count} planned` | the same |
+| `active_one` | `{count} active` | the same |
+| `active_many` | `{count} active` | the same |
+| `waiting_one` | `{count} waiting` | the same |
+| `waiting_many` | `{count} waiting` | the same |
+| `done_one` | `{count} done` | the same |
+| `done_many` | `{count} done` | the same |
+| `dropped_one` | `{count} dropped` | the same |
+| `dropped_many` | `{count} dropped` | the same |
+| `decisions_one` | `{count} decision waits for you` | the open decisions |
+| `decisions_many` | `{count} decisions wait for you` | the same |
+| `blocking_one` | `, {count} blocks work` | after them, those that block a series |
+| `blocking_many` | `, {count} block work` | the same |
+| `returned_one` | `; {count} was returned and is being rewritten` | after them, the returned ones |
+| `returned_many` | `; {count} were returned and are being rewritten` | the same |
+| `problems_one` | `{count} problem in the register, at the end of this page` | the count of the problems, when there is one |
+| `problems_many` | `{count} problems in the register, at the end of this page` | the same |
+| `newest` | `Newest entry {date}. This page shows only what sessions recorded.` | the date of the newest entry |
+| `no_entry` | `No entry yet. This page shows only what sessions recorded.` | in its place when there is no entry |
+| `no_entry_used` | `No entry could be used; the problems say why.` | in its place when every entry is among the problems |
+| `generated` | `Generated {date} {time}. Dates are at UTC{offset}.` | when the page was made |
+| `heading_about` | `What it is` | the headings of the page, in its order |
+| `heading_now` | `Now` | the same |
+| `heading_waiting` | `Waiting for you` | the same |
+| `heading_also_open` | `Also open` | the same |
+| `heading_returned` | `Returned by you, being rewritten` | the same |
+| `heading_changed` | `Changed since {date}` | the same |
+| `heading_next` | `Next and closed` | the same |
+| `heading_problems` | `Problems` | the same |
+| `heading_every_series` | `Every series` | headings of the long form alone |
+| `heading_every_change` | `Every change` | the same |
+| `governed_by` | `Governed by {document}.` | the document that governs the program |
+| `since_planned` | `Planned since {date} ({evidence})` | the state of a series, by the entry it began with |
+| `since_active` | `Active since {date} ({evidence})` | the same |
+| `since_waiting` | `Waiting since {date} ({evidence})` | the same |
+| `since_done` | `Done since {date} ({evidence})` | the same |
+| `since_dropped` | `Dropped since {date} ({evidence})` | the same |
+| `since_opened` | `Planned since {date}` | a series with no `state` entry |
+| `last_entry` | `Last entry {date} ({evidence})` | a later `state` entry of the same state |
+| `quiet` | `Gone quiet since {date}; no later entry names it.` | the mark of `page.quiet_days` |
+| `waits_on` | `Waits on {decision}.` | an open decision that blocks the series |
+| `waits_on_returned` | `Waits on {decision}, returned by you and being rewritten.` | a returned one |
+| `first_asked` | `First asked {date}.` | a decision in full: its date |
+| `cited_as` | `First asked as {label} of {document}.` | its `cites` |
+| `blocks` | `Blocks {series}.` | what a decision blocks, in every form |
+| `stale_one` | `Asked more than {count} day ago.` | the mark of `page.stale_days`, in every form |
+| `stale_many` | `Asked more than {count} days ago.` | the same |
+| `example` | `Example: {text}` | a decision in full: its `example` |
+| `words_used` | `Words used: {words}` | its `terms` |
+| `word` | `{term} — {means}` | each of them |
+| `word_separator` | `; ` | between them |
+| `option` | `({label}) {text}` | each option |
+| `recommended` | `Recommended: ({label}).` | the recommendation; its reason follows |
+| `recommended_text` | `Recommended: ({label}) {text}` | the recommendation of a decision in one line |
+| `recommended_none` | `No option is recommended.` | a recommendation of `none`, in both forms |
+| `risk` | `Risk while it waits: {text}` | the `risk`, in both forms |
+| `if_it_waits` | `If it waits: {text}` | the `if_it_waits` |
+| `asked` | `first asked {date}.` | a decision in one line: its date |
+| `asked_as` | `first asked {date}, as {label} of {document}.` | its date and its `cites` |
+| `returned_on` | `returned {date}.` | a returned decision |
+| `how_to_answer` | `` In full: `keel legend <code>`. To answer, give a session the code and the option; it records your words. `` | the paragraph under the decisions |
+| `change` | `{date} · {subject}: {what}` | a line of the change list |
+| `change_program` | `program opened.` | what happened, for each kind of entry; a note or a reason follows |
+| `change_series` | `series opened.` | the same |
+| `change_decision` | `asked.` | the same |
+| `change_state` | `{state} ({evidence}).` | the same |
+| `state_planned` | `planned` | the state in that line |
+| `state_active` | `active` | the same |
+| `state_waiting` | `waiting` | the same |
+| `state_done` | `done` | the same |
+| `state_dropped` | `dropped` | the same |
+| `change_answered` | `answered, ({option}) {text}` | an answer |
+| `change_answered_other` | `answered, with none of the options: {text}` | an answer whose option is `other` |
+| `change_answer_changed` | `answer changed to ({option}) {text}` | an answer to a decision already answered |
+| `change_answer_changed_other` | `answer changed, to none of the options: {text}` | the same, whose option is `other` |
+| `change_returned` | `returned by you.` | an answer that is no choice |
+| `change_withdrawn` | `withdrawn.` | the same |
+| `change_voided` | `voided.` | a correction without `entry` |
+| `change_voided_entry` | `its entry of {date} was voided.` | the same, of a `state` or an `answer` |
+| `change_corrected` | `corrected.` | a correction with `entry` |
+| `change_corrected_entry` | `its entry of {date} was corrected.` | the same, of a `state` or an `answer` |
+| `happened_on` | `It happened on {date}.` | after a change that happened on another day than the day of writing |
+| `unlisted_one` | `{count} more change in these days` | the changes of the window that `page.changed_max_lines` leaves out |
+| `unlisted_many` | `{count} more changes in these days` | the same |
+| `earlier_one` | `{count} earlier change` | the changes before the window |
+| `earlier_many` | `{count} earlier changes` | the same |
+| `other_changes` | `` {counts}: `{command}`. `` | the paragraph that gives both counts |
+| `closed` | `` Done: {done}. Dropped: {dropped}. `{command}` lists them. `` | the paragraph under the planned series |
+| `problem` | `` `{where}`: {problem}. Repair: {repair}. `` | a line of the problems |
+| `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names |
+| `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
+| `program_line` | `{program}: {series}; {decisions}` | a program in the list `keel status` prints |
+| `nothing_running` | `Nothing running or waiting: {programs}.` | the last line of that list |
+| `no_program` | `The register holds no program yet.` | in place of the list when it is empty |
+| `reference` | `` Page of {program}: {path} (any code in full: `keel legend <code>`) `` | the reference line |
+
+Each kind of problem has two labels more: `problem_` and `repair_`, each followed by the key below.
+Their defaults are the first and the last column of the
+[table of problems](#problems-and-their-repairs).
+
+| Key | The kind of problem |
+|---|---|
+| `unopened` | a file in `entries/` that cannot be opened |
+| `not_json` | a file that is not UTF-8 or not valid JSON |
+| `unknown_format` | a `schema` or a `kind` this keel does not know |
+| `bad_field` | a missing, unknown, over-long or multi-line field, or a value the format does not take |
+| `wrong_place` | an `id` that differs from the file name, or a `program` that differs from the folder |
+| `code_held_twice` | a code held by two entries |
+| `names_nothing` | an entry that names a series, a decision, an option or an entry the state lacks |
+| `answered_rewritten` | a `correction` with `entry` written while the latest answer of the decision it names was `chosen` |
+| `second_program` | a second `program` entry |
+| `code_without_entry` | a code file with no entry, older than one minute |
+| `temporary_file` | a temporary file older than one minute |
+| `no_program` | a program folder with no `program` entry the reader accepts |
+| `stray_file` | a file in `entries/` whose name does not end in `.json` |
 
 ## Operating a register
 
