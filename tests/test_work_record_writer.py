@@ -176,6 +176,84 @@ def test_a_series_is_voided_only_after_the_entries_that_name_it(writer: Writer) 
     assert fold(writer.folder, writer.clock).problems == []
 
 
+@pytest.mark.parametrize('by_code', [True, False], ids=['by its code', 'by its id'])
+def test_a_withdrawn_question_is_not_rewritten(writer: Writer, by_code: bool) -> None:
+    decision = writer.write('decision', DECISION)
+    withdrawn = {'decision': 'PARSE-D1', 'outcome': 'withdrawn', 'reason': 'Not needed.'}
+    answer = writer.write('answer', withdrawn)
+    replaces = 'PARSE-D1' if by_code else decision.id
+    rewrite = {'replaces': replaces, 'reason': 'Plain words.', 'entry': DECISION}
+
+    message = writer.refused('correction', rewrite)
+
+    assert 'PARSE-D1 was withdrawn' in message
+    assert 'new `decision`' in _fix(message)
+    # Once the withdrawal itself is voided, the question is open and takes a new text.
+    writer.write('correction', {'replaces': answer.id, 'reason': 'It is still asked.'})
+    writer.write('correction', rewrite)
+
+
+def test_a_rewrite_of_a_withdrawn_question_that_is_in_the_folder_is_read(writer: Writer) -> None:
+    writer.write('decision', DECISION)
+    withdrawn = {'decision': 'PARSE-D1', 'outcome': 'withdrawn', 'reason': 'Not needed.'}
+    writer.write('answer', withdrawn)
+    entry = {**DECISION, 'context': 'In plain words.'}
+    rewrite = {'replaces': 'PARSE-D1', 'reason': 'Plain words.', 'entry': entry}
+    writer.put('20261225T204010000Z-correction-00000000', **rewrite)
+
+    state = fold(writer.folder, writer.clock)
+
+    assert state.problems == []
+    assert [(item.standing, item.context) for item in state.decisions] == [
+        ('withdrawn', 'In plain words.')
+    ]
+
+
+@pytest.mark.parametrize('place', ['an entry', 'a correction', 'the entry of a correction'])
+@pytest.mark.parametrize(
+    ('clock', 'day', 'accepted'),
+    [
+        ('2026-12-25T23:59', '2026-12-26', True),
+        ('2026-12-25T23:59', '2026-12-27', False),
+        ('2026-12-26T00:01', '2026-12-27', True),
+        # Late on the 25th at three hours behind UTC, where it is the 26th.
+        ('2026-12-25T23:59-03:00', '2026-12-27', True),
+        ('2026-12-25T23:59-03:00', '2026-12-28', False),
+        ('9999-12-31T23:59', '9999-12-31', True),
+    ],
+)
+def test_a_fact_is_not_dated_after_the_next_day(
+    writer: Writer, place: str, clock: str, day: str, accepted: bool
+) -> None:
+    writer.write('series', _series('Tokenizer'))
+    kind, fields = {
+        'an entry': ('state', {**ACTIVE, 'happened_on': day}),
+        'a correction': (
+            'correction',
+            {'replaces': 'PARSE-S1', 'reason': 'Recorded by mistake.', 'happened_on': day},
+        ),
+        'the entry of a correction': (
+            'correction',
+            {
+                'replaces': 'PARSE-S1',
+                'reason': 'The day was wrong.',
+                'entry': {**_series('Tokenizer'), 'happened_on': day},
+            },
+        ),
+    }[place]
+    now = datetime.fromisoformat(clock)
+    writer.clock = now if now.tzinfo else now.replace(tzinfo=UTC)
+    writer.clock -= timedelta(seconds=1)
+
+    if accepted:
+        writer.write(kind, fields)
+    else:
+        message = writer.refused(kind, fields)
+        assert '`happened_on`' in message
+        assert day in message
+        assert ('in `entry`' in message) == (place == 'the entry of a correction')
+
+
 def test_a_program_is_not_voided(writer: Writer) -> None:
     program = fold(writer.folder, writer.clock).program
     assert program is not None

@@ -17,7 +17,7 @@ import time
 import tomllib
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, fields, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -541,7 +541,7 @@ def write_entry(
         state,
         folder,
     )
-    _check_rules(rules, state, folder, entry)
+    _check_rules(rules, state, folder, entry, clock)
     _check_fold(folder, state, entry, clock)
     path = _put_in_place(root / program, entry, _codes_seen(folder) if coded else None)
 
@@ -720,13 +720,28 @@ def _target(folder: Folder, replaces: object) -> Entry | None:
     return found[0] if found else None
 
 
-def _check_rules(rules: Rules, state: State, folder: Folder, entry: Mapping[str, Any]) -> None:
+def _check_rules(
+    rules: Rules, state: State, folder: Folder, entry: Mapping[str, Any], clock: datetime
+) -> None:
     """Refuse what the reader would take and a writer may not write."""
     kind, values, own = entry['kind'], entry, entry['id']
+    today = clock.astimezone(UTC).date()
+    for where, dated in (('', entry), ('in `entry`: ', entry.get('entry', {}))):
+        day = dated.get('happened_on')
+        # One day more than the clock's: it may be the next day already where the session is.
+        if day is not None and (date.fromisoformat(day) - today).days > 1:
+            defect = f'{where}`happened_on` is {day}, over one day after today, {today} in UTC'
+            fix = 'write the day the fact happened, or leave `happened_on` out when that is today'
+            raise _refused(kind, [defect], fix)
     if 'entry' in entry:
         target = _target(folder, entry['replaces'])
         if target is not None:
             kind, values, own = target.kind, entry['entry'], target.id
+        for item in state.decisions:
+            if item.id == own and item.standing == 'withdrawn':
+                defect = f'{item.code} was withdrawn, and a withdrawn question is not rewritten'
+                fix = 'record a new `decision` for a new question; the name of this one is free'
+                raise _refused(entry['kind'], [defect], fix)
     if kind == 'decision':
         length, most = _request_chars(values), rules.decision.request_max_chars
         if length > most:
