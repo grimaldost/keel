@@ -138,10 +138,13 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
 - **An entry that names one that was voided** names something the state lacks, and is a problem
   too. Before a series or a decision is voided, void the entries that name it.
 - **A code that two entries hold** stands for the first of them until one is voided. A correction
-  then has to name the id.
-- **An answer and a `state` entry** belong to the entry that held the code when they were written.
-  When that entry is voided they do not pass to another one with the same code: an answer to one
-  question never becomes the answer to another.
+  then has to name the id. The same goes when one of the two is a file that was left out and still
+  shows the code.
+- **What an entry names by a code** (the decision of an answer, the series of a `state` entry, the
+  series a decision blocks) is the entry that held the code when it was written. It never passes to
+  another one with the same code: an answer to one question never becomes the answer to another.
+  When no readable entry held the code yet, it names something the state lacks, whatever is
+  recorded later. A correction with `entry` keeps this for a code it repeats.
 
 A limit that belongs to the rules of a register, such as the length of a decision's text, is
 checked when an entry is written and never when it is read. The same goes for the note of a
@@ -175,4 +178,5 @@ is not a problem.
 
 When a file left out still shows its code, that code is known with the file, and is not listed a
 second time as a code with no entry. The code of a `term` is known in this way only while the file
-is still a JSON object. A correction that names the code voids the file.
+is still a JSON object. A correction that names the code voids the file, when no other entry
+holds that code.

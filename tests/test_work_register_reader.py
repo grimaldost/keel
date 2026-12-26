@@ -218,14 +218,19 @@ def test_the_changes_hold_every_entry_with_the_code_and_name_it_is_about(tmp_pat
 
 def test_the_date_of_an_entry_is_taken_at_the_offset_given(tmp_path):
     program = _small(tmp_path, ('program', 'series'))
-    _write(program, _entry('state', 30, hour=1, series='PARSE-S1', state='active', evidence='x'))
+    _write(
+        program,
+        _entry(
+            'state', 30, day='20261202', hour=1, series='PARSE-S1', state='active', evidence='x'
+        ),
+    )
     dated = {**WAITING, 'series': 'PARSE-S1', 'happened_on': '2026-10-01'}
-    _write(program, _entry('state', 31, hour=1, **dated))
+    _write(program, _entry('state', 31, day='20261202', hour=1, **dated))
 
     first, second = work_register.fold(program, NOW).series[0].states
 
-    assert first.day(UTC) == date(2026, 12, 1)
-    assert first.day(timezone(timedelta(hours=-3))) == date(2026, 11, 30)
+    assert first.day(UTC) == date(2026, 12, 2)
+    assert first.day(timezone(timedelta(hours=-3))) == date(2026, 12, 1)
     assert second.day(UTC) == date(2026, 10, 1)
 
 
@@ -516,15 +521,120 @@ def test_correcting_an_answer_does_not_move_it_to_another_question(tmp_path):
     assert [(item.id, item.standing) for item in state.decisions] == [(second, 'open')]
 
 
-def test_an_answer_older_than_its_question_belongs_to_the_one_there_is(tmp_path):
+def test_nothing_belongs_to_an_entry_written_later(tmp_path):
     program = _small(tmp_path, ('program',))
-    _write(program, _entry('answer', 1, decision='PARSE-D1', **RETURNED))
-    _write(program, _entry('decision', 2, code='PARSE-D1', name='Layout', **QUESTION))
+    early = [
+        _entry('answer', 1, decision='PARSE-D1', **RETURNED),
+        _entry('state', 2, **{**WAITING, 'series': 'PARSE-S1'}),
+        _entry('decision', 3, code='PARSE-D2', name='Size', **QUESTION, blocks=['PARSE-S1']),
+    ]
+    for entry in early:
+        _write(program, entry)
+    _write(program, _entry('decision', 4, code='PARSE-D1', name='Layout', **QUESTION))
+    _write(program, _entry('series', 5, code='PARSE-S1', name='Printer', summary='a printer.'))
+
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == [entry['id'] for entry in early]
+    assert [(item.standing, item.blocks) for item in state.decisions] == [
+        ('open', ()),
+        ('open', ()),
+    ]
+    assert state.series[0].state == 'planned'
+
+
+@pytest.mark.parametrize('second_at', [15, 30], ids=['before the answer', 'after the answer'])
+def test_an_answer_does_not_pass_from_a_damaged_question_to_another(tmp_path, second_at):
+    program, answers = _asked(tmp_path, CHOSEN)
+    first = _small_entries()['decision']['id']
+    path = program / 'entries' / f'{first}.json'
+    path.write_bytes(path.read_bytes().removesuffix(b'}\n'))
+    second = _entry('decision', second_at, code='PARSE-D1', name='Publish today', **QUESTION)
+    _write(program, second)
+
+    assert _wheres(work_register.fold(program, NOW)) == [first, *answers]
+    _void(program, first)
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == answers
+    assert [(item.name, item.standing) for item in state.decisions] == [('Publish today', 'open')]
+    # Voided too, the answer is not told under the name of the other question.
+    _write(program, _late('correction', 51, replaces=answers[0], reason='Its question is gone.'))
+    state = work_register.fold(program, NOW)
+    assert state.problems == []
+    assert [c.name for c in state.changes if c.entry.id == answers[0]] == [None]
+
+
+def _blocked_by_two(root: Path) -> tuple[Path, str]:
+    """`PARSE-D1` blocks `PARSE-S1`, a code a second series then holds; the first is voided."""
+    program, _ = _asked(root)
+    _write(program, _entry('series', 30, code='PARSE-S1', name='Emitter', summary='the emitter.'))
+    first = _small_entries()['series']['id']
+    _write(program, _entry('correction', 31, replaces=first, reason='Two hold it.'))
+    return program, first
+
+
+def test_a_question_never_blocks_a_series_it_did_not_name(tmp_path):
+    program, first = _blocked_by_two(tmp_path)
+
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == [_small_entries()['decision']['id']]
+    assert f'`{first}`' in state.problems[0].detail
+    assert [(item.standing, item.blocks) for item in state.decisions] == [('open', ())]
+
+
+def test_a_rewrite_keeps_the_series_a_code_stood_for_and_binds_what_is_new(tmp_path):
+    program, _ = _blocked_by_two(tmp_path)
+    question = _small_entries()['decision']['id']
+
+    kept = _rewrite(program, 40, blocks=['PARSE-S1'])
+    assert _wheres(work_register.fold(program, NOW)) == [question, kept]
+
+    _write(program, _entry('correction', 41, replaces=kept, reason='It blocks nothing.'))
+    _rewrite(program, 42)
+    assert work_register.fold(program, NOW).problems == []
+
+    _rewrite(program, 43, blocks=['PARSE-S1'])
+    state = work_register.fold(program, NOW)
+    assert state.problems == []
+    assert state.decisions[0].blocks == ('PARSE-S1',)
+
+
+def test_a_code_that_a_damaged_file_shows_too_is_named_by_an_id(tmp_path):
+    # The term was damaged and recorded again; naming the code could void the good one.
+    program = _small(tmp_path, ('program',))
+    term = _small_entries()['term']
+    _write(program, {**term, 'schema': 'work-register/v2'})
+    _write(program, _entry('term', 20, code='T-1', name='A rule', where='docs/grammar.md'))
+    by_code = _write(program, _entry('correction', 21, replaces='T-1', reason='Damaged.'))
+
+    state = work_register.fold(program, NOW)
+    assert _wheres(state) == [term['id'], by_code]
+    assert [item.code for item in state.terms] == ['T-1']
+
+    _write(program, _entry('correction', 22, replaces=by_code, reason='It named two.'))
+    _write(program, _entry('correction', 23, replaces=term['id'], reason='Damaged.'))
+    state = work_register.fold(program, NOW)
+    assert state.problems == []
+    assert [item.code for item in state.terms] == ['T-1']
+
+
+def test_a_correction_keeps_the_code_it_cleared_when_another_voids_the_same_code(tmp_path):
+    program = _small(tmp_path, ('program', 'mistake'))
+    series = _small_entries()['mistake']
+    damaged = _write(
+        program, {**series, 'schema': 'work-register/v2'}, stem=_late('series', 1)['id']
+    )
+    clears = _write(program, _late('correction', 2, replaces=damaged, reason='Damaged.'))
+    voids = _write(program, _late('correction', 3, replaces='PARSE-S2', reason='It is a task.'))
 
     state = work_register.fold(program, NOW)
 
     assert state.problems == []
-    assert state.decisions[0].standing == 'returned'
+    about = {change.entry.id: (change.code, change.name) for change in state.changes}
+    assert about[clears] == ('PARSE-S2', None)
+    assert about[voids] == ('PARSE-S2', 'Printer')
 
 
 # What the state says of a code with no readable entry

@@ -380,6 +380,16 @@ def _state_defects(fields: Mapping[str, Any]) -> Iterator[str]:
 # The kind of entry these two are about, which is also the field that names it by its code.
 _ABOUT = {'state': 'series', 'answer': 'decision'}
 
+
+def _codes_named(kind: str, fields: Mapping[str, Any]) -> tuple[str, tuple[str, ...]]:
+    """The codes these fields name, and the kind of the entries that hold them."""
+    if kind == 'decision':
+        return 'series', tuple(dict.fromkeys(fields.get('blocks', ())))
+    if kind in _ABOUT:
+        return _ABOUT[kind], (fields[_ABOUT[kind]],)
+    return '', ()
+
+
 # What one field alone cannot say. Each function gets fields that have passed the tables above.
 _CONDITIONS: dict[str, Callable[[Mapping[str, Any]], Iterator[str]]] = {
     'decision': _decision_defects,
@@ -902,9 +912,8 @@ class _Kept:
         return self.versions[-1][0]
 
     def fields_at(self, entry_id: str) -> Mapping[str, Any]:
-        """The fields as they stood when `entry_id` was written."""
-        standing = [fields for version, fields in self.versions if version <= entry_id]
-        return standing[-1] if standing else self.versions[0][1]
+        """The fields as they stood when `entry_id`, a later entry, was written."""
+        return [fields for version, fields in self.versions if version <= entry_id][-1]
 
 
 class _Fold:
@@ -919,12 +928,14 @@ class _Fold:
         self.kept: dict[str, _Kept] = {}
         self.by_code: dict[str, list[_Kept]] = {}
         self.answers: list[_Kept] = []
-        # What an answer or a `state` entry belongs to, by the id that gave the fields naming it.
-        self.belongs: dict[str, _Kept] = {}
+        # For the id that gave an entry its fields, the entry behind each code those fields name.
+        self.belongs: dict[str, dict[str, _Kept]] = {}
         self.left_out = [file for file in folder.files if file.problem is not None]
         self.corrections: dict[str, Correction] = {}
         self.refused: dict[str, Problem] = {}
         self.voided: dict[str, Voided] = {}
+        # The code of each correction that voided a file left out or a code with no entry.
+        self.cleared: dict[str, str] = {}
         entries = [file.entry for file in folder.files if file.entry is not None]
         for entry in sorted(entries, key=lambda entry: entry.id):
             if entry.kind == 'correction':
@@ -939,13 +950,19 @@ class _Fold:
             self.by_code.setdefault(entry.fields['code'], []).append(kept)
         if entry.kind == 'answer':
             self.answers.append(kept)
-        if entry.kind in _ABOUT:
-            self._bind(entry.id, entry.kind, entry.fields)
+        self._bind(entry.id, entry.kind, entry.fields, {})
 
-    def _bind(self, entry_id: str, kind: str, fields: Mapping[str, Any]) -> None:
-        holder = self._holder(fields[_ABOUT[kind]], _ABOUT[kind])
-        if holder is not None:
-            self.belongs[entry_id] = holder
+    def _bind(
+        self, since: str, kind: str, fields: Mapping[str, Any], earlier: Mapping[str, _Kept]
+    ) -> None:
+        """Tie each code these fields name to the entry that holds it now, as they are written.
+
+        `earlier` is what the fields they replace were tied to, which a code they keep stays tied
+        to. A code with no entry behind it is tied to nothing, and no later entry changes that.
+        """
+        held_by, codes = _codes_named(kind, fields)
+        found = {code: earlier.get(code) or self._first(code, held_by) for code in codes}
+        self.belongs[since] = {code: kept for code, kept in found.items() if kept}
 
     # What an entry names
 
@@ -963,35 +980,41 @@ class _Fold:
         programs = [kept for kept in self.kept.values() if kept.entry.kind == 'program']
         return [*(kept for kept in programs if not kept.voided), *self._holders(code)]
 
-    def _target(self, kind: str, fields: Mapping[str, Any], since: str) -> _Kept | None:
-        """The series or the decision these fields are about, None when the state lacks it.
+    def _first(self, code: str, kind: str) -> _Kept | None:
+        """The first entry that holds a code now; None too when that one is in a file left out."""
+        holder = self._holder(code, kind)
+        if holder and any(
+            file.code == code and file.name < holder.entry.id for file in self.left_out
+        ):
+            return None
+        return holder
 
-        It is the entry that held the code when they were written, and never another that holds the
-        same code: what the owner answered to one question says nothing of another. When no entry
-        held the code yet, it is the one that holds it now.
+    def _target(self, since: str, code: str) -> _Kept | None:
+        """The entry a code stands for in the fields given by `since`, None when the state lacks it.
+
+        It is the entry that held the code when those fields were written, and never another that
+        holds the same code: what the owner answered to one question says nothing of another.
         """
-        bound = self.belongs.get(since)
-        if bound is None:
-            return self._holder(fields[_ABOUT[kind]], _ABOUT[kind])
-        return None if bound.voided else bound
+        bound = self.belongs[since].get(code)
+        return None if bound is None or bound.voided else bound
 
     def _lacks(self, kind: str, fields: Mapping[str, Any], since: str) -> list[str]:
-        """What these fields name that the state lacks; `since` is when they were written."""
+        """What these fields name that the state lacks; `since` is the id that gave them."""
         found = []
-        target = self._target(kind, fields, since) if kind in _ABOUT else None
-        if kind in _ABOUT and target is None:
-            code = fields[_ABOUT[kind]]
-            lacking = f'the {_ABOUT[kind]} {_quoted(code)}'
-            if self._holder(code, _ABOUT[kind]):
-                lacking += f' that `{self.belongs[since].entry.id}` held'
-            found.append(lacking)
-        if kind == 'decision':
-            found += [
-                f'the series {_quoted(code)}'
-                for code in fields.get('blocks', ())
-                if self._holder(code, 'series') is None
-            ]
-        if kind == 'answer' and target and fields['outcome'] == 'chosen':
+        held_by, codes = _codes_named(kind, fields)
+        for code in codes:
+            if self._target(since, code) is None:
+                lacking = f'the {held_by} {_quoted(code)}'
+                if other := self._holder(code, held_by):
+                    bound = self.belongs[since].get(code)
+                    lacking += (
+                        f' that `{bound.entry.id}` held'
+                        if bound
+                        else f' that an entry other than `{other.entry.id}` held'
+                    )
+                found.append(lacking)
+        if kind == 'answer' and not found and fields['outcome'] == 'chosen':
+            target = self.belongs[since][fields['decision']]
             labels = [option['label'] for option in target.fields_at(since)['options']]
             if fields['option'] not in (*labels, OTHER):
                 name = _quoted(fields['option'])
@@ -1003,7 +1026,7 @@ class _Fold:
             answer
             for answer in self.answers
             if not answer.voided
-            and self._target('answer', answer.now, answer.since) is decision
+            and self._target(answer.since, answer.now['decision']) is decision
             and not self._lacks('answer', answer.now, answer.since)
         ]
 
@@ -1013,7 +1036,9 @@ class _Fold:
         replaces, rewritten = entry.fields['replaces'], entry.fields.get('entry')
         by_id = self.kept.get(replaces)
         named = [by_id] if by_id and not by_id.voided else self._named(replaces)
-        if len(named) > 1:
+        # A file left out that shows the same code holds it as well as a readable entry does.
+        shown = [file for file in self.left_out if file.code == replaces]
+        if len(named) + len(shown) > 1:
             self._refuse(entry, NAMES_NOTHING, f'two entries hold {_quoted(replaces)}: name an id')
         elif named:
             if rewritten is None:
@@ -1076,13 +1101,14 @@ class _Fold:
         ]
         if files:
             self.left_out = [file for file in self.left_out if file not in files]
-            codes = {file.code for file in files if file.code}
+            code = next((file.code for file in files if file.code), None)
         elif replaces in self.folder.codes and replaces not in self.voided:
-            codes = {replaces}
+            code = replaces
         else:
             return False
         correction = self._accept(entry, None)
-        for code in codes:
+        if code is not None:
+            self.cleared[entry.id] = code
             # A readable entry voided under this code says more than a file left out.
             self.voided.setdefault(code, Voided(code, correction))
         return True
@@ -1101,11 +1127,7 @@ class _Fold:
                 code = kept.entry.fields['code']
                 self._refuse(entry, ANSWERED_REWRITTEN, f'rewrites `{code}`, already answered')
                 return
-        if kind in _ABOUT:
-            if fields[_ABOUT[kind]] == kept.now[_ABOUT[kind]] and kept.since in self.belongs:
-                self.belongs[entry.id] = self.belongs[kept.since]
-            else:
-                self._bind(entry.id, kind, fields)
+        self._bind(entry.id, kind, fields, self.belongs[kept.since])
         if lacking := self._lacks(kind, fields, entry.id):
             self._refuse(entry, NAMES_NOTHING, f'names {", ".join(lacking)}, not in the state')
             return
@@ -1213,7 +1235,7 @@ class _Fold:
             }
             if kind in ('state', 'answer'):
                 item = StateEntry(**fields) if kind == 'state' else Answer(**fields)
-                target = self._target(kind, kept.now, kept.since)
+                target = self._target(kept.since, kept.now[_ABOUT[kind]])
                 if not kept.voided and target is not None:
                     about.setdefault(target.entry.id, []).append(item)
             elif kind == 'program':
@@ -1236,16 +1258,16 @@ class _Fold:
             latest = answers[-1]
             standing = 'answered' if latest.outcome == 'chosen' else latest.outcome
             # A question the owner sent back is open again once its text was replaced.
-            if standing == 'returned' and kept.versions[1:] and kept.since > latest.id:
+            if standing == 'returned' and kept.since > latest.id:
                 standing = 'open'
         cites = fields.get('cites')
-        blocks = dict.fromkeys(fields.get('blocks', ()))
+        _, blocks = _codes_named('decision', fields)
         fields |= {
             'terms': tuple(Word(**word) for word in fields['terms']),
             'options': tuple(Option(**option) for option in fields['options']),
             'recommendation': Recommendation(**fields['recommendation']),
             'cites': Citation(**cites) if cites else None,
-            'blocks': tuple(code for code in blocks if self._holder(code, 'series')),
+            'blocks': tuple(code for code in blocks if self._target(kept.since, code)),
         }
         return Decision(**fields, answers=tuple(answers), standing=standing)
 
@@ -1254,10 +1276,9 @@ class _Fold:
         for entry_id, item in built.items():
             kept = self.kept[entry_id]
             found.append(Change(item, *self._about(kept), voided=kept.voided))
-        cleared = {item.correction.id: code for code, item in self.voided.items()}
         for correction in self.corrections.values():
             target = self.kept.get(correction.target or '')
-            about = self._about(target) if target else (cleared.get(correction.id), None)
+            about = self._about(target) if target else (self.cleared.get(correction.id), None)
             found.append(Change(correction, *about))
         return tuple(sorted(found, key=lambda change: change.entry.id))
 
@@ -1269,9 +1290,8 @@ class _Fold:
         if 'code' in fields:
             return fields['code'], fields['name']
         code = fields[_ABOUT[kind]]
-        bound = self.belongs.get(kept.since)
-        known = [bound] if bound else self._holders(code) or self.by_code.get(code, [])
-        return code, known[0].now['name'] if known else None
+        bound = self.belongs[kept.since].get(code)
+        return code, bound.now['name'] if bound else None
 
 
 def fold_folder(folder: Folder, clock: datetime) -> State:
