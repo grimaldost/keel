@@ -1,5 +1,6 @@
 """The write of an entry: what a second writer, a stopped write or a failed print may meet."""
 
+import ast
 import json
 import os
 import shutil
@@ -212,6 +213,23 @@ def test_a_code_that_an_answer_still_names_is_not_given_again(writer: Writer) ->
     (writer.folder / 'codes' / 'PARSE-D1').unlink()
 
     assert writer.write('decision', DECISION).code == 'PARSE-D2'
+
+
+@pytest.mark.parametrize('names_it', ['state', 'decision', 'correction'])
+def test_a_code_that_only_another_entry_names_is_not_given_again(
+    writer: Writer, names_it: str
+) -> None:
+    series = writer.write('series', _series('Tokenizer'))
+    fields = {
+        'state': ACTIVE,
+        'decision': {**DECISION, 'blocks': ['PARSE-S1']},
+        'correction': {'replaces': 'PARSE-S1', 'reason': 'Recorded by mistake.'},
+    }[names_it]
+    writer.write(names_it, fields)
+    series.path.unlink()
+    (writer.folder / 'codes' / 'PARSE-S1').unlink()
+
+    assert writer.write('series', _series('Emitter')).code == 'PARSE-S2'
 
 
 def test_a_code_shown_by_a_damaged_file_is_not_given_again(writer: Writer) -> None:
@@ -827,3 +845,18 @@ def test_an_output_its_reader_closed_does_not_change_the_exit_code(writer: Write
     assert entry.stem.encode() in done.stderr
     page = (writer.folder / 'STATUS.md').read_text(encoding='utf-8')
     assert 'PARSE-S1 — Tokenizer' in page
+
+
+# The module
+
+
+def test_the_store_starts_no_program_and_uses_no_network() -> None:
+    tree = ast.parse(Path(work_register_store.__file__).read_text(encoding='utf-8'))
+    imported = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported |= {alias.name.split('.')[0] for alias in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported.add((node.module or '').split('.')[0])
+    assert 'json' in imported
+    assert not imported & {'subprocess', 'socket', 'urllib', 'http'}

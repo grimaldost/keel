@@ -317,6 +317,14 @@ def test_an_entry_dated_quiet_days_ago_still_counts(
     assert ('Gone quiet since' in register.page().page()) is marked
 
 
+@pytest.mark.parametrize(('day', 'marked'), [('2026-11-25', False), ('2026-11-24', True)])
+def test_a_decision_asked_stale_days_ago_is_not_marked_yet(
+    register: _Register, day: str, marked: bool
+) -> None:
+    register.decision(1, day=day)
+    assert ('Asked more than 30 days ago.' in register.page().page()) is marked
+
+
 @pytest.mark.parametrize('state', ['planned', 'active', 'waiting', 'done', 'dropped'])
 def test_a_question_that_blocks_only_closed_series_blocks_no_work(
     register: _Register, state: str
@@ -700,6 +708,21 @@ def test_the_count_of_the_problems_ends_the_line_and_not_the_list(register: _Reg
 
     assert head.endswith('1 decision waits for you; 1 problem in the register')
     assert _lines('\n'.join(rest), '- PARSE-D1 ')
+
+
+def test_the_list_of_programs_writes_no_file(
+    register: _Register, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = register.folder.parent
+    register.decision(1)
+    monkeypatch.setenv('KEEL_WORK_REGISTER', str(root))
+    before = {path: path.stat().st_mtime_ns for path in root.rglob('*')}
+
+    result = runner.invoke(app, ['status'])
+
+    assert result.exit_code == 0, result.output
+    assert 'PARSE-D1' in result.stdout
+    assert {path: path.stat().st_mtime_ns for path in root.rglob('*')} == before
 
 
 # The command

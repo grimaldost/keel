@@ -307,6 +307,20 @@ def test_a_time_at_the_end_of_the_calendar_still_has_a_day(year):
         assert entry.day(timezone(timedelta(hours=hours))).year == written.year
 
 
+LINE_BREAKS = ['\n', '\r', '\v', '\x85', '\u2028']
+
+
+@pytest.mark.parametrize('line_break', LINE_BREAKS, ids=['LF', 'CR', 'VT', 'NEL', 'LS'])
+def test_a_single_line_holds_no_line_break_of_any_kind(line_break):
+    entry = _late('state', 1, **{**WAITING, 'note': f'One line.{line_break}Another.'})
+
+    read = work_register.read_entry('PARSE', f'{entry["id"]}.json', _text(entry).encode('utf-8'))
+
+    assert read.problem is not None
+    assert read.problem.kind == work_register.BAD_FIELD
+    assert '`note` holds a line break' in read.problem.detail
+
+
 # Values no field takes, and some that one field takes and another does not.
 ODD_VALUES = [
     *(None, True, 0, -1, 1e999, float('nan'), 10**4000),
