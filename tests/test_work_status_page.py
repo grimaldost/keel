@@ -469,6 +469,40 @@ def test_only_a_series_that_is_not_closed_waits_on_a_decision(
     assert len(waits) == (0 if state in ('done', 'dropped') else 2)
 
 
+def test_a_decision_blocks_only_the_first_of_two_series_that_hold_one_code(
+    register: _Register,
+) -> None:
+    for name in ('Zone', 'Ztwo'):
+        register.series(1, day='2026-12-01', name=name)
+    register.state('PARSE-S1', 'active', '2026-12-02')
+    register.decision(1, day='2026-12-24', blocks=['PARSE-S1'])
+    page = register.page()
+    one, two = page.state.series
+    assert (one.name, two.name) == ('Zone', 'Ztwo')
+
+    items = page.long_form().split('## Every series\n\n', 1)[1].split('\n\n', 1)[0].split('\n- ')
+
+    assert ['Waits on PARSE-D1' in item for item in items] == [True, False]
+    assert [one.id in items[0], two.id in items[1]] == [True, True]
+
+
+def test_a_decision_keeps_from_going_quiet_only_the_series_it_blocks(
+    register: _Register,
+) -> None:
+    for name in ('Zone', 'Ztwo'):
+        register.series(1, day='2026-12-01', name=name)
+    register.state('PARSE-S1', 'active', '2026-12-02')
+    register.decision(1, day='2026-12-24', blocks=['PARSE-S1'])
+    state = fold(register.folder, CLOCK)
+    # The reader gives a state to one of the two alone; here both are active.
+    one, two = state.series
+    both = replace(state, series=(one, replace(two, states=one.states)))
+
+    items = StatusPage(both, Rules(), CLOCK).page().split('## Now\n\n', 1)[1].split('\n- ')
+
+    assert ['Gone quiet since 2026-12-02' in item for item in items[:2]] == [False, True]
+
+
 def test_a_folder_whose_files_are_all_damaged_is_not_said_to_have_no_entry(tmp_path: Path) -> None:
     register = _Register(tmp_path)
     assert 'No entry yet.' in register.page().page()

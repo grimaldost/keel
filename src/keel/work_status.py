@@ -238,11 +238,15 @@ class StatusPage:
         if quiet := self._quiet(series):
             lines.append(quiet)
         for decision in self.state.decisions if series.state not in _CLOSED else ():
-            if series.code in decision.blocks and decision.standing in ('open', 'returned'):
+            if decision.standing in ('open', 'returned') and self._is_blocked(series, decision):
                 returned = decision.standing == 'returned'
                 key = 'waits_on_returned' if returned else 'waits_on'
                 lines.append(self.label(key, decision=self._subject(decision)))
         return _with_nested(self._item(self._subject(series), series.summary), lines)
+
+    def _is_blocked(self, series: Series, decision: Decision) -> bool:
+        """Whether a decision blocks this series, and not another one that holds its code."""
+        return series.code in decision.blocks and self._series[series.code] is series
 
     def series_standing(self, series: Series) -> str:
         """The state of a series, since when, and the evidence and note of the entry it began with.
@@ -262,7 +266,7 @@ class StatusPage:
         if series.state != 'active':
             return None
         naming: list[Recorded] = [series, *series.states]
-        naming += [item for item in self.state.decisions if series.code in item.blocks]
+        naming += [item for item in self.state.decisions if self._is_blocked(series, item)]
         latest = max(entry.day(self.zone) for entry in naming)
         if (self.today - latest).days <= self.rules.quiet_days:
             return None
