@@ -5,6 +5,7 @@ through `keel record`, or as files when the rule is about what a folder may alre
 helpers are those of `test_work_record.py` and `test_work_status.py`.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -101,11 +102,14 @@ def _damage(register: Register, stem: str) -> bytes:
 def test_each_new_label_has_the_default_the_document_gives() -> None:
     expected = {
         'change_voided_later': 'Voided later.',
-        'repair_names_nothing_question': 'a `correction` with `entry` gives the question again, '
-        'with `blocks` put right',
-        'repair_names_nothing_settled': 'the file of what it names is put right, from a backup for '
-        'example; voiding this question would take its answer with it',
-        'repair_names_nothing_fact': 'a `correction` voids it; then the fact is recorded again',
+        'repair_names_nothing_question': 'a `correction` with `entry`, whose `replaces` is the '
+        'code of the question, gives it again with `blocks` put right',
+        'repair_names_nothing_settled': 'what it names is put right, as listed for it or from a '
+        'backup; this question and its answer stay',
+        'repair_names_nothing_fact': 'a `correction` voids it; then the fact is recorded again, '
+        'with the fields of its last `correction` when it has one',
+        'repair_names_nothing_correction': 'a `correction` voids it; then what it corrected is '
+        'corrected again, with the same fields and what they name put right',
         'problems_here_one': '; {count} problem in the register',
         'problems_here_many': '; {count} problems in the register',
     }
@@ -360,6 +364,31 @@ def test_an_answer_moved_to_another_question_has_the_text_that_one_has_now(
     assert _problems(_render(register.root)) == {}
 
 
+def test_an_answer_that_goes_back_to_a_question_is_checked_against_what_it_had_then(
+    register: Register,
+) -> None:
+    name = 'Name of the package'
+    register.accept('program', PROGRAM)
+    register.accept('decision', _decision())
+    register.accept('decision', _with_options(OTHER_LABELS, name))
+    answer = register.accept('answer', _chosen())
+
+    # To a question it was never with, the options are those of now, and the fix says so.
+    fix = _fix(register.refuse('correction', _corrected(answer, decision='PARSE-D2')))
+    assert 'has now' in fix
+    register.accept('correction', _corrected(answer, decision='PARSE-D2', option='x'))
+
+    entry = _with_options(OTHER_LABELS)
+    register.accept('correction', {'replaces': 'PARSE-D1', 'reason': 'Plain.', 'entry': entry})
+    message = register.refuse('correction', _corrected(answer, option='x'))
+    assert '`x`' in message
+    assert 'has now' not in _fix(message)
+    assert 'had' in _fix(message)
+
+    back = register.accept('correction', _corrected(answer))
+    assert back['entry']['option_text'] == OLD_GRAMMAR
+
+
 def _two_under_one_code(disk: _Disk) -> tuple[str, str]:
     """Two questions that hold PARSE-D1, as two folders merged by hand leave them; their ids."""
     names = ('Place of the cache', 'Size of the cache')
@@ -539,9 +568,13 @@ def test_a_line_of_any_other_entry_is_as_before(root: Path, clock: _Clock) -> No
 # The repair of an entry that names something the state lacks
 
 
-def _follow(register: Register, stem: str, repair: str, fields: Mapping) -> None:
-    """Record what a printed repair says, to the letter; `fields` are those of the entry, right."""
-    correction = {'replaces': stem, 'reason': 'As printed.'}
+def _follow(register: Register, stem: str, repair: str, fields: Mapping, code: str = '') -> None:
+    """Record what a printed repair says, to the letter; `fields` are those of the entry, right.
+
+    `code` is that of a question, for a repair that names it so.
+    """
+    named = code if '`replaces` is the code of the question' in repair else stem
+    correction = {'replaces': named, 'reason': 'As printed.'}
     if 'with `entry`' in repair:
         register.accept('correction', {**correction, 'entry': fields})
         return
@@ -564,7 +597,7 @@ def test_the_repair_of_a_waiting_question_keeps_it_before_the_owner(
     _damage(register, series['id'])
     repair = _problems(_render(register.root))[asked['id']]
 
-    _follow(register, asked['id'], repair, _decision(blocks=['PARSE-S1']))
+    _follow(register, asked['id'], repair, _decision(blocks=['PARSE-S1']), 'PARSE-D1')
 
     page = _render(register.root)
     assert '### PARSE-D1 — ' in '\n'.join(_section(page, '## Waiting for you'))
@@ -686,15 +719,16 @@ def _of_every_sort(disk: _Disk) -> dict[str, str]:
     expected |= dict.fromkeys(facts, '_fact')
 
     entry = {'name': 'Question 1', **_question(blocks=['PARSE-S9'])}
-    for replaces, fields in (
-        ('PARSE-D9', {}),
-        ('PARSE-D9', {'entry': entry}),
-        (waiting, {'entry': entry}),
-    ):
-        reason = {'reason': 'Plain words.'}
-        expected[
-            disk.add('correction', '2026-12-13T09:00', replaces=replaces, **reason, **fields)
-        ] = ''
+    reason = {'reason': 'Plain words.'}
+    for fields in ({}, {'entry': entry}):
+        nothing = disk.add(
+            'correction', '2026-12-13T09:00', replaces='PARSE-D9', **reason, **fields
+        )
+        expected[nothing] = ''
+    # The first question has the text of its rewrite, so it is listed there and not at its own file.
+    del expected[min(disk.stems('decision'))]
+    rewrite = disk.add('correction', '2026-12-13T10:00', replaces=waiting, **reason, entry=entry)
+    expected[rewrite] = '_question'
     return expected
 
 
@@ -708,6 +742,8 @@ def test_each_entry_that_names_nothing_has_the_repair_of_its_sort(
     found = {stem: printed.get(stem, 'not listed') for stem in expected}
     wanted = {stem: _label(f'repair_names_nothing{sort}') for stem, sort in expected.items()}
     assert found == wanted
+    # Nothing else is listed but the code that two questions hold.
+    assert set(printed) - set(expected) == {'PARSE-D3'}
 
 
 def test_a_file_that_cannot_be_opened_comes_before_each_of_these_repairs(
@@ -721,6 +757,509 @@ def test_a_file_that_cannot_be_opened_comes_before_each_of_these_repairs(
     printed = _problems(_render(register.root))
 
     assert {printed.get(stem) for stem in expected} == {_label('repair_after_opening')}
+
+
+# A question whose text a correction gave, and the series that a question names
+
+IN_FULL = _with_options(ONE_MORE)
+THIRD = {'decision': 'PARSE-D1', 'outcome': 'chosen', 'option': 'c', 'words': 'Pergunte.'}
+GONE = {**WITHDRAWN, 'reason': 'The files are gone.'}
+
+
+def _repaired(
+    register: Register,
+    name: str,
+    repair: str,
+    again: Mapping[str, tuple[dict, dict]],
+    backup: Mapping[str, bytes],
+) -> bool:
+    """Do what the page prints for one problem, to the letter; False when it is about another one.
+
+    `again` holds, by kind, the fields an entry had at first and those its last correction gave;
+    for a `correction` the last are its own, with what they name put right.
+    """
+    if 'what it names is put right' in repair:
+        return False
+    if name in backup and 'from a backup' in repair:
+        (register.entries / f'{name}.json').write_bytes(backup[name])
+        return True
+    register.accept('correction', {'replaces': name, 'reason': 'As printed.'})
+    if 'recorded again' in repair:
+        kind = name.split('-')[1]
+        first, last = again[kind]
+        register.accept(kind, last if 'the fields of its last `correction`' in repair else first)
+    if 'corrected again' in repair:
+        assert 'correction' in again, f'what {name} corrected is gone, and the page says: {repair}'
+        register.accept('correction', again['correction'][1])
+    return True
+
+
+def _repair_to_the_end(
+    register: Register,
+    again: Mapping[str, tuple[dict, dict]],
+    backup: Mapping[str, bytes] | None = None,
+) -> None:
+    """Follow the printed repairs, the first that says what to do each time, until none is left."""
+    for _ in range(10):
+        listed = _problems(_render(register.root))
+        if not listed:
+            return
+        done = any(
+            _repaired(register, name, repair, again, backup or {})
+            for name, repair in listed.items()
+        )
+        assert done, f'no printed repair can be followed, and these are left: {listed}'
+    pytest.fail(f'the printed repairs do not end: {listed}')
+
+
+@pytest.mark.parametrize('answer', [THIRD, GONE], ids=['answered', 'withdrawn'])
+@pytest.mark.parametrize('returned', [True, False], ids=['returned first', 'while open'])
+@pytest.mark.parametrize('kept', ['with a backup', 'with no backup'])
+@pytest.mark.parametrize('left', [0.5, 0.1], ids=['its code is shown', 'its code is not shown'])
+def test_a_rewritten_question_stays_settled_when_the_file_of_its_series_is_cut_short(
+    register: Register, clock: _Clock, answer: dict, returned: bool, kept: str, left: float
+) -> None:
+    register.accept('program', PROGRAM)
+    series = register.accept('series', TOKENIZER)['id']
+    asked = register.accept('decision', _decision(blocks=['PARSE-S1']))['id']
+    if returned:
+        register.accept('answer', RETURNED)
+    entry = {**IN_FULL, 'blocks': ['PARSE-S1']}
+    rewrite = {'replaces': 'PARSE-D1', 'reason': 'A third option.', 'entry': entry}
+    rewritten = register.accept('correction', rewrite)['id']
+    register.accept('answer', answer)
+    before = _legend('PARSE-D1')
+    stands = next(line for line in before.splitlines() if line.startswith('How it stands: '))
+    assert stands == (
+        'How it stands: answered, (c) Ask at each file.'
+        if answer is THIRD
+        else 'How it stands: withdrawn. The files are gone.'
+    )
+    path = register.entries / f'{series}.json'
+    whole = path.read_bytes()
+    path.write_bytes(whole[: int(len(whole) * left)])
+    # Two days before the clock, or a code no file explains would pass for a write in progress.
+    os.utime(register.program / 'codes' / 'PARSE-S1', (1_797_984_000,) * 2)
+
+    page = _render(register.root)
+    text = _legend('PARSE-D1')
+    assert '- 0 decisions wait for you' in page.splitlines()
+    assert '## Waiting for you' not in page
+    assert stands in text.splitlines()
+    assert '- (c) Ask at each file.' in text.splitlines()
+    listed = _problems(page)
+    assert asked not in listed
+    assert listed[rewritten] == _label('repair_names_nothing_settled')
+
+    backup = {series: whole} if kept == 'with a backup' else {}
+    _repair_to_the_end(register, {'series': (TOKENIZER, TOKENIZER)}, backup)
+
+    page = _render(register.root)
+    assert '## Problems' not in page
+    assert '## Waiting for you' not in page
+    text = _legend('PARSE-D1')
+    assert stands in text.splitlines()
+    assert '- (c) Ask at each file.' in text.splitlines()
+    if backup:
+        assert text == before
+    else:
+        assert 'PARSE-S2 — Tokenizer' in page
+
+
+@pytest.mark.parametrize('first', [['PARSE-S1', 'PARSE-S2'], []], ids=['before too', 'only then'])
+@pytest.mark.parametrize('standing', ['open', 'returned'])
+def test_a_question_with_the_text_of_a_correction_is_listed_there_and_keeps_that_text(
+    register: Register, clock: _Clock, first: list[str], standing: str
+) -> None:
+    register.accept('program', PROGRAM)
+    register.accept('series', GRAMMAR)
+    series = register.accept('series', TOKENIZER)['id']
+    asked = register.accept('decision', _decision(**({'blocks': first} if first else {})))
+    register.accept('answer', RETURNED)
+    current = {**IN_FULL, 'context': 'The tokenizer needs one of three rules.'}
+    entry = {**current, 'blocks': ['PARSE-S1', 'PARSE-S2']}
+    rewrite = {'replaces': asked['id'], 'reason': 'A third option.', 'entry': entry}
+    rewritten = register.accept('correction', rewrite)['id']
+    if standing == 'returned':
+        register.accept('answer', {**RETURNED, 'words': 'Which files?'})
+    _damage(register, series)
+
+    def has_its_text(text: str) -> bool:
+        shown = text.splitlines()
+        return '- The tokenizer needs one of three rules.' in shown and (
+            '- (c) Ask at each file.' in shown
+        )
+
+    page = _render(register.root)
+    listed = _problems(page)
+    assert set(listed) == {series, rewritten}
+    assert listed[rewritten] == _label('repair_names_nothing_question')
+    assert has_its_text(_legend('PARSE-D1'))
+    waits = '- 1 decision waits for you, 1 blocks work'
+    returned = '- 0 decisions wait for you; 1 was returned and is being rewritten'
+    assert (waits if standing == 'open' else returned) in page.splitlines()
+
+    fixed = {**current, 'blocks': ['PARSE-S1']}
+    _follow(register, rewritten, listed[rewritten], fixed, 'PARSE-D1')
+
+    page = _render(register.root)
+    assert set(_problems(page)) == {series}
+    assert has_its_text(_full_form(page, 'PARSE-D1'))
+    assert waits in page.splitlines()
+
+
+def test_a_question_rewritten_twice_is_listed_only_where_its_present_text_is(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    code = disk.decision('2026-12-20T09:00', 'Place of the cache', blocks=['PARSE-S9'])
+    texts = [max(disk.stems('decision'))]
+    for hour, blocks in enumerate((['PARSE-S9'], ['PARSE-S8'], None), start=10):
+        assert list(_problems(_render(register.root))) == [texts[-1]]
+        entry = _moved_cache(blocks=blocks)
+        fields = {'replaces': code, 'reason': 'Plain words.', 'entry': entry}
+        texts.append(disk.add('correction', f'2026-12-21T{hour}:00', **fields))
+
+    page = _render(register.root)
+
+    assert _problems(page) == {}
+    assert '- (a) In the source.' in _full_form(page, 'PARSE-D1').splitlines()
+
+
+SETTLED = {'chosen': _chosen(), 'withdrawn': WITHDRAWN}
+UNSETTLED = {'open': None, 'returned': RETURNED}
+VOID_SERIES = {'replaces': 'PARSE-S1', 'reason': 'Opened by mistake.'}
+
+
+def _blocked(register: Register, answer: dict | None, rewritten: bool) -> str:
+    """One series, and a question that blocks it; the id of the entry that gave its text."""
+    register.accept('program', PROGRAM)
+    register.accept('series', TOKENIZER)
+    fields = _decision(blocks=['PARSE-S1'])
+    text = register.accept('decision', fields)['id']
+    if rewritten:
+        rewrite = {'replaces': 'PARSE-D1', 'reason': 'Plain words.', 'entry': fields}
+        text = register.accept('correction', rewrite)['id']
+    if answer:
+        register.accept('answer', answer)
+    return text
+
+
+@pytest.mark.parametrize('rewritten', [False, True], ids=['as asked', 'rewritten'])
+@pytest.mark.parametrize('answer', SETTLED.values(), ids=SETTLED)
+def test_a_series_that_only_a_settled_question_blocks_can_be_voided(
+    register: Register, clock: _Clock, answer: dict, rewritten: bool
+) -> None:
+    _blocked(register, answer, rewritten)
+    before = _legend('PARSE-D1').split('How it stands: ', 1)[1]
+
+    register.accept('correction', VOID_SERIES)
+
+    page = _render(register.root)
+    assert _problems(page) == {}
+    assert '- No series yet' in page.splitlines()
+    assert _legend('PARSE-D1').split('How it stands: ', 1)[1] == before
+
+
+@pytest.mark.parametrize('rewritten', [False, True], ids=['as asked', 'rewritten'])
+@pytest.mark.parametrize('answer', UNSETTLED.values(), ids=UNSETTLED)
+def test_a_series_that_an_open_or_a_returned_question_blocks_is_not_voided(
+    register: Register, clock: _Clock, answer: dict | None, rewritten: bool
+) -> None:
+    text = _blocked(register, answer, rewritten)
+
+    message = register.refuse('correction', VOID_SERIES)
+
+    assert f'entries/{text}.json would be a problem' in message
+
+
+def test_only_the_question_that_still_waits_keeps_a_series_from_being_voided(
+    register: Register, clock: _Clock
+) -> None:
+    settled = _blocked(register, _chosen(), rewritten=False)
+    other = _decision(name='Name of the package', blocks=['PARSE-S1'])
+    waiting = register.accept('decision', other)['id']
+
+    message = register.refuse('correction', VOID_SERIES)
+
+    assert waiting in message
+    assert settled not in message
+
+
+@pytest.mark.parametrize(
+    ('outcome', 'fields'),
+    [
+        ('chosen', KEEP),
+        ('withdrawn', {'reason': 'Gone.'}),
+        ('returned', {'words': 'What?'}),
+        (None, {}),
+    ],
+    ids=['chosen', 'withdrawn', 'returned', 'open'],
+)
+def test_a_voided_series_makes_a_problem_only_of_a_question_that_waits(
+    register: Register, clock: _Clock, outcome: str | None, fields: dict
+) -> None:
+    disk = _Disk(register.root)
+    series = disk.series('2026-12-20T09:00', 'Tokenizer')
+    code = disk.decision('2026-12-20T10:00', 'Place of the cache', blocks=[series])
+    if outcome:
+        disk.answer('2026-12-21T09:00', code, outcome, **fields)
+    # A writer that had not read the question yet.
+    disk.add('correction', '2026-12-21T10:00', replaces=series, reason='Opened by mistake.')
+
+    listed = _problems(_render(register.root))
+
+    waits = {max(disk.stems('decision')): _label('repair_names_nothing_question')}
+    assert listed == ({} if outcome in ('chosen', 'withdrawn') else waits)
+
+
+@pytest.mark.parametrize('meant', ['first', 'second'])
+def test_a_voided_series_does_not_hide_a_damaged_one_under_its_code(
+    register: Register, clock: _Clock, meant: str
+) -> None:
+    disk = _Disk(register.root)
+    disk.series('2026-12-20T10:00', 'One')
+    first = max(disk.stems('series'))
+    fields = {'code': 'PARSE-S1', 'name': 'Two', 'summary': 'the other part.'}
+    second = disk.add('series', '2026-12-20T11:00', **fields)
+    named, other = (first, second) if meant == 'first' else (second, first)
+    # The code stands for the first of two, and for the second once the first is voided.
+    void = ('correction', '2026-12-20T12:00' if meant == 'second' else '2026-12-22T09:00')
+    if meant == 'second':
+        disk.add(*void, replaces=other, reason='Two hold it.')
+    code = disk.decision('2026-12-21T09:00', 'Place of the cache', blocks=['PARSE-S1'])
+    asked = max(disk.stems('decision'))
+    disk.answer('2026-12-21T10:00', code, 'chosen', **KEEP)
+    if meant == 'first':
+        disk.add(*void, replaces=other, reason='Two hold it.')
+    assert _problems(_render(register.root)) == {}
+
+    # Cut at its end, so that the file still shows its code.
+    path = register.entries / f'{named}.json'
+    whole = path.read_bytes()
+    damaged = whole[:-20]
+    path.write_bytes(damaged)
+    listed = _problems(_render(register.root))
+    assert set(listed) == {named, asked}
+    assert listed[asked] == _label('repair_names_nothing_settled')
+
+    path.write_bytes(whole)
+    assert _problems(_render(register.root)) == {}
+    path.write_bytes(damaged)
+    _repair_to_the_end(register, {'series': (TOKENIZER, TOKENIZER)})
+    assert 'How it stands: answered, (a) Keep it beside the source.' in _legend(code)
+
+
+LACKING = {
+    'answer': (_chosen(), {**_chosen(option='b'), 'decision': 'PARSE-D9'}),
+    'state': (
+        {'series': 'PARSE-S1', 'state': 'active', 'evidence': 'example/parser#12'},
+        {'series': 'PARSE-S9', 'state': 'done', 'evidence': 'example/parser#13'},
+    ),
+}
+
+
+@pytest.mark.parametrize('kind', LACKING)
+def test_a_correction_of_a_fact_that_names_what_is_lacking_changes_nothing(
+    register: Register, clock: _Clock, kind: str
+) -> None:
+    fact, entry = LACKING[kind]
+    register.accept('program', PROGRAM)
+    register.accept('series', TOKENIZER)
+    register.accept('decision', _decision())
+    recorded = register.accept(kind, fact)['id']
+    code = 'PARSE-D1' if kind == 'answer' else 'PARSE-S1'
+    before = _legend(code)
+
+    register.refuse('correction', {'replaces': recorded, 'reason': 'Moved.', 'entry': entry})
+
+    # One that another tool, or an earlier keel, left in the folder.
+    if kind == 'answer':
+        entry = {**entry, 'option_text': NEW_GRAMMAR}
+    stray = f'20261226T090000000Z-correction-{0:08x}'
+    common = {'schema': 'work-register/v1', 'id': stray, 'kind': 'correction', 'program': 'PARSE'}
+    fields = {'by': 'zed', 'replaces': recorded, 'reason': 'Moved.', 'entry': entry}
+    text = json.dumps({**common, **fields})
+    (register.entries / f'{stray}.json').write_text(text, encoding='utf-8')
+    listed = _problems(_render(register.root))
+    assert set(listed) == {stray}
+    assert _legend(code) == before
+    assert listed[stray] == _label('repair_names_nothing_correction')
+
+
+@pytest.mark.parametrize('kind', ['answer', 'state'])
+def test_a_fact_that_was_moved_keeps_its_last_fields_when_the_place_it_went_to_is_damaged(
+    register: Register, clock: _Clock, kind: str
+) -> None:
+    held = 'decision' if kind == 'answer' else 'series'
+    if kind == 'answer':
+        there, code = _decision(name='Name of the package'), 'PARSE-D{}'
+        first = _chosen()
+        moved = {'outcome': 'chosen', 'option': 'b', 'words': 'Digo, b, no outro.'}
+        places = (_decision(), there)
+        shown = [f'answered, (b) {NEW_GRAMMAR}', 'Digo, b, no outro.']
+    else:
+        there, code = EMITTER, 'PARSE-S{}'
+        first = {'series': 'PARSE-S1', 'state': 'active', 'evidence': 'example/parser#12'}
+        moved = {'state': 'waiting', 'evidence': 'example/parser#13', 'note': 'No file yet.'}
+        places = (TOKENIZER, there)
+        shown = ['Waiting since 2026-12-25 (example/parser#13): No file yet.']
+    register.accept('program', PROGRAM)
+    ids = [register.accept(held, fields)['id'] for fields in places]
+    fact = register.accept(kind, first)['id']
+
+    def move(number: int) -> dict:
+        entry = {held: code.format(number), **moved}
+        return {'replaces': fact, 'reason': 'It was about the other.', 'entry': entry}
+
+    move_id = register.accept('correction', move(2))['id']
+    _damage(register, ids[1])
+    assert set(_problems(_render(register.root))) == {ids[1], move_id}
+
+    # What was damaged is recorded again under the next code, and the fact is moved there.
+    _repair_to_the_end(register, {held: (there, there), 'correction': (move(2), move(3))})
+
+    text = _legend(code.format(3))
+    assert [part for part in shown if part not in text] == []
+    assert _problems(_render(register.root)) == {}
+
+
+def test_an_answer_whose_corrected_option_is_lacking_gets_the_one_he_chose(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    code = disk.decision('2026-12-20T09:00', 'Place of the cache')
+    answer = disk.answer('2026-12-21T09:00', code, 'chosen', **KEEP)
+    entry = {'decision': code, 'outcome': 'chosen', **MOVE, 'words': 'The build folder.'}
+    fields = {'replaces': answer, 'reason': 'He said the other.'}
+    lacking = {**entry, 'option': 'z'}
+    disk.add('correction', '2026-12-22T09:00', **fields, entry=lacking)
+
+    right = {name: value for name, value in entry.items() if name != 'option_text'}
+    given = {**fields, 'entry': right}
+    _repair_to_the_end(register, {'correction': (given, given)})
+
+    text = _legend(code)
+    assert 'How it stands: answered, (b) Move it to the build folder.' in text
+    assert 'The build folder.' in text
+
+
+def _corrections_of_every_sort(disk: _Disk) -> dict[str, str]:
+    """Corrections that name what the state lacks; the end of each one's repair key."""
+    series = disk.series('2026-12-20T09:00', 'Tokenizer')
+    code = disk.decision('2026-12-20T10:00', 'Place of the cache')
+    answer = disk.answer('2026-12-21T09:00', code, 'chosen', **KEEP)
+    state = disk.state('2026-12-21T10:00', series, 'active')
+    gone = disk.state('2026-12-21T11:00', series, 'done')
+    disk.add('correction', '2026-12-21T12:00', replaces=gone, reason='Too soon.')
+
+    chosen = {'decision': code, 'outcome': 'chosen', **KEEP}
+    active = {'series': series, 'state': 'active', 'evidence': 'example/parser#2'}
+    sorts = [
+        # The state has what these correct, and lacks what the new fields name.
+        ({'replaces': answer, 'entry': {**chosen, 'decision': 'PARSE-D9'}}, '_correction'),
+        ({'replaces': answer, 'entry': {**chosen, 'option': 'z'}}, '_correction'),
+        ({'replaces': state, 'entry': {**active, 'series': 'PARSE-S9'}}, '_correction'),
+        # The state lacks what these would correct: a code nobody took, and an entry voided before.
+        ({'replaces': 'PARSE-D9'}, ''),
+        ({'replaces': 'PARSE-S9', 'entry': {'name': 'Emitter', 'summary': 'the emitter.'}}, ''),
+        ({'replaces': gone}, ''),
+        ({'replaces': gone, 'entry': active}, ''),
+        ({'replaces': gone, 'entry': {**active, 'series': 'PARSE-S9'}}, ''),
+    ]
+    return {
+        disk.add('correction', '2026-12-22T09:00', reason='A mistake.', **fields): sort
+        for fields, sort in sorts
+    }
+
+
+def test_only_a_correction_of_what_the_state_has_is_made_again(
+    register: Register, clock: _Clock
+) -> None:
+    expected = _corrections_of_every_sort(_Disk(register.root))
+
+    listed = _problems(_render(register.root))
+
+    assert set(listed) == set(expected)
+    old = {stem: listed[stem] for stem, sort in expected.items() if not sort}
+    assert set(old.values()) == {_label('repair_names_nothing')}
+    wanted = {stem: _label(f'repair_names_nothing{sort}') for stem, sort in expected.items()}
+    assert listed == wanted
+
+
+def test_a_file_that_cannot_be_opened_comes_before_the_repair_of_a_correction(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    expected = _corrections_of_every_sort(disk)
+    (disk.entries / '20261215T090000000Z-series-0badf00d.json').mkdir()
+
+    listed = _problems(_render(register.root))
+
+    assert {listed.get(stem) for stem in expected} == {_label('repair_after_opening')}
+
+
+# The printed repair of a damaged file
+
+
+def test_the_repair_of_a_damaged_file_starts_with_the_backup(root: Path, clock: _Clock) -> None:
+    repair = (
+        'the file is put back from a backup; without one, a `correction` whose `replaces` is the '
+        "file's name without `.json`, and then the fact is recorded again, with the fields of its "
+        'last `correction` when it has one'
+    )
+    disk = _Disk(root)
+    series = disk.series('2026-12-20T09:00', 'Tokenizer')
+    stems = [disk.state(f'2026-12-20T1{n}:00', series, 'active', note='On.') for n in range(4)]
+    not_json, bad_field, unknown, wrong_place = stems
+
+    def edit(stem: str, old: bytes, new: bytes) -> None:
+        path = disk.entries / f'{stem}.json'
+        whole = path.read_bytes()
+        assert whole.count(old) == 1
+        path.write_bytes(whole.replace(old, new))
+
+    edit(not_json, b'}', b'')
+    edit(bad_field, b'"evidence"', b'"evidences"')
+    edit(unknown, b'work-register/v1', b'work-register/v2')
+    edit(wrong_place, b'"program": "PARSE"', b'"program": "EMIT"')
+
+    assert _problems(_render(root)) == {
+        not_json: repair,
+        bad_field: repair,
+        wrong_place: repair,
+        unknown: f'a newer keel, which may have written it; or {repair}',
+    }
+
+
+@pytest.mark.parametrize('damaged', ['the question of an answer', 'a series'])
+def test_what_is_recorded_again_has_the_fields_of_its_last_correction(
+    register: Register, clock: _Clock, damaged: str
+) -> None:
+    register.accept('program', PROGRAM)
+    if damaged == 'a series':
+        lost = register.accept('series', GRAMMAR)['id']
+        first, last = GRAMMAR, {**GRAMMAR, 'name': 'Grammar of the parser'}
+        corrected, again = lost, {'series': (first, last)}
+    else:
+        lost = register.accept('decision', _decision())['id']
+        corrected = register.accept('answer', _chosen())['id']
+        first, last = _chosen(), _chosen(option='b', words='Digo, b.')
+        # The question is recorded again first, and takes the next code.
+        moved = tuple({**fields, 'decision': 'PARSE-D2'} for fields in (first, last))
+        again = {'decision': (_decision(), _decision()), 'answer': moved}
+    fields = {'replaces': corrected, 'reason': 'It was wrong.', 'entry': last}
+    register.accept('correction', fields)
+    _damage(register, lost)
+
+    _repair_to_the_end(register, again)
+
+    if damaged == 'a series':
+        assert _legend('PARSE-S2').startswith('### PARSE-S2 — Grammar of the parser\n')
+    else:
+        text = _legend('PARSE-D2')
+        assert f'How it stands: answered, (b) {NEW_GRAMMAR}' in text
+        assert 'Digo, b.' in text
 
 
 # The list of programs
@@ -903,6 +1442,27 @@ def test_a_correction_gives_no_day_that_has_not_come(
     assert 'happened_on' in message
 
     register.accept('correction', {**fields, 'entry': {**entry, 'happened_on': TOMORROW}})
+
+
+@pytest.mark.parametrize('place', ['an entry', 'a correction', 'the entry of a correction'])
+def test_the_fix_for_a_day_that_has_not_come_says_what_puts_it_right(
+    register: Register, clock: _Clock, place: str
+) -> None:
+    _under_way(register)
+    kind, fields = 'correction', {'replaces': 'PARSE-S1', 'reason': 'The day was wrong.'}
+    if place == 'an entry':
+        kind, fields = 'series', {**EMITTER, 'happened_on': TOO_LATE}
+    elif place == 'a correction':
+        fields['happened_on'] = TOO_LATE
+    else:
+        # Without the field the entry keeps the day it had, so to leave it out repairs nothing.
+        fields['entry'] = {**GRAMMAR, 'happened_on': TOO_LATE}
+
+    fix = _fix(register.refuse(kind, fields))
+
+    assert 'the day the fact happened' in fix
+    assert ('leave' in fix) is (place != 'the entry of a correction')
+    assert ('today' in fix) is (place != 'the entry of a correction')
 
 
 @pytest.mark.parametrize(
@@ -1171,6 +1731,40 @@ def test_the_page_is_rendered_although_the_reader_closed_the_output(register: Re
     assert len(register.names()) == 2
     page = (register.program / 'STATUS.md').read_text(encoding='utf-8')
     assert 'PARSE-S1 — Tokenizer' in page
+
+
+@pytest.mark.parametrize(
+    ('kind', 'fields', 'code'),
+    [
+        ('series', EMITTER, 'PARSE-S3'),
+        ('decision', _decision(), 'PARSE-D3'),
+        ('state', {**ACTIVE, 'state': 'done'}, ''),
+    ],
+    ids=['series', 'decision', 'state'],
+)
+def test_the_warning_of_a_run_whose_output_is_closed_gives_the_code(
+    register: Register, kind: str, fields: dict, code: str
+) -> None:
+    _under_way(register)
+    arguments = register.arguments(kind, fields)
+    reader, output = os.pipe()
+    os.close(reader)
+    try:
+        done = subprocess.run(
+            [sys.executable, '-m', 'keel', *arguments],
+            stdout=output,
+            stderr=subprocess.PIPE,
+            timeout=60,
+            check=False,
+        )
+    finally:
+        os.close(output)
+
+    assert done.returncode == 0, done.stderr
+    (warning,) = _lines(done.stderr.decode('utf-8'), 'WARN: the entry ')
+    assert register.names()[-1] in warning
+    assert code in warning
+    assert 'None' not in warning
 
 
 def test_the_output_of_a_write_and_its_order_are_as_before(
