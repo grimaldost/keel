@@ -175,7 +175,7 @@ def test_a_corrected_answer_takes_no_option_the_question_got_later(writer: Write
 
     assert '`x`' in message
     assert 'option_text' not in message
-    assert 'had when it was answered' in _fix(message)
+    assert _fix(message) == 'name an option the question had when it was answered'
 
 
 def test_an_answer_moved_to_another_question_takes_the_text_that_one_has_then(
@@ -201,6 +201,27 @@ def test_an_answer_moved_to_another_question_takes_the_text_that_one_has_then(
     assert writer.write('correction', _fixed(answer, **moved)).option_text == 'One megabyte.'
     assert writer.write('correction', _fixed(answer)).option_text == 'The old one.'
     assert fold(writer.folder, writer.clock).problems == []
+
+
+def test_the_fix_for_an_option_says_which_text_of_the_question_counts(writer: Writer) -> None:
+    others = [{'label': 'x', 'text': 'One file.'}, {'label': 'y', 'text': 'Many files.'}]
+    writer.write('decision', DECISION)
+    writer.write('decision', {**DECISION, 'name': 'Size of the cache', 'options': others})
+    answer = writer.write('answer', CHOSEN).id
+    moved = {'decision': 'PARSE-D2', 'option': 'x'}
+
+    message = writer.refused('correction', _fixed(answer, **{**moved, 'option': 'a'}))
+    assert _fix(message) == 'name an option that question has now'
+
+    writer.write('correction', _fixed(answer, **moved))
+    entry = {**DECISION, 'options': others}
+    writer.write('correction', {'replaces': 'PARSE-D1', 'reason': 'Unclear.', 'entry': entry})
+    message = writer.refused('correction', _fixed(answer, option='x'))
+    assert _fix(message) == 'name an option the question had when it was answered'
+    assert writer.write('correction', _fixed(answer)).option_text == 'The old one.'
+
+    lost = writer.refused('correction', _fixed(answer, decision='PARSE-D7'))
+    assert 'the program has now' in _fix(lost)
 
 
 # The series that a settled question blocks
@@ -420,6 +441,8 @@ def test_a_fact_is_not_dated_after_the_next_day(
         assert '`happened_on`' in message
         assert day in message
         assert ('in `entry`' in message) == (place == 'the entry of a correction')
+        # Without the field, the entry that is corrected keeps the day it has.
+        assert ('leave' in _fix(message)) == (place != 'the entry of a correction')
 
 
 def test_a_program_is_not_voided(writer: Writer) -> None:
@@ -897,6 +920,7 @@ def test_a_step_that_fails_after_the_entry_is_a_warning(
     (entry,) = (writer.folder / 'entries').glob('*-series-*.json')
     assert done.stderr.count('WARN') == 1
     assert entry.stem in done.stderr
+    assert 'PARSE-S1' in done.stderr
     assert 'the page has a defect' in done.stderr
 
 
@@ -919,6 +943,8 @@ def test_an_output_its_reader_closed_does_not_change_the_exit_code(writer: Write
     assert done.returncode == 0, done.stderr
     (entry,) = (writer.folder / 'entries').glob('*-series-*.json')
     assert entry.stem.encode() in done.stderr
+    # The line with the code was not printed either.
+    assert b'PARSE-S1' in done.stderr
     page = (writer.folder / 'STATUS.md').read_text(encoding='utf-8')
     assert 'PARSE-S1 — Tokenizer' in page
 

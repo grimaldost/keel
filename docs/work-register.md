@@ -247,10 +247,10 @@ code.
 | Problem | What the reader does | Repair |
 |---|---|---|
 | a file in `entries/` that cannot be opened | tries it again for a quarter of a second, then leaves it out | the operator fixes its permissions |
-| a file that is not UTF-8 or not valid JSON | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
-| a `schema` or a `kind` this keel does not know | leaves it out | a newer keel, which may have written it; or a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
-| a missing, unknown, over-long or multi-line field, or a value the format does not take | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
-| an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
+| a file that is not UTF-8 or not valid JSON | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
+| a `schema` or a `kind` this keel does not know | leaves it out | a newer keel, which may have written it; or the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
+| a missing, unknown, over-long or multi-line field, or a value the format does not take | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
+| an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | a code held by two entries | keeps both, marked, each with its id | a `correction` voids one of them, named by its id; a series or a decision is then recorded again and takes a new code |
 | an entry that names a series, a decision, an option or an entry the state lacks | keeps it out of its place; a decision stays among the decisions, without the series it cannot block | a `correction` voids it, also when it is itself a `correction` |
 | a `correction` with `entry` written while the latest answer of the decision it names was `chosen` | keeps the decision as it was answered | a `correction` voids it |
@@ -601,9 +601,9 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `closed` | `` Done: {done}. Dropped: {dropped}. `{command}` lists them. `` | the paragraph under the planned series |
 | `problem` | `` `{where}`: {problem}. Repair: {repair}. `` | a line of the problems |
 | `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names |
-| `repair_names_nothing_question` | `` a `correction` with `entry` gives the question again, with `blocks` put right `` | in place of `repair_names_nothing`, for a decision that is open or returned |
-| `repair_names_nothing_settled` | `the file of what it names is put right, from a backup for example; voiding this question would take its answer with it` | the same, for a decision that is answered or withdrawn |
-| `repair_names_nothing_fact` | `` a `correction` voids it; then the fact is recorded again `` | the same, for an `answer` or a `state` |
+| `repair_names_nothing_question` | `` a `correction` with `entry`, whose `replaces` is the code of the question, gives it again with `blocks` put right `` | in place of `repair_names_nothing`, for a decision that is open or returned |
+| `repair_names_nothing_settled` | `what it names is put right, as listed for it or from a backup; this question and its answer stay` | the same, for a decision that is answered or withdrawn |
+| `repair_names_nothing_fact` | `` a `correction` voids it; then the fact is recorded again, with the fields of its last `correction` when it has one `` | the same, for an `answer` or a `state` |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
 | `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id |
 | `stands` | `How it stands: {text}` | the legend: a series or a decision in full |

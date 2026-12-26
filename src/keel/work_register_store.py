@@ -181,11 +181,12 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         **{f'repair_{kind.key}': kind.repair for kind in PROBLEMS.values()},
         # In the place of `repair_names_nothing`, which is for a correction: for a question that is
         # open or returned, for one that is answered or withdrawn, and for an answer or a state
-        'repair_names_nothing_question': 'a `correction` with `entry` gives the question again, '
-        'with `blocks` put right',
-        'repair_names_nothing_settled': 'the file of what it names is put right, from a backup for '
-        'example; voiding this question would take its answer with it',
-        'repair_names_nothing_fact': 'a `correction` voids it; then the fact is recorded again',
+        'repair_names_nothing_question': 'a `correction` with `entry`, whose `replaces` is the '
+        'code of the question, gives it again with `blocks` put right',
+        'repair_names_nothing_settled': 'what it names is put right, as listed for it or from a '
+        'backup; this question and its answer stay',
+        'repair_names_nothing_fact': 'a `correction` voids it; then the fact is recorded again, '
+        'with the fields of its last `correction` when it has one',
         # In the place of a repair that records something, while a file cannot be opened
         'repair_after_opening': 'the file that cannot be opened is put right first, and nothing is '
         'recorded for this until then',
@@ -758,7 +759,9 @@ def _check_rules(
         # One day more than the clock's: it may be the next day already where the session is.
         if day is not None and (date.fromisoformat(day) - today).days > 1:
             defect = f'{where}`happened_on` is {day}, over one day after today, {today} in UTC'
-            fix = 'write the day the fact happened, or leave `happened_on` out when that is today'
+            fix = 'write the day the fact happened'
+            if not where:
+                fix += ', or leave `happened_on` out when that is today'
             raise _refused(kind, [defect], fix)
     if 'entry' in entry:
         target = _target(folder, entry['replaces'])
@@ -841,6 +844,7 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
         f'{item.where} would be a problem: {item.detail}' for item in added if item not in own
     ]
     named = next((item for item in state.corrections if item.id == entry.get('replaces')), None)
+    asked = entry.get('entry', {}).get('decision')
     if named:
         fix = 'record the fact again, as a new entry'
         if named.rewrites:
@@ -863,14 +867,21 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
                     '; for the file of a `correction`, a `correction` of the question it rewrote, '
                     'by its code'
                 )
-    elif added[0].kind == NAMES_NOTHING and 'option' in entry.get('entry', {}):
-        fix = (
-            'name a code or an id the program has now, and an option the question had when it was '
-            'answered; an answer moved to another question takes an option that one has now'
-        )
+    elif added[0].kind == NAMES_NOTHING and asked and asked not in added[0].about:
+        # The question is there, so it is the option that it lacks.
+        fix = 'name an option that question has now'
+        if _was_with(folder, state, entry['replaces'], asked):
+            fix = 'name an option the question had when it was answered'
     else:
         fix = _FOLD_FIXES.get(added[0].kind, 'correct what is listed above')
     raise _refused(entry['kind'], defects, fix)
+
+
+def _was_with(folder: Folder, state: State, answer: str, code: str) -> bool:
+    """Whether an answer in force named that decision in any of the fields it has had."""
+    given = {answer, *(item.id for item in state.corrections if item.target == answer)}
+    fields = [file.entry.fields for file in folder.files if file.entry and file.entry.id in given]
+    return any(item.get('entry', item).get('decision') == code for item in fields)
 
 
 # Codes, the time of an id, and the files

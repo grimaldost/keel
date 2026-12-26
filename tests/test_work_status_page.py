@@ -464,9 +464,18 @@ def test_no_repair_records_anything_while_a_file_cannot_be_opened(
     assert 'is put right first' not in register.page().page()
 
 
-QUESTION_REPAIR = 'a `correction` with `entry` gives the question again, with `blocks` put right'
-SETTLED_REPAIR = 'voiding this question would take its answer with it'
-FACT_REPAIR = 'a `correction` voids it; then the fact is recorded again'
+QUESTION_REPAIR = (
+    'a `correction` with `entry`, whose `replaces` is the code of the question, gives it again '
+    'with `blocks` put right'
+)
+SETTLED_REPAIR = (
+    'what it names is put right, as listed for it or from a backup; this question and its answer '
+    'stay'
+)
+FACT_REPAIR = (
+    'a `correction` voids it; then the fact is recorded again, with the fields of its last '
+    '`correction` when it has one'
+)
 
 
 def _repair_of(page: StatusPage, ident: str) -> str:
@@ -474,6 +483,7 @@ def _repair_of(page: StatusPage, ident: str) -> str:
     return line.split(' Repair: ', 1)[1]
 
 
+@pytest.mark.parametrize('rewritten', [False, True], ids=['as asked', 'rewritten'])
 @pytest.mark.parametrize(
     ('outcome', 'repair'),
     [
@@ -484,9 +494,15 @@ def _repair_of(page: StatusPage, ident: str) -> str:
     ],
 )
 def test_the_repair_of_a_question_whose_series_is_lost_depends_on_how_it_stands(
-    register: _Register, outcome: str | None, repair: str
+    register: _Register, outcome: str | None, repair: str, rewritten: bool
 ) -> None:
     code = register.decision(1, blocks=[register.series(1)])
+    if rewritten:
+        (path,) = register.entries.glob('*-decision-*.json')
+        given = json.loads(path.read_text(encoding='utf-8'))
+        common = ('schema', 'id', 'kind', 'by', 'program', 'code')
+        entry = {name: value for name, value in given.items() if name not in common}
+        register.add('correction', '2026-12-20', replaces=code, reason='Zis.', entry=entry)
     fields = {
         'returned': {'words': 'z'},
         'chosen': {'option': 'a', 'option_text': 'Zone.', 'words': 'z'},
@@ -500,7 +516,8 @@ def test_the_repair_of_a_question_whose_series_is_lost_depends_on_how_it_stands(
     path.write_bytes(b'{')
     page = register.page()
 
-    assert repair in _repair_of(page, page.state.decisions[0].id)
+    # The file listed is the one that gave the question the text it has now.
+    assert _repair_of(page, page.state.decisions[0].ids[-1]) == f'{repair}.'
 
 
 def test_the_repair_of_a_fact_whose_subject_is_lost_records_it_again(register: _Register) -> None:

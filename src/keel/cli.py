@@ -1099,10 +1099,11 @@ def _warn_after_entry(written: Written, exc: Exception) -> None:
     except OSError:
         # Its reader closed it, and the flush the interpreter does at exit would set the exit code.
         sys.stdout = open(os.devnull, 'w', encoding='utf-8')
+    code = f' ({written.code})' if written.code else ''
     with contextlib.suppress(OSError):
         typer.echo(
-            f'WARN: the entry {written.id} was written; a later step failed, so the page of its '
-            f'program may not be refreshed: {exc}',
+            f'WARN: the entry {written.id}{code} was written; a later step failed, so the page '
+            f'of its program may not be refreshed: {exc}',
             err=True,
         )
 

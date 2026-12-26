@@ -128,9 +128,10 @@ class ProblemKind:
     repair: str
 
 
-_VOID_THE_FILE = (
-    "a `correction` whose `replaces` is the file's name without `.json`; then the fact is "
-    'recorded again'
+_PUT_THE_FILE_BACK = (
+    'the file is put back from a backup; without one, a `correction` whose `replaces` is the '
+    "file's name without `.json`, and then the fact is recorded again, with the fields of its last "
+    '`correction` when it has one'
 )
 
 UNOPENED = 'a file in `entries/` that cannot be opened'
@@ -153,12 +154,12 @@ STRAY_FILE = 'a file in `entries/` whose name does not end in `.json`'
 # Every kind of problem, in the words of the description's table and in its order.
 PROBLEMS: dict[str, ProblemKind] = {
     UNOPENED: ProblemKind('unopened', 'the operator fixes its permissions'),
-    NOT_JSON: ProblemKind('not_json', _VOID_THE_FILE),
+    NOT_JSON: ProblemKind('not_json', _PUT_THE_FILE_BACK),
     UNKNOWN_FORMAT: ProblemKind(
-        'unknown_format', f'a newer keel, which may have written it; or {_VOID_THE_FILE}'
+        'unknown_format', f'a newer keel, which may have written it; or {_PUT_THE_FILE_BACK}'
     ),
-    BAD_FIELD: ProblemKind('bad_field', _VOID_THE_FILE),
-    WRONG_PLACE: ProblemKind('wrong_place', _VOID_THE_FILE),
+    BAD_FIELD: ProblemKind('bad_field', _PUT_THE_FILE_BACK),
+    WRONG_PLACE: ProblemKind('wrong_place', _PUT_THE_FILE_BACK),
     CODE_HELD_TWICE: ProblemKind(
         'code_held_twice',
         'a `correction` voids one of them, named by its id; a series or a decision is then '
