@@ -25,6 +25,13 @@ def _rules_file(root: Path, body: str) -> Path:
     return path
 
 
+def _machine_file(home: Path, text: str) -> Path:
+    path = home / '.config' / 'keel' / 'work-register.toml'
+    path.parent.mkdir(parents=True)
+    path.write_text(text, encoding='utf-8')
+    return path
+
+
 @pytest.fixture
 def labels(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(
@@ -121,3 +128,53 @@ def test_off_is_told_apart_from_a_defect(home: Path, monkeypatch: pytest.MonkeyP
     with pytest.raises(store.WorkRegisterError) as caught:
         store.resolve_root()
     assert not isinstance(caught.value, store.WorkRegisterOffError)
+
+
+# What the TOML parser, or the message that quotes the file, cannot digest.
+HOSTILE = {
+    'nested-arrays': f'x = {"[" * 2000}{"]" * 2000}\n',
+    'long-number': f'x = {"9" * 5000}\n',
+}
+HOSTILE_SCHEMAS = {
+    'long-hexadecimal-number': f'schema = 0x{"f" * 5000}\n',
+    'nested-tables': f'schema{".x" * 2000} = 1\n',
+}
+
+
+@pytest.mark.parametrize('body', HOSTILE.values(), ids=HOSTILE)
+def test_a_rules_file_the_parser_gives_up_on_is_refused(tmp_path: Path, body: str) -> None:
+    path = _rules_file(tmp_path, body)
+    with pytest.raises(store.WorkRegisterError) as caught:
+        store.read_rules(tmp_path)
+    assert str(path) in str(caught.value)
+
+
+@pytest.mark.parametrize('body', HOSTILE.values(), ids=HOSTILE)
+def test_a_machine_file_the_parser_gives_up_on_is_refused(home: Path, body: str) -> None:
+    path = _machine_file(home, f'schema = "work-register-machine/v1"\n{body}')
+    with pytest.raises(store.WorkRegisterError) as caught:
+        store.resolve_root()
+    assert str(path) in str(caught.value)
+
+
+@pytest.mark.parametrize('body', HOSTILE_SCHEMAS.values(), ids=HOSTILE_SCHEMAS)
+def test_a_schema_no_message_can_quote_is_refused(home: Path, tmp_path: Path, body: str) -> None:
+    machine = _machine_file(home, body)
+    with pytest.raises(store.WorkRegisterError) as caught:
+        store.resolve_root()
+    assert str(machine) in str(caught.value)
+
+    rules = tmp_path / 'register.toml'
+    rules.write_text(body, encoding='utf-8')
+    with pytest.raises(store.WorkRegisterError) as caught:
+        store.read_rules(tmp_path)
+    assert str(rules) in str(caught.value)
+
+
+def test_a_root_with_a_null_character_is_refused(home: Path, tmp_path: Path) -> None:
+    # Such a path is absolute, and the first attempt to open anything under it would fail.
+    root = json.dumps(f'{tmp_path}\0register')
+    path = _machine_file(home, f'schema = "work-register-machine/v1"\nroot = {root}\n')
+    with pytest.raises(store.WorkRegisterError) as caught:
+        store.resolve_root()
+    assert str(path) in str(caught.value)

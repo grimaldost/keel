@@ -83,6 +83,14 @@ def _home() -> Path:
 
 def _absolute(text: str, source: str) -> Path:
     """`text` as an absolute path, a leading `~` being this account's home folder."""
+    if '\0' in text:
+        raise WorkRegisterError(
+            format_error(
+                what=f'{source}: the path holds a null character',
+                why='no system can open such a path',
+                fix='write the path without it',
+            )
+        )
     path = Path(text)
     if path.parts[:1] == ('~',):
         path = _home().joinpath(*path.parts[1:])
@@ -113,12 +121,20 @@ def _load(path: Path, schema: str, known: tuple[str, ...]) -> dict[str, Any] | N
         raise _file_error(path, f'the file cannot be read ({exc})', 'make it readable') from exc
     except UnicodeDecodeError as exc:
         raise _file_error(path, f'the file is not UTF-8 ({exc})', 'save it as UTF-8') from exc
-    except tomllib.TOMLDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
+        # TOMLDecodeError is a ValueError; the parser lets a number too long for `int` and nesting
+        # too deep for the interpreter out as they are.
         raise _file_error(path, f'the file is not valid TOML ({exc})', 'fix the TOML') from exc
 
     found = data.pop('schema', None)
     if found != schema:
-        defect = 'missing `schema`' if found is None else f'unknown schema `{found}`'
+        # Only a string is quoted: a long number or a deep table may have no text form.
+        if found is None:
+            defect = 'missing `schema`'
+        elif isinstance(found, str):
+            defect = f'unknown schema `{found}`'
+        else:
+            defect = '`schema` must be a string'
         raise _file_error(path, defect, f'write schema = "{schema}"')
     _check_keys(path, '', data, known)
     return data
