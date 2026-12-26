@@ -3639,3 +3639,33 @@ def test_a_sample_in_a_list_fence_is_not_a_record(tmp_path):
     sample = '- ```\n  - **Verdict:** NEEDS-REVISION\n  ```'
     result = check_spec_ready(_write(tmp_path, READY_SPEC.replace(verdict, f'{verdict}\n{sample}')))
     assert result.passed, [(v.where, v.message) for v in result.violations]
+
+
+# One case for each condition of a list fence that the cases above leave free.
+_LIST_FENCE_CONDITIONS = {
+    'closing-line-inside-the-item': ('1)  ```\n    a\n    ```\n    live', ['', '', '', '    live']),
+    'item-ends-one-column-short': ('- ```\n a', ['', ' a']),
+    'column-reset-at-the-items-end': (
+        '- ```\n  a\nb\n     ```\nlive',
+        ['', '', 'b', '     ```', 'live'],
+    ),
+    'column-reset-at-the-closing-line': (
+        '- ```\n  ```\n     ```\nlive',
+        ['', '', '     ```', 'live'],
+    ),
+    'marker-line-inside-a-fence': ('```\n- ```\na\n```\nlive', ['', '', '', '', 'live']),
+    'marker-line-inside-a-list-fence': (
+        '- ```\n  - ```\n  a\n  ```\nlive',
+        ['', '', '', '', 'live'],
+    ),
+    'tab-in-a-line': ('- ```\n\ta\n\t```\n  live', ['', '', '', '  live']),
+    'tab-before-the-marker': ('\t- ```\n     a', ['', '     a']),
+    'marker-indented-past-three': ('     - ```\n       a\nlive', ['', '', 'live']),
+    'no-space-after-the-marker': ('-```\nlive', ['-```', 'live']),
+}
+
+
+@pytest.mark.parametrize('name', list(_LIST_FENCE_CONDITIONS))
+def test_a_condition_of_the_list_fence(name):
+    text, read = _LIST_FENCE_CONDITIONS[name]
+    assert _mask_fenced(text).split('\n') == read
