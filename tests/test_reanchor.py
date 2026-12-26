@@ -203,6 +203,49 @@ def test_reanchor_raises_a_dedicated_error_before_writing(tmp_path):
     assert spec.read_bytes() == before
 
 
+def _sample_certification_above(spec, verdict):
+    sample = f'```markdown\n## Pre-mortem certification\n\n- **Verdict:** {verdict}\n```\n\n'
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(text.replace('## Numbered', f'{sample}## Numbered'), encoding='utf-8')
+
+
+def test_a_fenced_sample_certification_does_not_let_body_rewrite_a_certified_spec(tmp_path):
+    spec = _spec(tmp_path, DRIFTED, body_extra=BODY_EXTRA)
+    _sample_certification_above(spec, UNCERTIFIED)
+    before = spec.read_bytes()
+    with pytest.raises(CertifiedBodyError):
+        reanchor(spec, body=True)
+    assert spec.read_bytes() == before
+
+
+def test_a_fenced_sample_that_reads_certified_still_refuses_body(tmp_path):
+    spec = _spec(tmp_path, DRIFTED, body_extra=BODY_EXTRA, verdict=UNCERTIFIED)
+    _sample_certification_above(spec, 'CERTIFIED')
+    before = spec.read_bytes()
+    with pytest.raises(CertifiedBodyError):
+        reanchor(spec, body=True)
+    assert spec.read_bytes() == before
+
+
+SAMPLE_LEDGER = (
+    '\n\n```markdown\n### Fold ledger\n\n'
+    '| FM-9 | §1 | `mod.py:3` `def load_orders(rows):` | yes |\n'
+    '```\n\nSee `mod.py:3` `def load_orders(rows):`.'
+)
+
+
+@pytest.mark.parametrize('newline', [b'\n', b'\r\n'], ids=['lf', 'crlf'])
+def test_a_fenced_sample_ledger_leaves_a_certified_body_alone(tmp_path, newline):
+    # The blank last line leaves the masked text one line shorter than the file.
+    spec = _spec(tmp_path, DRIFTED + '\n', body_extra=SAMPLE_LEDGER)
+    before = spec.read_text(encoding='utf-8').encode('utf-8').replace(b'\n', newline)
+    spec.write_bytes(before)
+    report = reanchor(spec)
+    assert [(r.anchor, r.corrected) for r in report.applied] == [('mod.py:3', 'mod.py:6')]
+    row = DRIFTED.strip().encode('utf-8')
+    assert spec.read_bytes() == before.replace(row, row.replace(b'mod.py:3', b'mod.py:6'))
+
+
 def test_a_ledger_only_repair_of_a_certified_spec_is_unchanged(tmp_path):
     spec = _spec(tmp_path, DRIFTED, body_extra=BODY_EXTRA)
     result = runner.invoke(app, ['re-anchor', str(spec)])
@@ -538,3 +581,74 @@ def test_a_crlf_spec_keeps_a_carriage_return_on_every_line(tmp_path):
             DRIFTED.rstrip('\n').replace('mod.py:3', 'mod.py:6').encode('utf-8'),
         )
     ]
+
+
+# --- fences around the ledger: nothing is written that 0.27.1 would not write ---
+
+
+def _only_the_row_moved(before):
+    row = DRIFTED.strip().encode('utf-8')
+    return before.replace(row, row.replace(b'mod.py:3', b'mod.py:6'))
+
+
+@pytest.mark.parametrize('heading', ['### Conditions\n\n', ''], ids=['heading', 'no-heading'])
+def test_a_sample_inside_the_ledger_is_left_alone(tmp_path, heading):
+    row = '| FM-9 | §1 | `mod.py:3` `def load_orders(rows):` | yes |'
+    spec = _spec(tmp_path, f'{DRIFTED}\n```markdown\n{heading}{row}\n```\n')
+    before = spec.read_bytes()
+    assert [r.corrected for r in reanchor(spec).applied] == ['mod.py:6']
+    assert spec.read_bytes() == _only_the_row_moved(before)
+
+
+PROSE = 'See `mod.py:3` `def load_orders(rows):`.\nOne more line.\n'
+AMENDMENTS = f'\n## Amendments\n\n{PROSE}'
+UNCLOSED = '- an item\n\n  ```\n  a\n'
+# Two ordinary fences: after UNCLOSED, the first closes it and its closing line opens another.
+BARE = '```\nx\n```\n'
+TAGGED = '```text\ny\n```\n'
+# The heading is hidden by whatever fence is open here, and the tagged pair closes it.
+PAST_THE_PAIR = f'\n## Amendments\n\n{TAGGED}\n{PROSE}'
+
+# What follows the real ledger row.
+_AFTER_THE_LEDGER = {
+    'unclosed-inside-a-list-item': f'{UNCLOSED}{AMENDMENTS}',
+    'a-later-closed-fence': f'{UNCLOSED}{AMENDMENTS}\n{TAGGED}',
+    'unclosed-at-the-margin': f'```\na\n{AMENDMENTS}',
+    'closing-line-four-columns-in': f'{UNCLOSED}    ```\n{AMENDMENTS}',
+    'fence-four-columns-in': f'- an item\n\n    ```\n    a\n  ```\n{AMENDMENTS}',
+    'tab-then-space-after-the-marker': f'-\t ```\n\t a\n\t ```\n{AMENDMENTS}',
+    'closed-at-the-margin': f'  ```\n  a\n```\n{AMENDMENTS}',
+    'the-next-heading-hidden-and-no-fence-open': f'{UNCLOSED}\n{BARE}{AMENDMENTS}\n{TAGGED}',
+    'a-tab-closes-a-fence-at-the-margin': f'```markdown\n\t```\na\n```\n{PAST_THE_PAIR}',
+    'a-bare-fence-and-a-tagged-pair': f'```\n{PAST_THE_PAIR}',
+    'a-fence-line-in-a-comment': f'<!--\n```\n-->\n{PAST_THE_PAIR}',
+}
+
+
+@pytest.mark.parametrize('name', list(_AFTER_THE_LEDGER))
+def test_only_the_ledger_row_changes(tmp_path, name):
+    spec = _spec(tmp_path, f'{DRIFTED}\n{_AFTER_THE_LEDGER[name]}')
+    before = spec.read_bytes()
+    reanchor(spec)
+    assert spec.read_bytes() == _only_the_row_moved(before)
+
+
+# (ledger rows and what follows them, text in §1)
+_CERTIFIED = {
+    **{name: (f'{DRIFTED}\n{after}', '') for name, after in _AFTER_THE_LEDGER.items()},
+    'unclosed-above-the-certification': (DRIFTED, f'\n\n{UNCLOSED}'),
+    'the-certification-hidden-and-no-fence-open': (
+        f'{DRIFTED}\n{TAGGED}',
+        f'\n\n{UNCLOSED}\n{BARE}',
+    ),
+}
+
+
+@pytest.mark.parametrize('name', list(_CERTIFIED))
+def test_body_refuses_a_certified_spec_whatever_the_fences(tmp_path, name):
+    rows, body_extra = _CERTIFIED[name]
+    spec = _spec(tmp_path, rows, body_extra=body_extra)
+    before = spec.read_bytes()
+    with pytest.raises(CertifiedBodyError):
+        reanchor(spec, body=True)
+    assert spec.read_bytes() == before

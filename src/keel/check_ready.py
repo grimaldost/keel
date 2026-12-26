@@ -72,8 +72,11 @@ _DOC_CUES = frozenset({'doctrine', 'concepts', 'readme', 'adr', 'contributing'})
 # PEP8, ISO8601, or the same with a trailing space before the number, handled by the number-cue).
 _DOC_ID_CUE_RE = re.compile(r'^(?:adr|rfc|pep|iso|sec|section)[-\s]?\d*$', re.IGNORECASE)
 _CUE_STRIP = '\'"`*()[]{}.,;:'  # surrounding punctuation peeled off a preceding cue word
-# Group 1 is the list markers ahead of a fence on their line; its width is the fence's column.
-_FENCE_RE = re.compile(r'^(?:(\s*(?:(?:[-*+]|\d{1,9}[.)]) {1,4})+)|\s{0,3})(`{3,}|~{3,})(.*)$')
+# Group 1 is the list markers ahead of a fence on their line; its width, with tabs counted at every
+# fourth column, is the fence's column.
+_FENCE_RE = re.compile(
+    r'^(?:(\s*(?:(?:[-*+]|\d{1,9}[.)])(?: {1,4}| {0,2}\t))+)|\s{0,3})(`{3,}|~{3,})(.*)$'
+)
 _OPEN = frozenset('([{')
 _CLOSE = frozenset(')]}')
 
@@ -89,15 +92,20 @@ def _mask_fenced(text: str) -> str:
     numbers the surviving lines exactly as the raw text did.
 
     A fence may also open on a list marker's line (`` - ``` `` or `` 1. ``` ``; an ordered marker
-    under a paragraph is read as a list whatever its number). It closes on a closing line indented
-    up to three spaces past the column after the marker, or where the list item ends: at the first
-    line that is not blank and is indented less than that column, which is then read as any other
-    line. A line that opens with backticks and holds another backtick after them is inline code,
-    not a fence.
+    under a paragraph is read as a list whatever its number), after one to four spaces, or up to two
+    spaces and one tab. It closes on a closing line indented up to three spaces past the column
+    after the marker, or where the list item ends: at the first line that is not blank and is
+    indented less than that column, which is then read as any other line. A line that opens with
+    backticks and holds another backtick after them is inline code, not a fence.
 
     An UNCLOSED fence on a line of its own masks to end-of-file, inside a list item too; one opened
-    on a marker's line masks to the end of its item. Both fail *closed*: a real certification below
-    is blanked, so B1 reports a missing block, and no passing verdict can be forged.
+    on a marker's line masks to the end of its item. A certification below the first kind is
+    blanked, so B1 reports it missing. A second verdict below it that takes the first back is
+    blanked too: inside a list item, where Markdown ends the fence with the item, the gate then
+    passes. A fence indented four spaces or more on its own line, or after a tab and then a space,
+    is not seen; its closing line then opens one only when it is indented three spaces or fewer,
+    or by a tab. A closing line indented by a tab also closes a fence opened at the margin, which
+    Markdown does not.
     """
     out: list[str] = []
     fence: str | None = None  # the fence char ("`"/"~") while inside a block
@@ -288,11 +296,7 @@ def declared_amendment_edits(spec_path: Path) -> list[str]:
     refs: list[str] = []
     review_refs: list[str] = []
     in_amendment = in_cert = in_review = False
-    raw_lines = raw.splitlines()
-    # By index over the masked lines, as `_hash_over` walks: masking drops a last line that is
-    # empty once masked (a final blank line or closing fence), so the two lists can differ.
-    for i, masked in enumerate(_mask_fenced(raw).splitlines()):
-        line = raw_lines[i]
+    for masked in _mask_fenced(raw).splitlines():
         if re.match(r'^##[ \t]+\S', masked):
             in_amendment = _AMENDMENT_HEADING_RE.match(masked) is not None
             low = masked.lower()
@@ -303,7 +307,7 @@ def declared_amendment_edits(spec_path: Path) -> list[str]:
             if in_review:
                 review_refs = []  # a later subsection supersedes the earlier ones
         elif in_amendment or in_review:
-            declared = _field(line, 'edits sections')
+            declared = _field(masked, 'edits sections')
             for ref in _EDITS_SECTIONS_REF_RE.findall(declared):
                 ref = re.sub(r'\s+', '', ref)
                 target = refs if in_amendment else review_refs

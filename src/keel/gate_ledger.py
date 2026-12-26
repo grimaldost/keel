@@ -40,6 +40,7 @@ from keel.check_ready import (
     _declared_kind,
     _field,
     _find_section,
+    _mask_fenced,
     _read_spec_text,
     _resolve_base,
     _split_top_sections,
@@ -146,7 +147,7 @@ def line_for_run(spec_path: Path, result: GateResult, *, structure_only: bool) -
         relative = resolved.name
     repo = base.name or 'unnamed'
     raw = _read_spec_text(spec_path, purpose='gate-ledger')
-    text = raw
+    text = _mask_fenced(raw)
     first_heading = re.search(r'^##[ \t]+', text, re.MULTILINE)
     header = text[: first_heading.start()] if first_heading else text
     kind = _declared_kind(header)[0] or 'undeclared'
@@ -159,7 +160,7 @@ def line_for_run(spec_path: Path, result: GateResult, *, structure_only: bool) -
         repo=repo if _SLUG_RE.match(repo) else 'unnamed',
         spec=hashlib.sha256(f'{repo}/{relative}'.encode()).hexdigest()[:8],
         rev=spec_hash(spec_path)[:8],
-        lines=len(text.splitlines()),
+        lines=len(raw.splitlines()),
         kind=kind if kind in _KINDS else 'undeclared',
         mode='structure-only' if structure_only else 'full',
         passed=result.passed,
