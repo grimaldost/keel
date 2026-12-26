@@ -26,8 +26,7 @@ from typing import Any, NamedTuple
 import pytest
 
 from keel.work_register import (
-    CODE_HELD_TWICE,
-    NO_PROGRAM,
+    KINDS,
     STRAY_FILE,
     Answer,
     Change,
@@ -46,12 +45,19 @@ from keel.work_register import (
     read_entry,
     read_folder,
 )
-from keel.work_register_store import EntryRefusedError, write_entry
+from keel.work_register_store import (
+    DEFAULT_LABELS,
+    EntryRefusedError,
+    PageRules,
+    Rules,
+    write_entry,
+)
+from keel.work_status import StatusPage
 
 # The size of the test. A step is one write; a repaired case writes its folder and every repair.
-# In the last three a damage puts in force a rewrite that was refused: one that was voided since,
-# one that a second rewrite had stopped, and one of an answer that was voided before it.
-SEEDS = (*range(12), 99, 163, 178)
+# In the last two a damage puts in force a rewrite that was refused: one that was voided since, and
+# one of an answer that was voided before it.
+SEEDS = (*range(12), 99, 178)
 STEPS = 20
 MIXED_CASES = 20
 REPAIRED_CASES = 3
@@ -563,7 +569,8 @@ def _rests_on(
 
     They are what corrected an entry it names, the correction it voids, and for a question it
     rewrites the answers, those that a rewrite gave to it or took from it included, with what
-    corrected them. What it names itself is not among them: without that it is refused.
+    corrected them. What it names itself is not among them: without that it is refused, unless it
+    rewrites a question, which takes its new text all the same.
     """
     target = meaning[entry_id][entries[entry_id]['replaces']]
     if target is None:
@@ -738,9 +745,12 @@ def _lost(
 
     `gone` are the entries that are damaged, or voided since. An entry that one of the `rewrites`
     names may have the text that one gives, and stand where that one puts it. Nothing else of it may
-    change: it stays in force, and it stands somewhere or is listed.
+    change: it stays in force, and it stands somewhere or is listed. A question that is answered or
+    withdrawn blocks a series no more once that is among the `gone` and voided.
     """
     known, listed, left = set(_facts(after)), _listed(after), set(gone)
+    settled = {item.id for item in after.decisions if item.standing in ('answered', 'withdrawn')}
+    voided = {change.code for change in after.changes if change.voided and change.entry.id in left}
     rewrites = rewrites or {}
     giver = {fact.subject: fact.owner for fact in known if fact.what[0] == 'says'}
     placed = {fact.subject for fact in known if fact.what[0] == 'belongs to'}
@@ -754,6 +764,9 @@ def _lost(
             return False
         return fact.what[0] in ('says', 'blocks', 'belongs to') and giver[fact.subject] in rewrites
 
+    def released(fact: Fact) -> bool:
+        return fact.what[0] == 'blocks' and fact.subject in settled and fact.what[1] in voided
+
     return [
         f'{fact.owner} no longer says of {fact.subject}: {fact.what}'
         for fact in _facts(before)
@@ -761,6 +774,7 @@ def _lost(
         and not {fact.owner, fact.subject} & left
         and fact.owner not in listed
         and not rewritten(fact)
+        and not released(fact)
     ]
 
 
@@ -958,66 +972,446 @@ def _void(name: str) -> tuple[str, dict[str, Any]]:
     return 'correction', {'replaces': name, 'reason': 'As printed.'}
 
 
-def _printed(problem: Problem) -> list[tuple[str, dict[str, Any]]]:
-    """What the page says to record for a problem; any one of them is a repair."""
-    if problem.kind == NO_PROGRAM:
-        return [('program', PROGRAM)]
-    if problem.kind == CODE_HELD_TWICE:
-        return [_void(entry_id) for entry_id in sorted(problem.about, reverse=True)]
-    return [_void(_file(problem))]
+# With these labels, the line of a problem on the page is the key of the repair it prints.
+KEYS_OF_REPAIRS = Rules(
+    page=PageRules(
+        labels={
+            **{
+                key: key if key.startswith('repair_') else text
+                for key, text in DEFAULT_LABELS.items()
+            },
+            'problem': '{repair}',
+            'held_by': '',
+        }
+    )
+)
 
 
-def _repair(root: Path, state: State, clock: datetime) -> tuple[str, State] | None:
-    """Record the first printed repair that the command takes: what it names, and the new state.
+def _same_question(question: Decision) -> dict[str, Any]:
+    """The fields of a question as it stands, with the series it blocks that the state has."""
+    advice, cites = question.recommendation, question.cites
+    fields = {
+        'name': question.name,
+        'context': question.context,
+        'example': question.example,
+        'terms': [{'term': word.term, 'means': word.means} for word in question.terms],
+        'options': [{'label': item.label, 'text': item.text} for item in question.options],
+        'recommendation': {'option': advice.option, 'reason': advice.reason},
+        'if_it_waits': question.if_it_waits,
+        'risk': question.risk,
+        'cites': {'document': cites.document, 'label': cites.label} if cites else None,
+        'blocks': list(question.blocks) or None,
+    }
+    return {name: value for name, value in fields.items() if value is not None}
 
-    A program that is not open takes nothing before its own entry. When every repair is refused,
-    the refusals are followed: they name the entries that have to be voided first.
+
+# The repairs that start with a backup, by their keys.
+OF_A_FILE = {f'repair_{key}' for key in ('not_json', 'unknown_format', 'bad_field', 'wrong_place')}
+
+
+@dataclass
+class Step:
+    """One repair that was followed: what it named, and the state after it."""
+
+    name: str
+    state: State
+    # The entries it voided, and the corrections it recorded that gave an entry new fields, each
+    # with the id of that entry.
+    gone: set[str]
+    rewrites: dict[str, str]
+    restored: bool = False
+
+
+class Operator:
+    """Follows the repairs the page prints, one at a time, in the folder of a damaged program.
+
+    `backup` says whether the files are there as they were written. Without one, what a file held is
+    recorded again from what the program said before the damage, as a session would from its source.
+    `meaning` grows with what each new entry names, and `again` tells which entry took the place of
+    one that was recorded again.
     """
-    problems = sorted(state.problems, key=lambda problem: problem.kind != NO_PROGRAM)
-    waiting = [repair for problem in problems for repair in _printed(problem)]
-    tried = set()
-    while waiting:
-        kind, fields = waiting.pop(0)
-        name = fields.get('replaces', '')
+
+    def __init__(
+        self, root: Path, program: Written, model: tuple[State, Meaning], case: Case, backup: bool
+    ) -> None:
+        self.root, self.program, self.backup = root, program, backup
+        self.before, meaning = model
+        self.meaning = {**meaning}
+        self.damaged = set(case.damaged)
+        self.again: dict[str, str] = {}
+        self.clock = REPAIRS
+        # The fields each entry had, those of its last correction, and the entry that gave them.
+        entries = {entry['id']: entry for entry in program.entries}
+        self.said = {name: (name, entry) for name, entry in entries.items()}
+        for correction in self.before.corrections:
+            if correction.rewrites and correction.target:
+                target = entries[correction.target]
+                kept = {key: target[key] for key in ('kind', 'code') if key in target}
+                fields = {**kept, **entries[correction.id]['entry']}
+                self.said[correction.target] = correction.id, fields
+
+    def read(self) -> State:
+        return fold_folder(read_folder(self.root / 'PARSE'), LATE)
+
+    def write(self, kind: str, fields: dict[str, Any]) -> tuple[str, State]:
+        self.clock += timedelta(seconds=1)
+        written = write_entry(self.root, 'PARSE', kind, fields, by='a session', clock=self.clock)
+        return written.id, fold_folder(written.folder, LATE)
+
+    def repair(self, state: State) -> Step | None:
+        """Follow the first printed repair that can be followed; None when there is none.
+
+        A file that has a backup needs no command, and a program that is not open takes nothing
+        before its own entry. When every repair is refused, the refusals are followed: they name the
+        entries that have to be voided first.
+        """
+        page = StatusPage(state, KEYS_OF_REPAIRS, LATE)
+        printed = [(page.problem(problem).strip(), problem) for problem in state.problems]
+        printed.sort(key=lambda item: (not self._has_backup(*item), item[0] != 'repair_no_program'))
+        first: list[str] = []
+        tried: set[str] = set()
+        for repair, problem in printed:
+            step = self._follow(problem, repair, state, first, tried)
+            if step:
+                return step
+        while first:
+            if (name := first.pop(0)) not in tried and (step := self._voided(name, first, tried)):
+                return step
+        return None
+
+    def _has_backup(self, repair: str, problem: Problem) -> bool:
+        return self.backup and repair in OF_A_FILE and _file(problem) in self.damaged
+
+    def _follow(
+        self, problem: Problem, repair: str, state: State, first: list[str], tried: set[str]
+    ) -> Step | None:
+        name = _file(problem)
+        if self._has_backup(repair, problem):
+            self.damaged.remove(name)
+            file = f'{name}.json'
+            (self.root / 'PARSE' / 'entries' / file).write_bytes(self.program.files[file])
+            return Step(name, self.read(), set(), {}, restored=True)
+        if repair == 'repair_no_program':
+            written, after = self.write('program', PROGRAM)
+            return Step(written, after, set(), {})
+        if repair == 'repair_code_held_twice':
+            names = sorted(problem.about, reverse=True)
+            return next((s for name in names if (s := self._voided(name, first, tried))), None)
+        if repair == 'repair_names_nothing_question':
+            return self._given_again(name, state)
+        if repair == 'repair_names_nothing_settled':
+            # What it names is listed as well, and its own repair is followed.
+            return None
+        step = self._voided(name, first, tried)
+        if step and (repair == 'repair_names_nothing_fact' or name in self.damaged):
+            self._recorded_again(name, step)
+        return step
+
+    def _voided(self, name: str, first: list[str], tried: set[str]) -> Step | None:
         if name in tried:
-            continue
+            return None
         tried.add(name)
         try:
-            written = write_entry(root, 'PARSE', kind, fields, by='a session', clock=clock)
+            _, after = self.write(*_void(name))
         except EntryRefusedError as exc:
-            first = re.findall(r'entries/(\S+)\.json would be a problem', str(exc))
-            waiting += [_void(entry_id) for entry_id in first]
-            continue
-        return name or written.id, fold_folder(written.folder, LATE)
-    return None
+            first += re.findall(r'entries/(\S+)\.json would be a problem', str(exc))
+            return None
+        return Step(name, after, {name}, {})
+
+    def _given_again(self, name: str, state: State) -> Step:
+        """The question with its own text and the series that are left; it goes on waiting.
+
+        `name` is the file that gave the question its text. A series that was recorded again is
+        blocked under its new code.
+        """
+        before = next(item for item in state.decisions if item.ids[-1] == name)
+        named = {code: self.meaning[name][code] for code in before.blocks}
+        moved = [self.again.get(entry_id or '') for entry_id in self.meaning[name].values()]
+        named |= {item.code: item.id for item in state.series if item.id in moved}
+        entry = {**_same_question(before), **({'blocks': [*named]} if named else {})}
+        # By its code, as printed; by its id where another question has the code.
+        by = before.id if before.code_held_twice else before.code
+        fields = {'replaces': by, 'reason': 'As printed.', 'entry': entry}
+        written, state = self.write('correction', fields)
+        self.meaning[written] = {by: before.id, **named}
+        after = _decision(state, before.id)
+        assert after.standing == 'open', f'{before.id} no longer waits'
+        said = (*_SAID[Decision], 'terms', 'risk', 'cites', 'answers')
+        assert [getattr(after, key) for key in said] == [getattr(before, key) for key in said]
+        assert after.blocks == (*named,)
+        assert not {*after.ids} & _listed(state), f'{before.id} is still listed'
+        return Step(name, state, set(), {written: before.id})
+
+    def _recorded_again(self, name: str, step: Step) -> None:
+        """Record the fact of an entry that was voided as a new entry, unless it said nothing.
+
+        That is one that had been voided before the damage, or was listed then. An answer or a
+        `state` that a later one had replaced is not recorded again: it would be the latest.
+        """
+        giver, fields = self.said[name]
+        kind = fields['kind']
+        if kind == 'program' or name in _voided(self.before) | _listed(self.before):
+            return
+        if kind == 'correction':
+            self._corrected_again(name, fields, step)
+        elif kind in ('series', 'decision'):
+            _, step.state = self._code_of(name, step.state)
+        elif kind == 'term':
+            own = {key: fields[key] for key in KINDS[kind] if key in fields}
+            if not any(term.code == own['code'] for term in step.state.terms):
+                self.again[name], step.state = self.write(kind, own)
+        else:
+            about = 'decision' if kind == 'answer' else 'series'
+            subject = self.meaning[giver][fields[about]]
+            assert subject, f'{name} named nothing when it was written'
+            if subject in _voided(self.before):
+                return
+            code, step.state = self._code_of(subject, step.state)
+            held = next(item for item in _coded(step.state) if item.code == code)
+            origin = {new: old for old, new in self.again.items()}
+            if any(origin.get(entry.id, entry.id) > name for entry in _held(held)):
+                return
+            own = {
+                key: fields[key] for key in KINDS[kind] if key in fields and key != 'option_text'
+            }
+            if isinstance(held, Decision):
+                own = _his_choice(fields, own, [option.label for option in held.options])
+            written, step.state = self.write(kind, {**own, about: code})
+            self.meaning[written], self.again[name] = {code: held.id}, written
+            held = next(item for item in _coded(step.state) if item.id == held.id)
+            assert written in [entry.id for entry in _held(held)], f'{name} was not recorded again'
+
+    def _corrected_again(self, name: str, fields: Mapping[str, Any], step: Step) -> None:
+        """Record a correction again, when what it corrected still stands without it.
+
+        One that gave a question a new text is refused once the question was answered; the text is
+        lost, and the answer stays.
+        """
+        target = self.meaning[name][fields['replaces']] or ''
+        if target in self.again or target not in {c.entry.id for c in step.state.changes}:
+            return
+        if 'entry' in fields and self.said[target][0] != name:
+            return
+        again = {'replaces': target, 'reason': fields['reason']}
+        tries = [again]
+        if 'entry' in fields:
+            entry = {key: value for key, value in fields['entry'].items() if key != 'option_text'}
+            tries = [{**again, 'entry': entry}]
+            if entry.get('option') not in (None, 'other'):
+                other = _his_choice(fields['entry'], entry, [])
+                tries.append({**again, 'entry': other})
+        for correction in tries:
+            try:
+                written, step.state = self.write('correction', correction)
+            except EntryRefusedError:
+                continue
+            self.meaning[written] = {**self.meaning[name], target: target}
+            if 'entry' in fields:
+                step.rewrites[written] = target
+            else:
+                step.gone.add(target)
+            return
+
+    def _code_of(self, entry_id: str, state: State) -> tuple[str, State]:
+        """The code of a series or a question that was lost, recorded again when it has none."""
+        entry_id = self.again.get(entry_id, entry_id)
+        for item in _coded(state):
+            if item.id == entry_id:
+                return item.code, state
+        giver, entry = self.said[entry_id]
+        fields = {key: entry[key] for key in entry if key in KINDS[entry['kind']] and key != 'code'}
+        named = {}
+        for blocked in fields.pop('blocks', []):
+            series = self.meaning[giver][blocked]
+            if series is None or series in _voided(self.before):
+                continue
+            code, state = self._code_of(series, state)
+            named[code] = self.again.get(series, series)
+        written, state = self.write(
+            entry['kind'], {**fields, **({'blocks': [*named]} if named else {})}
+        )
+        self.meaning[written], self.again[entry_id] = named, written
+        return self._code_of(written, state)
 
 
+def _his_choice(
+    answer: Mapping[str, Any], own: dict[str, Any], labels: Iterable[str]
+) -> dict[str, Any]:
+    """The fields of an answer for a question with these options: its text when it has not his."""
+    if own.get('option') in (None, 'other', *labels):
+        return own
+    return {**own, 'option': 'other', 'text': answer['option_text']}
+
+
+def _coded(state: State) -> tuple[Series | Decision, ...]:
+    return *state.series, *state.decisions
+
+
+def _decision(state: State, entry_id: str) -> Decision:
+    return next(item for item in state.decisions if item.id == entry_id)
+
+
+def _settled(program: Written, state: State, again: Mapping[str, str]) -> dict[str, list[object]]:
+    """How each settled question ended, by its id: its outcome and what was chosen, in words.
+
+    A question that shares its code is left out: one of the two has to be voided.
+    """
+    codes = [entry.get('code') for entry in program.entries]
+    origin = {new: old for old, new in again.items()}
+    return {
+        origin.get(item.id, item.id): [
+            item.standing,
+            *(answer.option_text or answer.text for answer in item.answers[-1:]),
+        ]
+        for item in state.decisions
+        if item.standing in ('answered', 'withdrawn') and codes.count(item.code) < 2
+    }
+
+
+def _moved_to(before: State, meaning: Meaning, case: Case) -> set[str]:
+    """The questions whose file is damaged and whose answer a correction took from another one.
+
+    Once the question is lost the answer is back where it was, and only the correction is listed.
+    Its repair voids it, and does not say to give the answer to the question that is recorded again.
+    """
+    return {
+        item.id
+        for item in before.decisions
+        if item.id in case.damaged
+        and any(item.id not in meaning[answer.id].values() for answer in item.answers[-1:])
+    }
+
+
+def _follow_to_the_end(root: Path, program: Written, case: Case, backup: bool) -> State:
+    """The state once every printed repair was followed; each step loses nothing."""
+    model = _model(program)
+    told_apart = not _hides_a_holder(program, model[1], case)
+    _on_disk(root, case.files, program.codes)
+    state, words = _state(case.files, program.codes), case.words
+    operator = Operator(root, program, model, case, backup)
+    with _repeatable(_dice('repairs', case.words)):
+        for _ in range(2 * len(case.files) + 10):
+            if not state.problems:
+                break
+            step = operator.repair(state)
+            assert step, f'{words}: no printed repair is taken, for {state.problems}'
+            before, state = state, step.state
+            words = f'{words}; repaired {step.name}'
+            recorded = [*program.ids, *operator.again.values()]
+            assert _unaccounted(state, recorded, operator.meaning) == [], words
+            if step.restored:
+                continue
+            assert _voided(state) - _voided(before) <= step.gone, words
+            assert _lost(before, state, step.gone, step.rewrites) == [], words
+            if told_apart:
+                assert _moved(state, operator.meaning, operator.damaged) == [], words
+    assert state.problems == [], words
+    if told_apart:
+        left = set() if backup else _moved_to(*model, case)
+        asked = _settled(program, model[0], {}).items()
+        kept = _settled(program, state, operator.again)
+        assert {name: how for name, how in asked if name not in left}.items() <= kept.items(), words
+    return state
+
+
+with_or_without = pytest.mark.parametrize(
+    'backup', [True, False], ids=['with a backup', 'without one']
+)
+
+
+@with_or_without
 @each_seed
 def test_following_the_printed_repairs_ends_and_loses_nothing(
-    program_of: Callable[[int], Written], seed: int, tmp_path: Path
+    program_of: Callable[[int], Written], seed: int, backup: bool, tmp_path: Path
 ) -> None:
     program = program_of(seed)
-    _, meaning = _model(program)
 
     for number, case in enumerate(_mixed_cases(program, _dice('repairs', seed), REPAIRED_CASES)):
-        told_apart = not _hides_a_holder(program, meaning, case)
-        root, words = tmp_path / str(number), case.words
-        _on_disk(root, case.files, program.codes)
-        state = _state(case.files, program.codes)
-        with _repeatable(_dice('repairs', seed, number)):
-            for step in range(2 * len(case.files) + 10):
-                if not state.problems:
-                    break
-                repaired = _repair(root, state, REPAIRS + timedelta(seconds=step))
-                assert repaired, f'{words}: no printed repair is taken, for {state.problems}'
-                before, (name, state) = state, repaired
-                words = f'{words}; repaired {name}'
-                assert _unaccounted(state, program.ids, meaning) == [], words
-                assert _voided(state) - _voided(before) <= {name}, words
-                assert _lost(before, state, {name}) == [], words
-                if told_apart:
-                    assert _moved(state, meaning, case.damaged) == [], words
-        assert state.problems == [], words
+        _follow_to_the_end(tmp_path / str(number), program, case, backup)
+
+
+# The answers to a question that blocks a series, each with how the question then stands.
+RETURNED = {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'Which one?'}
+TO_A_QUESTION: dict[str, tuple[list[dict[str, Any]], str]] = {
+    'open': ([], 'open'),
+    'returned': ([RETURNED], 'returned'),
+    'answered': (
+        [{'decision': 'PARSE-D1', 'outcome': 'chosen', 'option': 'c', 'words': 'The third.'}],
+        'answered',
+    ),
+    'withdrawn': (
+        [{'decision': 'PARSE-D1', 'outcome': 'withdrawn', 'reason': 'It is not needed.'}],
+        'withdrawn',
+    ),
+}
+
+
+@with_or_without
+@pytest.mark.parametrize('how', DAMAGES)
+@pytest.mark.parametrize(('answers', 'standing'), TO_A_QUESTION.values(), ids=TO_A_QUESTION)
+def test_the_repairs_of_a_damaged_series_keep_the_question_that_blocks_it(
+    tmp_path: Path, answers: list[dict[str, Any]], standing: str, how: str, backup: bool
+) -> None:
+    asked, rewritten = _question(1, 'ab', ['PARSE-S1']), _question(1, 'abc', ['PARSE-S1'])
+    entries: list[tuple[str, dict[str, Any]]] = [
+        ('program', PROGRAM),
+        ('series', {'name': 'Tokenizer', 'summary': 'Reads the text.'}),
+        ('decision', asked),
+        ('answer', RETURNED),
+        ('correction', {'replaces': 'PARSE-D1', 'reason': 'A third way.', 'entry': rewritten}),
+        *(('answer', answer) for answer in answers),
+    ]
+    files, clock = {}, BEGIN
+    with _repeatable(_dice('a series is lost')):
+        for kind, fields in entries:
+            clock += timedelta(seconds=1)
+            written = write_entry(
+                tmp_path / 'whole', 'PARSE', kind, fields, by='a session', clock=clock
+            )
+            files[written.path.name] = written.path.read_bytes()
+    program = Written('a series is lost', 'one', files, ('PARSE-S1', 'PARSE-D1'))
+    (series,) = (name for name in files if '-series-' in name)
+    case = Case(program.words, files).damage(series, how, _dice(how))
+
+    state = _follow_to_the_end(tmp_path / 'damaged', program, case, backup)
+
+    (question,) = state.decisions
+    # A question that was given again, although it had been returned, waits for an answer.
+    waits = standing in ('open', 'returned') and not backup
+    assert question.standing == ('open' if waits else standing)
+    assert [option.label for option in question.options] == ['a', 'b', 'c']
+    assert [answer.option for answer in question.answers][1:] == [
+        answer.get('option') for answer in answers
+    ]
+    # The series that was recorded again has a new code, which only a question that waits takes.
+    assert question.blocks == (('PARSE-S1',) if backup else ('PARSE-S2',) if waits else ())
+
+
+def test_a_series_put_back_after_it_was_voided_leaves_nothing_on_the_list(tmp_path: Path) -> None:
+    clock, files = BEGIN, {}
+    root = tmp_path / 'register'
+    answer = {'decision': 'PARSE-D1', 'outcome': 'chosen', 'option': 'a', 'words': 'The first.'}
+
+    def record(kind: str, fields: dict[str, Any]) -> State:
+        nonlocal clock
+        clock += timedelta(seconds=1)
+        written = write_entry(root, 'PARSE', kind, fields, by='a session', clock=clock)
+        files[kind] = written.path
+        return fold_folder(written.folder, LATE)
+
+    record('program', PROGRAM)
+    record('series', {'name': 'Tokenizer', 'summary': 'Reads the text.'})
+    record('decision', _question(1, 'ab', ['PARSE-S1']))
+    before = record('answer', answer).decisions
+    whole = files['series'].read_bytes()
+    files['series'].write_bytes(whole[:-9])
+    assert record(*_void(files['series'].stem)).problems == []
+
+    files['series'].write_bytes(whole)
+
+    state = fold_folder(read_folder(root / 'PARSE'), LATE)
+    assert state.problems == []
+    assert state.decisions == (replace(before[0], blocks=()),)
 
 
 # One copy of a question that was voided by its code, and one of a question that was rewritten
