@@ -39,6 +39,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   unknown placeholder is refused. Exit codes: 0, and 2 when it cannot run. `keel record` renders
   the page after each entry, prints a decision as the page has it, and ends with the reference
   line, which names the page.
+- **`keel legend`: what a code of a work register stands for** (consumer-affecting). With codes it
+  prints each in full, whatever its state, with the ids of its entries; with `--for FILE` it reads
+  a text and prints one line for each code the text cites. Exit codes: 0; 1 when the register does
+  not hold a code or its entry cannot be read; 2 when it cannot run. `keel record`, `keel status`
+  and `keel legend` now say in one line on standard error that a register has problems, with the
+  command that lists them; no exit code changes for it.
 
 ## [0.28.0] - 2026-12-26
 

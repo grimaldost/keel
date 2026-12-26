@@ -1,0 +1,321 @@
+"""The legend beyond its command: which codes a text cites, and the codes in an unusual place."""
+
+import json
+import re
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner, Result
+
+from keel.cli import app
+from keel.work_register import State, fold
+from keel.work_register_store import Rules
+from keel.work_status import cited_codes, legend_of_codes, legend_of_text
+
+CLOCK = datetime(2026, 12, 25, 20, 40, tzinfo=UTC)
+
+runner = CliRunner()
+
+
+class _Register:
+    """A register written as files; `add` takes the fields of an entry and returns its id."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+        self.count = 0
+
+    def add(self, kind: str, *, program: str = 'PARSE', by: str = 'zed', **fields: object) -> str:
+        self.count += 1
+        ident = f'20261201T09{self.count:02}00000Z-{kind}-{self.count:08x}'
+        common = {'schema': 'work-register/v1', 'id': ident, 'kind': kind, 'program': program}
+        self.path(ident, program).parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps({**common, 'by': by, **fields})
+        self.path(ident, program).write_text(text, encoding='utf-8')
+        return ident
+
+    def path(self, ident: str, program: str = 'PARSE') -> Path:
+        return self.root / program / 'entries' / f'{ident}.json'
+
+    def open(self, program: str = 'PARSE', name: str = 'Parser rewrite') -> str:
+        return self.add(
+            'program', program=program, name=name, summary='A new parser.', governed_by='docs/p.md'
+        )
+
+    def series(self, code: str = 'PARSE-S1', name: str = 'Grammar file') -> str:
+        return self.add('series', code=code, name=name, summary='one file.')
+
+    def decision(self, code: str = 'PARSE-D1', name: str = 'Form of a rule') -> str:
+        return self.add('decision', code=code, **_question(name))
+
+    def answer(self, option: str, text: str, code: str = 'PARSE-D1', words: str = 'Yes.') -> str:
+        fields = {'outcome': 'chosen', 'option': option, 'option_text': text, 'words': words}
+        return self.add('answer', decision=code, **fields)
+
+    def term(self, code: str, name: str = 'No comma') -> str:
+        return self.add('term', code=code, name=name, where='docs/grammar.md')
+
+    def states(self) -> list[State]:
+        return [fold(folder, CLOCK) for folder in sorted(self.root.iterdir())]
+
+    def legend(self, *codes: str) -> str:
+        return legend_of_codes(self.states(), Rules(), CLOCK, codes, self.root).text
+
+
+def _question(name: str = 'Form of a rule', **fields: object) -> dict[str, object]:
+    return {
+        'name': name,
+        'context': 'One form is settled.',
+        'example': 'A comma at the end.',
+        'terms': [],
+        'options': [{'label': 'a', 'text': 'The old.'}, {'label': 'b', 'text': 'The new.'}],
+        'recommendation': {'option': 'a', 'reason': 'Nothing breaks.'},
+        'if_it_waits': 'The series stops.',
+        **fields,
+    }
+
+
+@pytest.fixture
+def register(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _Register:
+    found = _Register(tmp_path / 'register')
+    monkeypatch.setenv('KEEL_WORK_REGISTER', str(found.root))
+    found.open()
+    return found
+
+
+# The codes a text cites
+
+
+@pytest.mark.parametrize(
+    ('text', 'cited'),
+    [
+        ('PARSE-D2, then PARSE-S1 and PARSE-D2 again', ['PARSE-D2', 'PARSE-S1']),
+        ('**PARSE-D1** _PARSE-D2_ __PARSE-D3__ `PARSE-D4` [PARSE-D5](#PARSE-D6)', None),
+        ('_PARSE-D1 and PARSE-D2_', None),
+        ('"PARSE-D1"; PARSE-D2. (PARSE-D3)? PARSE-D4\u2014PARSE-D5\u2013PARSE-D6', None),
+        ('settled--PARSE-D1--today', ['PARSE-D1']),
+        ('-PARSE-D1\n|PARSE-D2|PARSE-D3/PARSE-D4|', None),
+        ('PARSE-S2-related work', ['PARSE-S2']),
+        # A number the register would not give is of the shape all the same.
+        ('PARSE-D0 PARSE-D02 PARSE-D12345678901', ['PARSE-D0', 'PARSE-D02', 'PARSE-D12345678901']),
+        # Longer words, and the prefix of another program that ends in this one.
+        ('XPARSE-D1 PARSE-D1x PARSE-D1_old old_PARSE-D1 MY-PARSE-D1 \u00e9PARSE-D1', []),
+        ('SPARSE-D1', ['SPARSE-D1']),
+        ('parse-d1 PARSE-X1 PARSE-D PARSE D1 PARSE', []),
+    ],
+)
+def test_the_codes_of_the_register_are_found_by_their_shape(
+    register: _Register, text: str, cited: list[str] | None
+) -> None:
+    register.open('SPARSE', 'Sparse rewrite')
+    expected = re.findall(r'PARSE-D\d', text) if cited is None else cited
+    assert cited_codes(text, register.states()) == expected
+
+
+@pytest.mark.parametrize(
+    ('text', 'cited'),
+    [
+        ('G-14, "G-14" and _G-14_.', ['G-14']),
+        ('G-145 AG-14 X-G-14 G-14-b G-14.2 2.G-14 G-14_b', []),
+        ('C++ is not C++11; see (b).', ['C++', '(b)']),
+        ('the parts A.1 and A.1.2', ['A.1', 'A.1.2']),
+        ('A.1.', ['A.1']),
+        ('A.1.3 and 2.A.1', []),
+        ('under Rule 14 and Rule\n14', ['Rule 14']),
+        # The longer label is what the text names.
+        ('PARSE-S2/T3 is merged', ['PARSE-S2/T3']),
+        ('PARSE-S2/T4 is not', ['PARSE-S2']),
+        ('g-14 rule 14', []),
+    ],
+)
+def test_the_code_of_a_term_is_found_as_a_whole_word(
+    register: _Register, text: str, cited: list[str]
+) -> None:
+    for code in ('G-14', 'C++', '(b)', 'A.1', 'A.1.2', 'Rule 14', 'PARSE-S2/T3'):
+        register.term(code)
+    assert cited_codes(text, register.states()) == cited
+
+
+def test_no_program_leaves_nothing_to_look_for() -> None:
+    assert cited_codes('PARSE-D1', []) == []
+    found = legend_of_text([], Rules(), CLOCK, 'PARSE-D1')
+    assert found.complete
+    assert found.text.count('\n') == 1
+    assert 'no program' in found.text
+
+
+def test_a_voided_term_is_still_looked_for(register: _Register) -> None:
+    register.term('G-14')
+    register.add('correction', replaces='G-14', reason='The rule is gone.')
+    found = legend_of_text(register.states(), Rules(), CLOCK, 'See G-14.')
+    assert found.complete
+    assert '- G-14 \u2014 No comma: voided. The rule is gone.' in found.text.splitlines()
+    assert '1 term.' in found.text
+
+
+def test_two_programs_that_hold_one_term_give_a_line_each(register: _Register) -> None:
+    register.open('LEXER', 'Lexer cleanup')
+    register.term('G-14')
+    register.add('term', program='LEXER', code='G-14', name='No token', where='docs/lexer.md')
+    found = legend_of_text(register.states(), Rules(), CLOCK, 'See G-14.')
+    lines = [line for line in found.text.splitlines() if line.startswith('- G-14')]
+    assert len(lines) == 2
+    assert 'LEXER, PARSE' in found.text
+    assert '1 term.' in found.text
+
+
+# What a code stands for
+
+
+def test_a_decision_shows_every_answer_with_the_ids_a_correction_names(
+    register: _Register,
+) -> None:
+    asked = register.decision()
+    sent_back = register.add('answer', decision='PARSE-D1', outcome='returned', words='Too long.')
+    rewritten = register.add(
+        'correction', replaces='PARSE-D1', reason='In plain words.', entry=_question()
+    )
+    first = register.answer('a', 'The old.')
+    second = register.answer('b', 'The new.', words='Change it.\n\nIt is time.')
+
+    text = register.legend('PARSE-D1')
+
+    lines = text.splitlines()
+    assert 'How it stands: answered, (b) The new.' in lines
+    start = lines.index(f'- 2026-12-01: asked. (`{asked}`, `{rewritten}`)')
+    assert lines[start + 1 : start + 10] == [
+        f'- 2026-12-01: returned by you. (`{sent_back}`)',
+        '  - Your words: Too long.',
+        f'- 2026-12-01: answered, (a) The old. (`{first}`)',
+        '  - Your words: Yes.',
+        f'- 2026-12-01: answer changed to (b) The new. (`{second}`)',
+        '  - Your words: Change it.',
+        '',
+        '    It is time.',
+        '',
+    ]
+
+
+def test_an_open_decision_says_that_it_is_open(register: _Register) -> None:
+    register.decision()
+    assert 'How it stands: open, first asked 2026-12-01.' in register.legend('PARSE-D1')
+    found = legend_of_text(register.states(), Rules(), CLOCK, 'See PARSE-D1.')
+    line = '- PARSE-D1 \u2014 Form of a rule: open, first asked 2026-12-01.'
+    assert line in found.text.splitlines()
+
+
+def test_a_code_two_entries_hold_prints_both(register: _Register) -> None:
+    ids = [register.decision(name=name) for name in ('Form of a rule', 'Form of a name')]
+    text = register.legend('PARSE-D1')
+    headings = [line for line in text.splitlines() if line.startswith('### ')]
+    assert len(headings) == 2
+    assert all(ident in heading for ident, heading in zip(ids, headings, strict=True))
+
+
+def test_a_code_given_twice_is_printed_once(register: _Register) -> None:
+    register.series()
+    assert register.legend('PARSE-S1', 'PARSE-S1') == register.legend('PARSE-S1')
+
+
+def test_a_voided_program_says_when_and_why(register: _Register) -> None:
+    register.add('correction', replaces='PARSE', reason='Opened under the wrong prefix.')
+    found = legend_of_codes(register.states(), Rules(), CLOCK, ['PARSE'], register.root)
+    assert found.complete
+    assert '### PARSE \u2014 Parser rewrite' in found.text
+    assert '- 2026-12-01: voided. Opened under the wrong prefix. (`' in found.text
+
+
+def test_a_program_whose_entry_cannot_be_read_is_not_a_missing_code(register: _Register) -> None:
+    (path,) = (register.root / 'PARSE' / 'entries').iterdir()
+    path.write_bytes(b'{')
+    found = legend_of_codes(register.states(), Rules(), CLOCK, ['PARSE'], register.root)
+    assert not found.complete
+    assert 'does not hold' not in found.text
+    assert '`PARSE`: a program folder with no `program` entry' in found.text
+
+
+def test_a_code_with_no_entry_is_not_a_missing_code(register: _Register) -> None:
+    codes = register.root / 'PARSE' / 'codes'
+    codes.mkdir()
+    (codes / 'PARSE-D7').touch()
+    states = [fold(register.root / 'PARSE', datetime(2099, 1, 1, tzinfo=UTC))]
+    for found in (
+        legend_of_codes(states, Rules(), CLOCK, ['PARSE-D7'], register.root),
+        legend_of_text(states, Rules(), CLOCK, 'See PARSE-D7.'),
+    ):
+        assert not found.complete
+        assert 'does not hold' not in found.text
+        assert '`PARSE-D7`: a code file with no entry' in found.text
+
+
+def test_a_code_with_a_line_break_in_it_stays_on_one_line(register: _Register) -> None:
+    text = register.legend('Q-7\nQ-8')
+    assert text.count('\n') == 1
+
+
+# The line that says a register has problems
+
+
+@pytest.fixture
+def run(register: _Register, tmp_path: Path) -> Callable[..., Result]:
+    def record(kind: str, **fields: object) -> Result:
+        source = tmp_path / 'input.json'
+        source.write_text(json.dumps(fields), encoding='utf-8')
+        return runner.invoke(app, ['record', 'PARSE', kind, '--from', str(source), '--by', 'zed'])
+
+    return record
+
+
+def test_status_says_it_once_for_each_program_with_problems(register: _Register) -> None:
+    for program in ('LEXER', 'EMIT'):
+        register.open(program, 'Zorb')
+    for program in ('PARSE', 'LEXER'):
+        (register.root / program / 'entries' / 'zorb.json').write_bytes(b'{')
+    result = runner.invoke(app, ['status'])
+    assert result.exit_code == 0, result.output
+    lines = result.stderr.splitlines()
+    assert len(lines) == 2
+    assert 'keel status LEXER' in lines[0]
+    assert 'keel status PARSE' in lines[1]
+    assert all('1 problem ' in line for line in lines)
+
+
+def test_the_long_form_says_it_too(register: _Register) -> None:
+    (register.root / 'PARSE' / 'entries' / 'zorb.json').write_bytes(b'{')
+    result = runner.invoke(app, ['status', 'PARSE', '--all'])
+    assert result.stderr.count('keel status PARSE') == 1
+
+
+def test_a_refused_entry_still_says_that_the_register_has_problems(
+    register: _Register, run: Callable[..., Result]
+) -> None:
+    # The entry is refused because the file that holds what it names is damaged.
+    register.path(register.series()).write_bytes(b'{')
+    refused = run('state', series='PARSE-S1', state='active', evidence='example/parser#1')
+    assert refused.exit_code == 1, refused.output
+    assert refused.stderr.count('keel status PARSE') == 1
+
+
+def test_a_refused_program_that_has_no_folder_says_nothing_of_problems(tmp_path: Path) -> None:
+    source = tmp_path / 'input.json'
+    source.write_text('{}', encoding='utf-8')
+    result = runner.invoke(app, ['record', 'PARSE', 'program', '--from', str(source)])
+    assert result.exit_code == 1, result.output
+    assert result.stderr == ''
+
+
+def test_a_folder_that_cannot_be_listed_stops_the_legend(
+    register: _Register, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listed = Path.iterdir
+
+    def refuse(path: Path):
+        if path.name == 'entries':
+            raise PermissionError(13, 'Permission denied', str(path))
+        return listed(path)
+
+    monkeypatch.setattr(Path, 'iterdir', refuse)
+    result = runner.invoke(app, ['legend', 'PARSE'])
+    assert result.exit_code == 2, result.output
+    assert 'cannot be read' in result.output

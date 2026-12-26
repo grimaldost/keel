@@ -107,13 +107,15 @@ An example:
 
 The register numbers series and decisions, and nothing else. A rule, a finding or a section keeps
 the label its own document gave it. In a message to the owner such a label is written with its name
-and its document, or it gets a `term` entry first. keel finds in a text the register's own codes
-and the labels that have a `term` entry; a label of another shape is not searched for.
+and its document, or it gets a `term` entry first. [The legend](#the-legend) finds in a text the
+register's own codes and the labels that have a `term` entry; it does not search for others.
 
 ## Writing an entry
 
 A session writes the fields of the kind as a JSON object in a file, with its own file tool, and
-runs `keel record PROGRAM KIND --from FILE --by NAME`. The input for an answer holds four fields:
+runs `keel record PROGRAM KIND --from FILE --by NAME`. The first entry of a program is its `program`
+entry, under a prefix the session chooses; no other kind is taken before it. The input for an answer
+holds four fields:
 
 ```json
 {
@@ -220,6 +222,9 @@ about and its repair. One cause can list more than one problem: an answer to a d
 cannot be read is a problem as well. What was moved or covered by hand may not be found at all; the
 end of this section says when, and when a printed repair is the wrong thing to do.
 
+`keel record`, `keel status` and `keel legend` say in one line on standard error that a program has
+problems, how many, and that `keel status PROGRAM` lists them. A problem changes no exit code.
+
 | Problem | What the reader does | Repair |
 |---|---|---|
 | a file in `entries/` that cannot be opened | tries it again for a quarter of a second, then leaves it out | the operator fixes its permissions |
@@ -310,7 +315,8 @@ with nothing under it:
 4. **Waiting for you**: the open decisions. Those that block a series come first, then those with a
    `risk`, then the others, and inside each group the one asked first. The first
    `page.full_decisions` are printed in full and the rest in one line each. The decisions the owner
-   returned are listed apart, because they wait for a new text and not for him.
+   returned are listed apart, because they wait for a new text and not for him. A decision first
+   asked more than `page.stale_days` days ago is marked in each of these forms.
 5. **Changed**: one line for each entry written in the last `page.changed_window_days` days, today
    included, the newest first, and a count of the others. `term` entries are neither listed nor
    counted. With a window of 0 days only the count is printed.
@@ -345,6 +351,40 @@ page can be behind for these reasons only:
 - a file left by a stopped command turned a minute old.
 
 `keel status PROGRAM` renders it again.
+
+## The legend
+
+`keel legend CODE...` prints what each code stands for, whatever its state. A code is one the
+register gave, the prefix of a program, or a label with a `term` entry, which is looked for in
+every program:
+
+- **A decision**: its text as the page prints it in full, how it stands, and each of its answers
+  with the owner's words or the place that holds them.
+- **A series**: its summary, its `spec`, and each state it had, with the date, the evidence and the
+  note.
+- **A program**: its summary and the document that governs it.
+- **A term**: its name and the document that defines it.
+- **A voided code**: when it was voided, and why.
+
+After each entry comes its id, which is what a `correction` names; when a correction gave the entry
+new fields, the id of the correction follows. A code whose entry cannot be read is printed with the
+file, and a code with no entry with its repair. The dates are those of the page: the date of the
+entry, at `page.utc_offset`. The output ends with the reference line of each program it showed.
+
+`keel legend --for FILE` reads a text, such as a report or a message, and prints one line for each
+code the text cites: the code, its name, and how it stands. `--for -` reads standard input. The
+codes the register does not hold come after the others, each on its own line. The last line says
+which codes were looked for. A text cites:
+
+- **a code of the register's own shape**: the prefix of a program of the register, `-S` or `-D`, and
+  a number. It is not found inside a longer word (`XPARSE-D1`, `PARSE-D1x`, `MY-PARSE-D1`), and what
+  follows a hyphen is taken as prose: `PARSE-S2-related` cites `PARSE-S2`. A prefix alone is not
+  searched for;
+- **the code of a term**, voided or not, exactly as the entry writes it and as a whole word: with a
+  term `G-14`, neither `G-145` nor `G-14.2` cites it.
+
+The exit code is 1 when the register does not hold one of the codes, or when the entry of one
+cannot be read; 2 when the command cannot run; and 0 otherwise.
 
 ## Where a register is, and its rules
 
@@ -510,6 +550,18 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `problem` | `` `{where}`: {problem}. Repair: {repair}. `` | a line of the problems |
 | `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
+| `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id |
+| `stands` | `How it stands: {text}` | the legend: a decision, after its text |
+| `stands_open` | `open, first asked {date}.` | how an open decision stands |
+| `your_words` | `Your words: {words}` | the `words` of an answer |
+| `your_words_at` | `Your words are in {place}.` | its `words_at` |
+| `spec` | `Spec: {document}.` | the `spec` of a series |
+| `defined_in` | `Defined in {document}.` | the `where` of a term |
+| `not_held` | `{code}: the register does not hold this code.` | a code that is missing |
+| `unreadable` | `` {code}: its entry cannot be read (`{file}`). `` | a code whose entry is in a file that was left out |
+| `looked_for_one` | `Looked for the codes of {programs} and for {count} term. Other labels are not checked.` | the last line of `--for`, by the count of the terms |
+| `looked_for_many` | `Looked for the codes of {programs} and for {count} terms. Other labels are not checked.` | the same |
+| `looked_for_nothing` | `Looked for no code, because the register holds no program. Labels are not checked.` | the same, in a register with no program |
 | `program_line` | `{program}: {series}; {decisions}` | a program in the list `keel status` prints |
 | `nothing_running` | `Nothing running or waiting: {programs}.` | the last line of that list |
 | `no_program` | `The register holds no program yet.` | in place of the list when it is empty |
@@ -614,6 +666,7 @@ entry file, a damaged one included. There are three kinds of repair:
 
 - **By a later entry**, for almost every problem: a session records a `correction` that names the
   damaged file, the entry or the code, and then records the fact again when it was lost.
+  `keel legend CODE` prints the ids of the entries behind a code.
 - **By the operator, on permissions**: a file that cannot be opened needs the rights described
   under the second account above.
 - **By the operator, on leftovers**: a temporary file, whose name starts with a dot, is left by a

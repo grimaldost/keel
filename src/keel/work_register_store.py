@@ -59,8 +59,9 @@ PAGE_FILE = 'STATUS.md'
 # How many times one run renders the page while the folder keeps changing under it.
 MAX_RENDERS = 5
 
-# Every fixed string of the page, by key, in `str.format` syntax. A key that ends in `_one` is used
-# for a count of 1 and its `_many` for any other count. `docs/work-register.md` has the same table.
+# Every fixed string of the page and of the legend, by key, in `str.format` syntax. A key that ends
+# in `_one` is used for a count of 1 and its `_many` for any other count. `docs/work-register.md`
+# has the same table.
 DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
     {
         # The parts that several lines share
@@ -179,6 +180,22 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         # In the place of a repair that records something, while a file cannot be opened
         'repair_after_opening': 'the file that cannot be opened is put right first, and nothing is '
         'recorded for this until then',
+        # The legend
+        'with_ids': '{text} ({ids})',
+        'stands': 'How it stands: {text}',
+        'stands_open': 'open, first asked {date}.',
+        'your_words': 'Your words: {words}',
+        'your_words_at': 'Your words are in {place}.',
+        'spec': 'Spec: {document}.',
+        'defined_in': 'Defined in {document}.',
+        'not_held': '{code}: the register does not hold this code.',
+        'unreadable': '{code}: its entry cannot be read (`{file}`).',
+        'looked_for_one': 'Looked for the codes of {programs} and for {count} term. Other labels '
+        'are not checked.',
+        'looked_for_many': 'Looked for the codes of {programs} and for {count} terms. Other labels '
+        'are not checked.',
+        'looked_for_nothing': 'Looked for no code, because the register holds no program. Labels '
+        'are not checked.',
         # What the commands print beside a page
         'program_line': '{program}: {series}; {decisions}',
         'nothing_running': 'Nothing running or waiting: {programs}.',
