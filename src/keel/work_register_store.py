@@ -190,6 +190,10 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'defined_in': 'Defined in {document}.',
         'not_held': '{code}: the register does not hold this code.',
         'unreadable': '{code}: its entry cannot be read (`{file}`).',
+        'given': '{code}: given out, and its entry cannot be read.',
+        'given_in_files': 'It may be in a file that cannot be opened: {files}.',
+        'given_in_progress': 'The write may be in progress.',
+        'of_program': '{subject} (program {program})',
         'looked_for_one': 'Looked for the codes of {programs} and for {count} term. Other labels '
         'are not checked.',
         'looked_for_many': 'Looked for the codes of {programs} and for {count} terms. Other labels '

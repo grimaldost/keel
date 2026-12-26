@@ -1,6 +1,7 @@
 """The legend beyond its command: which codes a text cites, and the codes in an unusual place."""
 
 import json
+import os
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -137,6 +138,25 @@ def test_the_code_of_a_term_is_found_as_a_whole_word(
     assert cited_codes(text, register.states()) == cited
 
 
+def test_the_program_is_named_when_one_of_two_terms_is_voided_or_damaged(
+    register: _Register,
+) -> None:
+    for program in ('LEXER', 'EMIT'):
+        register.open(program, 'Zorb')
+    fields = {'code': 'G-14', 'name': 'No token', 'where': 'docs/lexer.md'}
+    damaged = register.path(register.add('term', program='EMIT', **fields), 'EMIT')
+    damaged.write_bytes(damaged.read_bytes().replace(b'register/v1', b'register/v2'))
+    register.add('term', program='LEXER', **fields)
+    register.add('correction', program='LEXER', replaces='G-14', reason='Gone.')
+    register.term('G-14')
+    found = legend_of_text(register.states(), Rules(), CLOCK, 'See G-14.')
+    assert found.text.splitlines()[:3] == [
+        f'- G-14 (program EMIT): its entry cannot be read (`entries/{damaged.name}`).',
+        '- G-14 \u2014 No token (program LEXER): voided. Gone.',
+        '- G-14 \u2014 No comma (program PARSE): Defined in docs/grammar.md.',
+    ]
+
+
 def test_no_program_leaves_nothing_to_look_for() -> None:
     assert cited_codes('PARSE-D1', []) == []
     found = legend_of_text([], Rules(), CLOCK, 'PARSE-D1')
@@ -160,7 +180,13 @@ def test_two_programs_that_hold_one_term_give_a_line_each(register: _Register) -
     register.add('term', program='LEXER', code='G-14', name='No token', where='docs/lexer.md')
     found = legend_of_text(register.states(), Rules(), CLOCK, 'See G-14.')
     lines = [line for line in found.text.splitlines() if line.startswith('- G-14')]
-    assert len(lines) == 2
+    assert lines == [
+        '- G-14 \u2014 No token (program LEXER): Defined in docs/lexer.md.',
+        '- G-14 \u2014 No comma (program PARSE): Defined in docs/grammar.md.',
+    ]
+    text = register.legend('G-14')
+    assert '### G-14 \u2014 No token (program LEXER)' in text.splitlines()
+    assert '### G-14 \u2014 No comma (program PARSE)' in text.splitlines()
     assert 'LEXER, PARSE' in found.text
     assert '1 term.' in found.text
 
@@ -183,10 +209,11 @@ def test_a_decision_shows_every_answer_with_the_ids_a_correction_names(
 
     lines = text.splitlines()
     assert 'How it stands: answered, (b) The new.' in lines
-    start = lines.index(f'- 2026-12-01: asked. (`{asked}`, `{rewritten}`)')
-    assert lines[start + 1 : start + 10] == [
+    start = lines.index(f'- 2026-12-01: asked. (`{asked}`)')
+    assert lines[start + 1 : start + 11] == [
         f'- 2026-12-01: returned by you. (`{sent_back}`)',
         '  - Your words: Too long.',
+        f'- 2026-12-01: corrected. In plain words. (`{rewritten}`)',
         f'- 2026-12-01: answered, (a) The old. (`{first}`)',
         '  - Your words: Yes.',
         f'- 2026-12-01: answer changed to (b) The new. (`{second}`)',
@@ -231,22 +258,145 @@ def test_a_program_whose_entry_cannot_be_read_is_not_a_missing_code(register: _R
     path.write_bytes(b'{')
     found = legend_of_codes(register.states(), Rules(), CLOCK, ['PARSE'], register.root)
     assert not found.complete
-    assert 'does not hold' not in found.text
+    assert f'PARSE: its entry cannot be read (`entries/{path.name}`).' in found.text.splitlines()
+
+    path.unlink()
+    (path.parent / f'.{path.stem}.tmp').touch()
+    found = legend_of_codes(register.states(), Rules(), CLOCK, ['PARSE'], register.root)
+    assert not found.complete
     assert '`PARSE`: a program folder with no `program` entry' in found.text
 
 
-def test_a_code_with_no_entry_is_not_a_missing_code(register: _Register) -> None:
-    codes = register.root / 'PARSE' / 'codes'
-    codes.mkdir()
-    (codes / 'PARSE-D7').touch()
-    states = [fold(register.root / 'PARSE', datetime(2099, 1, 1, tzinfo=UTC))]
+# A code that was given out and whose entry is not there to read
+
+
+def _given(register: _Register, code: str, age: int) -> None:
+    path = register.root / 'PARSE' / 'codes' / code
+    path.parent.mkdir(exist_ok=True)
+    path.touch()
+    os.utime(path, (CLOCK.timestamp() - age,) * 2)
+
+
+def _both_forms(register: _Register, code: str) -> list[str]:
+    """The one line on CODE in each form of the legend, neither of which is complete."""
+    states = register.states()
+    lines = []
     for found in (
-        legend_of_codes(states, Rules(), CLOCK, ['PARSE-D7'], register.root),
-        legend_of_text(states, Rules(), CLOCK, 'See PARSE-D7.'),
+        legend_of_codes(states, Rules(), CLOCK, [code], register.root),
+        legend_of_text(states, Rules(), CLOCK, f'See {code}.'),
     ):
         assert not found.complete
         assert 'does not hold' not in found.text
-        assert '`PARSE-D7`: a code file with no entry' in found.text
+        (line,) = [line for line in found.text.splitlines() if code in line]
+        lines.append(line.removeprefix('- '))
+    assert lines[0] == lines[1]
+    return lines
+
+
+def test_a_code_with_no_entry_is_not_a_missing_code(register: _Register) -> None:
+    _given(register, 'PARSE-D7', age=300)
+    line = _both_forms(register, 'PARSE-D7')[0]
+    assert line.startswith('PARSE-D7: given out, and its entry cannot be read. ')
+    assert '`PARSE-D7`: a code file with no entry, older than one minute. Repair: ' in line
+
+
+def test_a_code_given_a_moment_ago_may_be_a_write_in_progress(register: _Register) -> None:
+    _given(register, 'PARSE-D7', age=1)
+    assert _both_forms(register, 'PARSE-D7')[0] == (
+        'PARSE-D7: given out, and its entry cannot be read. The write may be in progress.'
+    )
+
+
+@pytest.mark.parametrize('age', [1, 300], ids=['young', 'old'])
+def test_the_files_that_may_hold_a_code_are_named_while_they_cannot_be_opened(
+    register: _Register, monkeypatch: pytest.MonkeyPatch, age: int
+) -> None:
+    held = [register.path(register.decision(f'PARSE-D{number}')).name for number in (1, 2)]
+    other = register.path(register.series()).name
+    _given(register, 'PARSE-D1', age)
+    real = Path.read_bytes
+
+    def refuse(path: Path) -> bytes:
+        if path.name in (*held, other):
+            raise PermissionError(13, 'held by another program', str(path))
+        return real(path)
+
+    monkeypatch.setattr(Path, 'read_bytes', refuse)
+    line = _both_forms(register, 'PARSE-D1')[0]
+    assert line.startswith('PARSE-D1: given out, and its entry cannot be read. ')
+    assert all(f'`entries/{name}`' in line for name in held)
+    assert other not in line
+
+
+def test_a_damaged_term_is_found_with_its_file(register: _Register) -> None:
+    path = register.path(register.term('G-14'))
+    path.write_bytes(path.read_bytes().replace(b'work-register/v1', b'work-register/v2'))
+    line = _both_forms(register, 'G-14')[0]
+    assert line == f'G-14: its entry cannot be read (`entries/{path.name}`).'
+    found = legend_of_text(register.states(), Rules(), CLOCK, 'See G-14.')
+    assert '1 term.' in found.text
+
+
+# How a thing stands, and what was corrected
+
+
+def test_a_series_in_full_says_how_it_stands(register: _Register) -> None:
+    register.series()
+    assert 'How it stands: Planned since 2026-12-01.' in register.legend('PARSE-S1').splitlines()
+    register.add('state', series='PARSE-S1', state='active', evidence='example/parser#1')
+    assert (
+        'How it stands: Active since 2026-12-01 (example/parser#1).'
+        in register.legend('PARSE-S1').splitlines()
+    )
+
+
+def test_each_correction_has_a_line_beside_what_it_corrected(register: _Register) -> None:
+    series = register.series()
+    first, second = (
+        register.add('state', series='PARSE-S1', state='active', evidence=f'example/parser#{n}')
+        for n in (1, 2)
+    )
+    renamed = register.add(
+        'correction',
+        replaces='PARSE-S1',
+        reason='A clearer name.',
+        entry={'name': 'Grammar', 'summary': 'one file.'},
+    )
+    state = {'series': 'PARSE-S1', 'state': 'active', 'evidence': 'example/parser#3'}
+    fixed = register.add('correction', replaces=first, reason='Wrong number.', entry=state)
+
+    lines = register.legend('PARSE-S1').splitlines()
+
+    start = lines.index(f'- 2026-12-01: series opened. (`{series}`)')
+    assert lines[start + 1 : start + 5] == [
+        f'- 2026-12-01: active (example/parser#3). (`{first}`)',
+        f'  - 2026-12-01: corrected. Wrong number. (`{fixed}`)',
+        f'- 2026-12-01: active (example/parser#2). (`{second}`)',
+        f'- 2026-12-01: corrected. A clearer name. (`{renamed}`)',
+    ]
+
+
+def test_a_corrected_answer_term_and_program_say_so(register: _Register) -> None:
+    register.decision()
+    answer = {
+        'decision': 'PARSE-D1',
+        'outcome': 'chosen',
+        'option': 'b',
+        'option_text': 'The new.',
+        'words': 'The new.',
+    }
+    wrong = register.answer('a', 'The old.')
+    register.term('G-14')
+    term = {'code': 'G-14', 'name': 'No comma', 'where': 'docs/rules.md'}
+    program = {'name': 'Parser', 'summary': 'A parser.', 'governed_by': 'docs/p.md'}
+    for code, replaces, entry in (
+        ('PARSE-D1', wrong, answer),
+        ('G-14', 'G-14', term),
+        ('PARSE', 'PARSE', program),
+    ):
+        fixed = register.add('correction', replaces=replaces, reason=f'For {code}.', entry=entry)
+        line = f'- 2026-12-01: corrected. For {code}. (`{fixed}`)'
+        assert line in [found.strip() for found in register.legend(code).splitlines()]
 
 
 def test_a_code_with_a_line_break_in_it_stays_on_one_line(register: _Register) -> None:

@@ -360,16 +360,22 @@ every program:
 
 - **A decision**: its text as the page prints it in full, how it stands, and each of its answers
   with the owner's words or the place that holds them.
-- **A series**: its summary, its `spec`, and each state it had, with the date, the evidence and the
-  note.
+- **A series**: its summary, its `spec`, how it stands, and each state it had, with the date, the
+  evidence and the note.
 - **A program**: its summary and the document that governs it.
 - **A term**: its name and the document that defines it.
 - **A voided code**: when it was voided, and why.
 
-After each entry comes its id, which is what a `correction` names; when a correction gave the entry
-new fields, the id of the correction follows. A code whose entry cannot be read is printed with the
-file, and a code with no entry with its repair. The dates are those of the page: the date of the
-entry, at `page.utc_offset`. The output ends with the reference line of each program it showed.
+After each entry comes its id, which is what a `correction` names. A correction that gave an entry
+new fields has a line of its own, with its date and its reason; to correct that entry again, name
+the id of the entry and not the one of the correction. When more than one program holds the code of
+a term, each is printed with its program. The dates are those of the page: the date of the entry, at
+`page.utc_offset`. The output ends with the reference line of each program it showed.
+
+A code whose entry cannot be read is never said to be missing. It is printed with the file that
+holds it. When a code was given out and no file shows it, the line names the files of its kind that
+cannot be opened, or says that the write may be in progress, or, once the code is listed as a
+problem, gives the repair.
 
 `keel legend --for FILE` reads a text, such as a report or a message, and prints one line for each
 code the text cites: the code, its name, and how it stands. `--for -` reads standard input. The
@@ -380,8 +386,9 @@ which codes were looked for. A text cites:
   a number. It is not found inside a longer word (`XPARSE-D1`, `PARSE-D1x`, `MY-PARSE-D1`), and what
   follows a hyphen is taken as prose: `PARSE-S2-related` cites `PARSE-S2`. A prefix alone is not
   searched for;
-- **the code of a term**, voided or not, exactly as the entry writes it and as a whole word: with a
-  term `G-14`, neither `G-145` nor `G-14.2` cites it.
+- **the code of a term**, exactly as the entry writes it and as a whole word: with a term `G-14`,
+  neither `G-145` nor `G-14.2` cites it. The terms that were voided, or whose entry cannot be read,
+  are looked for too.
 
 The exit code is 1 when the register does not hold one of the codes, or when the entry of one
 cannot be read; 2 when the command cannot run; and 0 otherwise.
@@ -551,7 +558,7 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
 | `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id |
-| `stands` | `How it stands: {text}` | the legend: a decision, after its text |
+| `stands` | `How it stands: {text}` | the legend: a series or a decision in full |
 | `stands_open` | `open, first asked {date}.` | how an open decision stands |
 | `your_words` | `Your words: {words}` | the `words` of an answer |
 | `your_words_at` | `Your words are in {place}.` | its `words_at` |
@@ -559,6 +566,10 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `defined_in` | `Defined in {document}.` | the `where` of a term |
 | `not_held` | `{code}: the register does not hold this code.` | a code that is missing |
 | `unreadable` | `` {code}: its entry cannot be read (`{file}`). `` | a code whose entry is in a file that was left out |
+| `given` | `{code}: given out, and its entry cannot be read.` | a code with no entry that could be read; one of the next two, or the problem, follows |
+| `given_in_files` | `It may be in a file that cannot be opened: {files}.` | the files of its kind that cannot be opened |
+| `given_in_progress` | `The write may be in progress.` | a code given less than a minute ago |
+| `of_program` | `{subject} (program {program})` | the code of a term, when more than one program holds it |
 | `looked_for_one` | `Looked for the codes of {programs} and for {count} term. Other labels are not checked.` | the last line of `--for`, by the count of the terms |
 | `looked_for_many` | `Looked for the codes of {programs} and for {count} terms. Other labels are not checked.` | the same |
 | `looked_for_nothing` | `Looked for no code, because the register holds no program. Labels are not checked.` | the same, in a register with no program |

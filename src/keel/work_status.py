@@ -7,10 +7,11 @@ rendered: each line is a heading, a list item, or a paragraph between blank line
 """
 
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import MappingProxyType
 
 from keel.work_register import (
     CODE_HELD_TWICE,
@@ -50,8 +51,16 @@ _REPAIRED_BY_HAND = (UNOPENED, TEMPORARY_FILE, STRAY_FILE)
 _ENDS = ('.', '!', '?', '\u2026', '\u3002', '\uff01', '\uff1f')
 _CLOSERS = '"\'`*_)]}\u00bb\u201d\u2019'
 
-# What a code stands for: something recorded, something voided, or what keeps its entry unread.
-Meaning = Series | Decision | Term | Voided | Unreadable | Problem
+
+@dataclass(frozen=True)
+class Given:
+    """A code that was given out and has no entry that could be read."""
+
+    code: str
+
+
+# What a code stands for: something recorded, something voided, or an entry that is not read.
+Meaning = Series | Decision | Term | Voided | Unreadable | Given
 
 
 def _zone(offset: str) -> timezone:
@@ -66,6 +75,13 @@ def _items(texts: Iterable[str]) -> str:
 
 def _with_nested(text: str, nested: Iterable[str]) -> str:
     return '\n'.join((text, *(f'  - {line}' for line in nested)))
+
+
+def _is_file_of(kind: str, problem: Problem) -> bool:
+    """Whether a problem is about the file of an entry of `kind`, as its name says."""
+    where = problem.where
+    # A temporary file is named after its entry too, and ends in `.tmp`.
+    return where.startswith('entries/') and where.endswith('.json') and f'Z-{kind}-' in where
 
 
 def _sentences(texts: Sequence[str]) -> str:
@@ -502,75 +518,116 @@ class StatusPage:
         state = self.state
         coded = (*state.series, *state.decisions, *state.terms, *state.voided, *state.unreadable)
         found: list[Meaning] = [item for item in coded if item.code == code]
-        found += [
-            item
-            for item in state.problems
-            if item.kind == CODE_WITHOUT_ENTRY and item.where == code
-        ]
+        if code in state.given:
+            found.append(Given(code))
         return found
 
-    def program_meaning(self) -> Program | Voided | Problem:
+    def program_meanings(self) -> Sequence[Program | Voided | Unreadable | Problem]:
         """What the program's prefix stands for."""
         state = self.state
         if state.program:
-            return state.program
+            return [state.program]
+        left_out = [
+            Unreadable(state.prefix, item.where)
+            for item in state.problems
+            if _is_file_of('program', item)
+        ]
         opened = {
             change.entry.id: change.entry
             for change in state.changes
             if isinstance(change.entry, Program)
         }
-        for correction in reversed(state.corrections):
-            if not correction.rewrites and (program := opened.get(correction.target or '')):
-                return Voided(state.prefix, correction, program.name, program.id)
-        return next(item for item in state.problems if item.kind == NO_PROGRAM)
+        voided = [
+            Voided(state.prefix, correction, program.name, program.id)
+            for correction in state.corrections
+            if not correction.rewrites and (program := opened.get(correction.target or ''))
+        ]
+        found = [*left_out, *voided[-1:]]
+        return found or [item for item in state.problems if item.kind == NO_PROGRAM]
 
-    def in_full(self, item: Program | Meaning) -> str:
-        """All there is about a code, with the id of each entry shown: a correction names it."""
-        if isinstance(item, Unreadable | Problem):
-            return self.in_a_line(item)
+    def in_full(self, item: Program | Meaning | Problem, *, shared: bool = False) -> str:
+        """All there is about a code, with the id of each entry shown: a correction names it.
+
+        `shared` says that another program holds the code too, so that this one has to be named.
+        """
+        if isinstance(item, Unreadable | Given | Problem):
+            return self.in_a_line(item, shared=shared)
+        if isinstance(item, Voided):
+            ids = [*([item.entry] if item.entry else []), item.correction.id]
+            line = self._entry_line(item.correction, self._voided_text(item), ids)
+            return self._headed(self._coded(item, shared), [line])
         if isinstance(item, Program):
             governed = self.label('governed_by', document=item.governed_by)
             opened = self._entry_line(item, self.label('change_program'))
-            return self._headed(self.program, [item.summary, governed, opened])
-        if isinstance(item, Voided):
-            text = f'{self.label("change_voided")} {item.reason}'
-            ids = [*([item.entry] if item.entry else []), *item.correction.ids]
-            line = self._entry_line(item.correction, text, ids)
-            return self._headed(self.named(item.code, item.name), [line])
-        subject = self.named(item.code, item.name, item)
+            about = self._headed(self.program, [item.summary, governed])
+            return f'{about}\n{self._in_order(item, opened)}'
         if isinstance(item, Term):
-            defined = self.label('defined_in', document=item.where)
-            return self._headed(subject, [self._with_ids(defined, item.ids)])
+            defined = self._with_ids(self.label('defined_in', document=item.where), [item.id])
+            return f'### {self._coded(item, shared)}\n\n{self._in_order(item, defined)}'
         if isinstance(item, Series):
-            lines = [item.summary]
-            if item.spec:
-                lines.append(self.label('spec', document=item.spec))
-            lines.append(self._entry_line(item, self.label('change_series')))
-            lines += [self._entry_line(entry, self._state_text(entry)) for entry in item.states]
-            return self._headed(subject, lines)
-        entries = [self._entry_line(item, self.label('change_decision'))]
-        for answer in item.answers:
-            text = self.answer_in_words(answer, changed=self._takes_the_place(answer))
-            entries.append(_with_nested(self._entry_line(answer, text), self._said(answer)))
-        stands = self.label('stands', text=self._decision_standing(item))
-        return '\n\n'.join((self.decision_in_full(item), stands, _items(entries)))
+            spec = [self.label('spec', document=item.spec)] if item.spec else []
+            about = self._headed(self._subject(item), [item.summary, *spec])
+            opened = self._entry_line(item, self.label('change_series'))
+            later = {
+                entry.id: _with_nested(
+                    self._entry_line(entry, self._state_text(entry)), self._corrections(entry)
+                )
+                for entry in item.states
+            }
+        else:
+            about = self.decision_in_full(item)
+            opened = self._entry_line(item, self.label('change_decision'))
+            later = {answer.id: self._answer_line(answer) for answer in item.answers}
+        stands = self.label('stands', text=self._standing(item))
+        return '\n\n'.join((about, stands, self._in_order(item, opened, later)))
 
-    def in_a_line(self, item: Meaning) -> str:
-        """A code with its name and how it stands, in one line."""
+    def in_a_line(self, item: Meaning | Problem, *, shared: bool = False) -> str:
+        """A code with its name and how it stands, in one line; `shared` as in `in_full`."""
         if isinstance(item, Problem):
             return self.problem(item)
+        subject = self._coded(item, shared)
         if isinstance(item, Unreadable):
-            return self.label('unreadable', code=item.code, file=item.file)
+            return self.label('unreadable', code=subject, file=item.file)
+        if isinstance(item, Given):
+            return self._given(item)
         if isinstance(item, Voided):
-            text = f'{self.label("change_voided")} {item.reason}'
-            return self._item(self.named(item.code, item.name), text)
+            return self._item(subject, self._voided_text(item))
         if isinstance(item, Term):
-            text = self.label('defined_in', document=item.where)
-        elif isinstance(item, Series):
-            text = self.series_standing(item)
+            return self._item(subject, self.label('defined_in', document=item.where))
+        return self._item(subject, self._standing(item))
+
+    def _coded(self, item: Meaning, shared: bool) -> str:
+        """The code of an item with its name, and with the program when others hold the code."""
+        if isinstance(item, Unreadable | Given):
+            text = item.code
         else:
-            text = self._decision_standing(item)
-        return self._item(self.named(item.code, item.name, item), text)
+            text = self.named(item.code, item.name, None if isinstance(item, Voided) else item)
+        # The code of a series or a decision starts with the prefix of its program.
+        if not shared or isinstance(item, Series | Decision | Given):
+            return text
+        return self.label('of_program', subject=text, program=self.state.prefix)
+
+    def _voided_text(self, item: Voided) -> str:
+        return f'{self.label("change_voided")} {item.reason}'
+
+    def _given(self, item: Given) -> str:
+        """That a code was given out, and where its entry may be."""
+        parsed = parse_code(item.code)
+        closed = [
+            f'`{problem.where}`'
+            for problem in self.state.problems
+            if problem.kind == UNOPENED and parsed and _is_file_of(parsed[1], problem)
+        ]
+        listed = [
+            self.problem(problem)
+            for problem in self.state.problems
+            if problem.kind == CODE_WITHOUT_ENTRY and problem.where == item.code
+        ]
+        if closed:
+            reason = [self.label('given_in_files', files=self._joined(closed))]
+        else:
+            reason = listed or [self.label('given_in_progress')]
+        return _sentences([self.label('given', code=item.code), *reason])
 
     def _headed(self, subject: str, lines: Iterable[str]) -> str:
         return f'### {subject}\n\n{_items(lines)}'
@@ -581,7 +638,40 @@ class StatusPage:
     def _entry_line(self, entry: Recorded, text: str, ids: Iterable[str] | None = None) -> str:
         """What one entry recorded, after its date and before its id."""
         dated = self._item(self._date(entry), text)
-        return self._with_ids(dated, entry.ids if ids is None else ids)
+        return self._with_ids(dated, [entry.id] if ids is None else ids)
+
+    def _in_order(
+        self, item: Recorded, opened: str, later: Mapping[str, str] = MappingProxyType({})
+    ) -> str:
+        """The entries behind an item in the order of writing, the corrections of it included.
+
+        `opened` is the line of its own entry, and `later` those of the entries about it, by id.
+        """
+        lines = {item.id: opened, **later, **dict(self._corrected_lines(item))}
+        return _items(lines[entry_id] for entry_id in sorted(lines))
+
+    def _corrected_lines(self, entry: Recorded) -> Iterator[tuple[str, str]]:
+        """The id and the line of each correction that gave the entry new fields."""
+        for correction in self.state.corrections:
+            if correction.id in entry.corrected_by:
+                text = f'{self.label("change_corrected")} {correction.reason}'
+                yield correction.id, self._entry_line(correction, text)
+
+    def _corrections(self, entry: Recorded) -> list[str]:
+        return [line for _, line in self._corrected_lines(entry)]
+
+    def _answer_line(self, answer: Answer) -> str:
+        """An answer, with the owner's words and its corrections under it."""
+        text = self.answer_in_words(answer, changed=self._takes_the_place(answer))
+        nested = [*self._said(answer), *self._corrections(answer)]
+        return _with_nested(self._entry_line(answer, text), nested)
+
+    def _standing(self, item: Series | Decision) -> str:
+        return (
+            self.series_standing(item)
+            if isinstance(item, Series)
+            else self._decision_standing(item)
+        )
 
     def _decision_standing(self, decision: Decision) -> str:
         if decision.standing == 'open':
@@ -661,19 +751,19 @@ def legend_of_codes(
     shown: dict[str, str] = {}
     complete = True
     for code in dict.fromkeys(codes):
-        before = len(blocks)
+        held: list[tuple[StatusPage, Program | Meaning | Problem]] = []
         for page in pages:
+            if code == page.state.prefix:
+                held += [(page, item) for item in page.program_meanings()]
+            held += [(page, item) for item in page.meanings(code)]
+        shared = _in_several(held)
+        blocks += [page.in_full(item, shared=shared) for page, item in held]
+        for page, _ in held:
             prefix = page.state.prefix
-            found: list[Program | Meaning] = [*page.meanings(code)]
-            if code == prefix:
-                found.insert(0, page.program_meaning())
-            if found:
-                blocks += [page.in_full(item) for item in found]
-                shown[prefix] = page.reference(root / prefix / PAGE_FILE)
-                complete = complete and not _any_unread(found)
-        if len(blocks) == before:
+            shown[prefix] = page.reference(root / prefix / PAGE_FILE)
+        if not held:
             blocks.append(_not_held(rules, code))
-            complete = False
+        complete = complete and _all_read(held)
     return Legend('\n\n'.join((*blocks, *shown.values())) + '\n', complete)
 
 
@@ -684,20 +774,29 @@ def legend_of_text(states: Iterable[State], rules: Rules, clock: datetime, text:
     missing: list[str] = []
     complete = True
     for code in cited_codes(text, [page.state for page in pages]):
-        before = len(known)
-        for page in pages:
-            found = page.meanings(code)
-            known += [page.in_a_line(item) for item in found]
-            complete = complete and not _any_unread(found)
-        if len(known) == before:
+        held = [(page, item) for page in pages for item in page.meanings(code)]
+        shared = _in_several(held)
+        known += [page.in_a_line(item, shared=shared) for page, item in held]
+        if not held:
             missing.append(_not_held(rules, code))
+        complete = complete and _all_read(held)
     blocks = [_items(known)] if known else []
     blocks += [*missing, _looked_for([page.state for page in pages], rules)]
-    return Legend('\n\n'.join(blocks) + '\n', complete and not missing)
+    return Legend('\n\n'.join(blocks) + '\n', complete)
 
 
-def _any_unread(found: Iterable[Program | Meaning]) -> bool:
-    return any(isinstance(item, Unreadable | Problem) for item in found)
+# What the programs hold under one code: each item with the page of its program.
+Held = Sequence[tuple[StatusPage, Program | Meaning | Problem]]
+
+
+def _in_several(held: Held) -> bool:
+    return len({page.state.prefix for page, _ in held}) > 1
+
+
+def _all_read(held: Held) -> bool:
+    """Whether something holds the code, and nothing that does is an entry left unread."""
+    unread = Unreadable | Given | Problem
+    return bool(held) and not any(isinstance(item, unread) for _, item in held)
 
 
 def _not_held(rules: Rules, code: str) -> str:
@@ -716,11 +815,17 @@ def _looked_for(states: Sequence[State], rules: Rules) -> str:
 
 
 def _term_codes(states: Iterable[State]) -> dict[str, str]:
-    """The code of each term, the voided ones included, by the same code with single spaces."""
+    """The code of each term by the same code with single spaces.
+
+    The voided ones count, and so do those whose entry cannot be read.
+    """
     codes = [item.code for state in states for item in state.terms]
-    # A voided code that is not of the register's own shape was a term's.
+    # Such a code was a term's when it is not of the register's own shape.
     codes += [
-        item.code for state in states for item in state.voided if parse_code(item.code) is None
+        item.code
+        for state in states
+        for item in (*state.voided, *state.unreadable)
+        if parse_code(item.code) is None
     ]
     return {' '.join(code.split()): code for code in codes}
 

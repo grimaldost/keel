@@ -14,7 +14,7 @@ from typer.testing import CliRunner, Result
 
 from keel import work_register_store as store
 from keel.cli import app
-from keel.work_register import PROBLEMS, Problem, State, fold, read_folder
+from keel.work_register import PROBLEMS, UNOPENED, Problem, State, fold, read_folder
 from keel.work_register_store import DEFAULT_LABELS, DecisionRules, PageRules, Rules, refresh_page
 from keel.work_status import StatusPage, legend_of_codes, legend_of_text, overview
 
@@ -166,6 +166,11 @@ def _everything(root: Path, labels: Mapping[str, str]) -> str:
     found.append(legend_of_codes(states, plain, CLOCK, codes, Path('z')).text)
     found.append(legend_of_text(states, plain, CLOCK, ' '.join(codes)).text)
     found += [legend_of_text(some, plain, CLOCK, '').text for some in ([], states[1:])]
+    # A term two programs hold, and a code given out: a write in progress, or a file kept closed.
+    given = replace(full, prefix='TWO', given=('PARSE-S10',))
+    kept = [Problem(UNOPENED, 'entries/20261221T130000000Z-series-0badf00d.json', 'z')]
+    for some in ([full, given], [full, replace(given, problems=kept)]):
+        found.append(legend_of_text(some, plain, CLOCK, 'Z-1 PARSE-S10').text)
     for rules in (
         _rules(full_decisions=1, labels=labels),
         _rules(full_decisions=9, changed_max_lines=5, stale_days=1, labels=labels),
