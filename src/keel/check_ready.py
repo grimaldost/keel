@@ -867,10 +867,11 @@ def _field(body: str, name: str) -> str:
 def _field_lines(body: str, name: str, *, qualified: bool = False) -> list[str]:
     """Every line of a block that writes the `name` field: two leave its value ambiguous.
 
-    `qualified` counts a label that goes on past the name too: with punctuation, an apostrophe
-    aside, or with the word `round`, as in `Amendment verdict (round 2):`.
+    `qualified` counts a label that goes on past the name too, spaces and asterisks aside: with
+    punctuation other than a possessive `'s`, a digit, or a word that begins with `round`, as in
+    `Amendment verdict (round 2):`.
     """
-    qualifier = r'(?:(?:[^\w\s*\'\u2019]|_|\bround\b).*)?' if qualified else ''
+    qualifier = r'(?:(?![\s*]|[\'\u2019]s\b)(?:[\W\d_]|round).*)?' if qualified else ''
     return [
         line
         for line in body.splitlines()

@@ -617,7 +617,7 @@ _SECOND_LINES = {
             ('unspaced-heading', '###'),
         )
     },
-    # A label with a parenthesis after the field's name is one more line of that field.
+    # A label that qualifies the field's name, here with a parenthesis, is one more line of it.
     'qualified-verdict': '- **Amendment verdict (round 2):** NEEDS-REVISION\n',
     'qualified-artifact': '- **Amendment artifact (round 2):** `spec.amendment-r2.md`\n',
     'qualified-reviewer': '- **Amendment reviewer** (round 2): another reviewer\n',
@@ -1046,8 +1046,20 @@ def test_a_retraction_after_a_closed_list_fence_is_read(tmp_path, shape):
     _assert_stays(spec, shape)
 
 
-# What follows the field's name, spaces and asterisks aside: punctuation, or the word `round`.
-_ROUND_LABELS = [' — round 2', ' [round 2]', ', round 2', ' round 2', '** - Round 2']
+# What follows the field's name, spaces and asterisks aside: punctuation, a digit, or a word that
+# begins with `round`.
+_ROUND_LABELS = [
+    ' — round 2',
+    ' [round 2]',
+    ', round 2',
+    ' round 2',
+    '** - Round 2',
+    ' 2',
+    ' rounds 1-2',
+    ' round2',
+    " 'round 2'",
+    ' _(round 2)_',
+]
 
 
 @pytest.mark.parametrize('qualifier', _ROUND_LABELS)
@@ -1068,3 +1080,10 @@ def test_a_later_subsection_writing_a_qualified_verdict_is_a_review(tmp_path, qu
     spec = _changed_after_certification(tmp_path, 'pure-addition', _review() + later)
     _save_amendment_pass(spec)
     _assert_stays(spec, 'pure-addition')
+
+
+def test_a_word_after_a_bold_name_counts_for_nothing(tmp_path):
+    line = f'- **Amendment verdict** source: NEEDS-REVISION{NL}'
+    spec = _changed_after_certification(tmp_path, 'pure-addition', _review() + line)
+    _save_amendment_pass(spec)
+    _assert_clears(spec)

@@ -67,10 +67,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `PREMORTEM-VERDICT:` line and records the current `Spec-hash`. The review read is the last
   subsection that titles an amendment review or writes an `Amendment verdict:` line, and it clears
   only as `### Amendment review`, outside a fence. Each of its three fields is written once; a label
-  that goes on past the name with punctuation (an apostrophe aside) or the word `round`, such as
-  `Amendment verdict — round 2:`, counts as a line of its field and is never read. Its file is not
-  the series review's: one path of each `Series artifact:` line of the
-  section is read, so a SERIES pass that no such line names first is not recognised. A verdict that
+  that goes on past the name, spaces and asterisks aside, with punctuation other than a possessive
+  `'s`, a digit, or a word that begins with `round`, such as `Amendment verdict — round 2:`, counts
+  as a line of its field and is never read; any other word before or after the name is not seen.
+  Its file is not the series review's: one path of each `Series artifact:` line of the section is
+  read, so a SERIES pass that no such line names first is not recognised. A verdict that
   is not written as a field line (`-`, `*` or no mark) is not seen, as in B1. A file the system
   cannot read leaves the warning, and an operator-accepted CONDITIONAL-CERTIFY keeps its W5. The W5
   and W7 messages end by naming both records, except on that close, and the W5 line of the
