@@ -478,6 +478,10 @@ class EntryRefusedError(WorkRegisterError):
     """An entry that may not be written: it breaks the format or a rule, or adds a problem."""
 
 
+class ProgramNotOpenError(WorkRegisterError):
+    """The program has no `program` entry that can be read, so it takes no other entry."""
+
+
 @dataclass(frozen=True)
 class Written:
     """An entry in place, with what the run that wrote it had read.
@@ -637,7 +641,7 @@ def _open_program(
             )
         )
     if not opening and state.program is None:
-        raise WorkRegisterError(
+        raise ProgramNotOpenError(
             format_error(
                 what=f'the program {program} is not open in {root}',
                 why='its folder holds no `program` entry that can be read, and nothing else is '

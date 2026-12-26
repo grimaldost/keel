@@ -834,6 +834,8 @@ def test_an_error_of_the_renderer_after_the_write_is_one_warning(
     assert done.stderr.count('WARN') == 1
     assert done.output.count('refreshed') == 1
     assert path.stem in done.stderr
+    printed = [f'recorded: {path.stem}', 'code: PARSE-D1', f'path: {path}']
+    assert done.stdout.splitlines() == printed
 
 
 def test_a_window_of_no_day_leaves_only_the_count(register: _Register) -> None:

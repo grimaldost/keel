@@ -61,6 +61,7 @@ from keel.work_register import (
 from keel.work_register_store import (
     PAGE_FILE,
     EntryRefusedError,
+    ProgramNotOpenError,
     Refresh,
     Rules,
     WorkRegisterError,
@@ -994,14 +995,9 @@ def _show_written(written: Written) -> None:
     """What `keel record` says and does once the entry is in place.
 
     The output ends with what a session puts in its message: a decision as the page prints it in
-    full, and the reference line.
+    full, and the reference line. The page is rendered before the first line is printed: its
+    reader may close the output at any of them.
     """
-    typer.echo(f'recorded: {written.id}')
-    if written.code:
-        typer.echo(f'code: {written.code}')
-    typer.echo(f'path: {written.path}')
-    if written.option_text:
-        typer.echo(f'option: {written.option_text}')
     clock = datetime.now(UTC)
     folder = written.root / written.folder.program
     try:
@@ -1010,6 +1006,14 @@ def _show_written(written: Written) -> None:
     except OSError as exc:
         # The folder cannot be listed now; what this run read still has the text to print.
         state, failure = fold_folder(written.folder, clock), str(exc)
+    finally:
+        # Also when the page could not be rendered: the session needs the id and the code.
+        typer.echo(f'recorded: {written.id}')
+        if written.code:
+            typer.echo(f'code: {written.code}')
+        typer.echo(f'path: {written.path}')
+        if written.option_text:
+            typer.echo(f'option: {written.option_text}')
     page = StatusPage(state, written.rules, clock)
     # A correction may have given a decision its new text: that is printed as well.
     for decision in state.decisions:
@@ -1071,13 +1075,13 @@ def record_cmd(
         root = resolve_root()
         fields = _read_fields(source)
         written = write_entry(root, program, kind, fields, by=by, clock=datetime.now(UTC))
-    except EntryRefusedError as exc:
+    except (EntryRefusedError, ProgramNotOpenError) as exc:
         typer.echo(str(exc))
-        # What the entry names may be in a file the reader left out.
+        # What the entry names, or the `program` entry, may be in a file the reader left out.
         if is_prefix(program) and (root / program).is_dir():
             with contextlib.suppress(OSError):
                 _say_problems([fold(root / program, datetime.now(UTC))])
-        raise typer.Exit(code=1) from exc
+        raise typer.Exit(code=1 if isinstance(exc, EntryRefusedError) else 2) from exc
     except WorkRegisterError as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=2) from exc

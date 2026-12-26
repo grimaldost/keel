@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -9,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from keel import cli, work_register_store
 from keel.work_register import CODE_HELD_TWICE, NAMES_NOTHING, fold, read_folder
@@ -703,6 +704,43 @@ def test_a_missing_register_is_told_from_a_program_that_is_not_open(tmp_path: Pa
         Writer(tmp_path / 'register').write('series', _series('Tokenizer'))
 
 
+def _record_term(writer: Writer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Result:
+    source = tmp_path / 'term.json'
+    term = {'code': 'G-14', 'name': 'Trailing comma rule', 'where': 'docs/grammar.md'}
+    source.write_text(json.dumps(term), encoding='utf-8')
+    monkeypatch.setenv('KEEL_WORK_REGISTER', str(writer.root))
+    return CliRunner().invoke(
+        cli.app, ['record', 'PARSE', 'term', '--from', str(source), '--by', 'one']
+    )
+
+
+def test_a_program_that_is_not_open_says_how_many_problems_it_has(
+    writer: Writer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (path,) = (writer.folder / 'entries').iterdir()
+    path.write_bytes(b'{')
+
+    done = _record_term(writer, tmp_path, monkeypatch)
+
+    assert done.exit_code == 2, done.output
+    assert 'is not open' in done.stdout
+    (line,) = done.stderr.splitlines()
+    assert '2 problems' in line
+    assert 'keel status PARSE' in line
+
+
+@pytest.mark.parametrize('missing', ['the program', 'the register'])
+def test_a_program_with_no_folder_has_no_problem_to_tell(
+    writer: Writer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, missing: str
+) -> None:
+    shutil.rmtree(writer.folder if missing == 'the program' else writer.root)
+
+    done = _record_term(writer, tmp_path, monkeypatch)
+
+    assert done.exit_code == 2, done.output
+    assert done.stderr == ''
+
+
 def test_a_refused_rules_file_writes_nothing(writer: Writer) -> None:
     (writer.root / 'register.toml').write_text('stale_days = 3\n', encoding='utf-8')
     before = sorted(writer.root.rglob('*'))
@@ -787,3 +825,5 @@ def test_an_output_its_reader_closed_does_not_change_the_exit_code(writer: Write
     assert done.returncode == 0, done.stderr
     (entry,) = (writer.folder / 'entries').glob('*-series-*.json')
     assert entry.stem.encode() in done.stderr
+    page = (writer.folder / 'STATUS.md').read_text(encoding='utf-8')
+    assert 'PARSE-S1 — Tokenizer' in page
