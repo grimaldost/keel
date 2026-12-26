@@ -236,9 +236,10 @@ def parse_code(text: str) -> tuple[str, str, int] | None:
     return match['program'], kind, int(match['number'])
 
 
-def _number(code: str) -> int:
+def _code_order(code: str) -> tuple[int, int]:
+    """Series before decisions, each in the order of their numbers."""
     parsed = parse_code(code)
-    return parsed[2] if parsed else 0
+    return (list(_CODE_LETTERS).index(parsed[1]), parsed[2]) if parsed else (0, 0)
 
 
 def make_id(kind: str, written: datetime, digits: str) -> str:
@@ -376,7 +377,7 @@ def _state_defects(fields: Mapping[str, Any]) -> Iterator[str]:
         yield f'`note` is missing, which the state `{fields["state"]}` needs'
 
 
-# The field with which an entry names the series or the decision it is about.
+# The kind of entry these two are about, which is also the field that names it by its code.
 _ABOUT = {'state': 'series', 'answer': 'decision'}
 
 # What one field alone cannot say. Each function gets fields that have passed the tables above.
@@ -447,7 +448,8 @@ class Entry:
 class EntryFile:
     """One file of `entries/` once read: its entry, or the problem that leaves it out.
 
-    `code` is the code a file left out holds, when its bytes still show one.
+    `code` is the code a file left out holds, when it still shows one: that of a series or a
+    decision in its bytes, or that of a term when the file is still a JSON object.
     """
 
     name: str
@@ -527,9 +529,14 @@ def _code_in(raw: bytes, program: str) -> str | None:
 def read_entry(program: str, name: str, raw: bytes) -> EntryFile:
     """Read the bytes of the file `name` of `entries/`, in the folder of `program`."""
 
+    found: dict[str, Any] = {}
+
     def left_out(kind: str, detail: str) -> EntryFile:
-        problem = Problem(kind, _path(name), detail)
-        return EntryFile(name, problem=problem, code=_code_in(raw, program))
+        code = _code_in(raw, program)
+        if found.get('kind') == 'term':
+            label = found.get('code')
+            code = None if any(_text_defects('code', KINDS['term']['code'], label)) else label
+        return EntryFile(name, problem=Problem(kind, _path(name), detail), code=code)
 
     try:
         found = load_object(raw)
@@ -854,7 +861,9 @@ class State:
     """A program as its entries tell it.
 
     Series and decisions are in the order of their numbers, the rest in the order of writing.
-    `changes` is every entry in the order of writing, the voided ones and the corrections
+    `given` holds the codes with a file in `codes/` and nothing else to say what they are, whatever
+    their age: no entry that could be read holds them, no file left out shows them and none was
+    voided. `changes` is every entry in the order of writing, the voided ones and the corrections
     included, but for those listed under `problems` as naming nothing or as a second program.
     """
 
@@ -865,6 +874,7 @@ class State:
     terms: tuple[Term, ...]
     voided: tuple[Voided, ...]
     unreadable: tuple[Unreadable, ...]
+    given: tuple[str, ...]
     corrections: tuple[Correction, ...]
     changes: tuple[Change, ...]
     problems: list[Problem]
@@ -909,6 +919,8 @@ class _Fold:
         self.kept: dict[str, _Kept] = {}
         self.by_code: dict[str, list[_Kept]] = {}
         self.answers: list[_Kept] = []
+        # What an answer or a `state` entry belongs to, by the id that gave the fields naming it.
+        self.belongs: dict[str, _Kept] = {}
         self.left_out = [file for file in folder.files if file.problem is not None]
         self.corrections: dict[str, Correction] = {}
         self.refused: dict[str, Problem] = {}
@@ -927,6 +939,13 @@ class _Fold:
             self.by_code.setdefault(entry.fields['code'], []).append(kept)
         if entry.kind == 'answer':
             self.answers.append(kept)
+        if entry.kind in _ABOUT:
+            self._bind(entry.id, entry.kind, entry.fields)
+
+    def _bind(self, entry_id: str, kind: str, fields: Mapping[str, Any]) -> None:
+        holder = self._holder(fields[_ABOUT[kind]], _ABOUT[kind])
+        if holder is not None:
+            self.belongs[entry_id] = holder
 
     # What an entry names
 
@@ -944,37 +963,47 @@ class _Fold:
         programs = [kept for kept in self.kept.values() if kept.entry.kind == 'program']
         return [*(kept for kept in programs if not kept.voided), *self._holders(code)]
 
+    def _target(self, kind: str, fields: Mapping[str, Any], since: str) -> _Kept | None:
+        """The series or the decision these fields are about, None when the state lacks it.
+
+        It is the entry that held the code when they were written, and never another that holds the
+        same code: what the owner answered to one question says nothing of another. When no entry
+        held the code yet, it is the one that holds it now.
+        """
+        bound = self.belongs.get(since)
+        if bound is None:
+            return self._holder(fields[_ABOUT[kind]], _ABOUT[kind])
+        return None if bound.voided else bound
+
     def _lacks(self, kind: str, fields: Mapping[str, Any], since: str) -> list[str]:
         """What these fields name that the state lacks; `since` is when they were written."""
         found = []
-        if kind == 'state' and self._holder(fields['series'], 'series') is None:
-            found.append(f'the series {_quoted(fields["series"])}')
+        target = self._target(kind, fields, since) if kind in _ABOUT else None
+        if kind in _ABOUT and target is None:
+            code = fields[_ABOUT[kind]]
+            lacking = f'the {_ABOUT[kind]} {_quoted(code)}'
+            if self._holder(code, _ABOUT[kind]):
+                lacking += f' that `{self.belongs[since].entry.id}` held'
+            found.append(lacking)
         if kind == 'decision':
             found += [
                 f'the series {_quoted(code)}'
                 for code in fields.get('blocks', ())
                 if self._holder(code, 'series') is None
             ]
-        if kind == 'answer':
-            decision = self._holder(fields['decision'], 'decision')
-            if decision is None:
-                found.append(f'the decision {_quoted(fields["decision"])}')
-            elif fields['outcome'] == 'chosen' and fields['option'] != OTHER:
-                options = decision.fields_at(since)['options']
-                if fields['option'] not in [option['label'] for option in options]:
-                    name = _quoted(fields['option'])
-                    found.append(f'the option {name} of {_quoted(fields["decision"])}')
+        if kind == 'answer' and target and fields['outcome'] == 'chosen':
+            labels = [option['label'] for option in target.fields_at(since)['options']]
+            if fields['option'] not in (*labels, OTHER):
+                name = _quoted(fields['option'])
+                found.append(f'the option {name} of {_quoted(fields["decision"])}')
         return found
 
     def _answers_of(self, decision: _Kept) -> list[_Kept]:
-        code = decision.entry.fields['code']
-        if self._holder(code, 'decision') is not decision:
-            return []
         return [
             answer
             for answer in self.answers
             if not answer.voided
-            and answer.now['decision'] == code
+            and self._target('answer', answer.now, answer.since) is decision
             and not self._lacks('answer', answer.now, answer.since)
         ]
 
@@ -992,7 +1021,20 @@ class _Fold:
             else:
                 self._rewrite(named[0], entry, rewritten)
         elif rewritten is not None or not self._clear(entry):
-            self._refuse(entry, NAMES_NOTHING, f'names {_quoted(replaces)}, not in the state')
+            self._refuse(entry, NAMES_NOTHING, self._names_nothing(replaces))
+
+    def _names_nothing(self, replaces: str) -> str:
+        """Why a correction cannot name `replaces`, and what it can name when that is known."""
+        other = self.corrections.get(replaces)
+        if other is None:
+            return f'names {_quoted(replaces)}, not in the state'
+        subject = _quoted(other.target or other.replaces)
+        if other.rewrites:
+            return f'names the correction `{other.id}`, which corrected {subject}: name that id'
+        return (
+            f'names the correction `{other.id}`, which voided {subject} and cannot be undone: '
+            'record the fact again'
+        )
 
     def _refuse(self, entry: Entry, kind: str, detail: str) -> None:
         self.refused[entry.id] = Problem(kind, _path(f'{entry.id}.json'), detail)
@@ -1059,6 +1101,11 @@ class _Fold:
                 code = kept.entry.fields['code']
                 self._refuse(entry, ANSWERED_REWRITTEN, f'rewrites `{code}`, already answered')
                 return
+        if kind in _ABOUT:
+            if fields[_ABOUT[kind]] == kept.now[_ABOUT[kind]] and kept.since in self.belongs:
+                self.belongs[entry.id] = self.belongs[kept.since]
+            else:
+                self._bind(entry.id, kind, fields)
         if lacking := self._lacks(kind, fields, entry.id):
             self._refuse(entry, NAMES_NOTHING, f'names {", ".join(lacking)}, not in the state')
             return
@@ -1104,7 +1151,13 @@ class _Fold:
             for code, item in self.voided.items()
             if code not in unreadable and not self._holders(code)
         ]
-        problems += self._leftovers(clock, {*unreadable, *self.voided})
+        explained = {*unreadable, *self.voided}
+        given = [
+            code
+            for code in sorted(self.folder.codes, key=_code_order)
+            if code not in explained and not self._holders(code)
+        ]
+        problems += self._leftovers(clock, given)
         if not programs:
             detail = 'no `program` entry could be read in it'
             problems.append(Problem(NO_PROGRAM, self.folder.program, detail))
@@ -1117,22 +1170,23 @@ class _Fold:
         return State(
             prefix=self.folder.program,
             program=next((item for item in items if isinstance(item, Program)), None),
-            series=tuple(sorted(series, key=lambda item: _number(item.code))),
-            decisions=tuple(sorted(decisions, key=lambda item: _number(item.code))),
+            series=tuple(sorted(series, key=lambda item: _code_order(item.code))),
+            decisions=tuple(sorted(decisions, key=lambda item: _code_order(item.code))),
             terms=tuple(item for item in items if isinstance(item, Term)),
             voided=tuple(voided),
             unreadable=tuple(sorted(unreadable.values(), key=lambda item: item.file)),
+            given=tuple(given),
             corrections=tuple(self.corrections.values()),
             changes=self._changes(built),
             problems=sorted(problems, key=lambda item: (_PROBLEM_ORDER[item.kind], item.where)),
         )
 
-    def _leftovers(self, clock: datetime, explained: set[str]) -> Iterator[Problem]:
+    def _leftovers(self, clock: datetime, given: list[str]) -> Iterator[Problem]:
         """The code files with no entry and the temporary files that no write still owns."""
         oldest = clock.timestamp() - IN_PROGRESS_SECONDS
         closed = any(file.problem and file.problem.kind == UNOPENED for file in self.left_out)
-        for code, modified in self.folder.codes.items():
-            if modified < oldest and code not in explained and not self._holders(code):
+        for code in given:
+            if self.folder.codes[code] < oldest:
                 detail = 'no entry that could be read holds it'
                 if closed:
                     detail += '; a file that cannot be opened may, so open that one first'
@@ -1144,7 +1198,7 @@ class _Fold:
     def _build(self, placed: list[_Kept], twice: set[str]) -> dict[str, Recorded]:
         """The item of each entry in place, and of each voided one, by id."""
         found: dict[str, Recorded] = {}
-        named_by: dict[str, list[Any]] = {}
+        about: dict[str, list[Any]] = {}
         whole = [*placed, *(kept for kept in self.kept.values() if kept.voided)]
         # Series and decisions come last: they hold the entries that name them.
         for kept in sorted(whole, key=lambda kept: kept.entry.kind in _CODE_LETTERS):
@@ -1159,18 +1213,18 @@ class _Fold:
             }
             if kind in ('state', 'answer'):
                 item = StateEntry(**fields) if kind == 'state' else Answer(**fields)
-                if not kept.voided:
-                    named_by.setdefault(kept.now[_ABOUT[kind]], []).append(item)
+                target = self._target(kind, kept.now, kept.since)
+                if not kept.voided and target is not None:
+                    about.setdefault(target.entry.id, []).append(item)
             elif kind == 'program':
                 item = Program(**fields)
             else:
                 code = fields['code']
                 fields['code_held_twice'] = not kept.voided and code in twice
-                named = named_by.get(code, []) if self._holder(code, kind) is kept else []
                 if kind == 'series':
-                    item = Series(**fields, states=tuple(named))
+                    item = Series(**fields, states=tuple(about.get(entry.id, ())))
                 elif kind == 'decision':
-                    item = self._decision(kept, fields, named)
+                    item = self._decision(kept, fields, about.get(entry.id, []))
                 else:
                     item = Term(**fields)
             found[entry.id] = item
@@ -1182,7 +1236,7 @@ class _Fold:
             latest = answers[-1]
             standing = 'answered' if latest.outcome == 'chosen' else latest.outcome
             # A question the owner sent back is open again once its text was replaced.
-            if standing == 'returned' and kept.since > latest.id:
+            if standing == 'returned' and kept.versions[1:] and kept.since > latest.id:
                 standing = 'open'
         cites = fields.get('cites')
         blocks = dict.fromkeys(fields.get('blocks', ()))
@@ -1215,7 +1269,8 @@ class _Fold:
         if 'code' in fields:
             return fields['code'], fields['name']
         code = fields[_ABOUT[kind]]
-        known = self._holders(code) or self.by_code.get(code, [])
+        bound = self.belongs.get(kept.since)
+        known = [bound] if bound else self._holders(code) or self.by_code.get(code, [])
         return code, known[0].now['name'] if known else None
 
 

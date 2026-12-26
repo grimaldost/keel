@@ -139,6 +139,9 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   too. Before a series or a decision is voided, void the entries that name it.
 - **A code that two entries hold** stands for the first of them until one is voided. A correction
   then has to name the id.
+- **An answer and a `state` entry** belong to the entry that held the code when they were written.
+  When that entry is voided they do not pass to another one with the same code: an answer to one
+  question never becomes the answer to another.
 
 A limit that belongs to the rules of a register, such as the length of a decision's text, is
 checked when an entry is written and never when it is read. The same goes for the note of a
@@ -170,5 +173,6 @@ A temporary file is any file whose name starts with a dot, in `entries/` or in t
 folder. A code file or a temporary file younger than one minute belongs to a write in progress and
 is not a problem.
 
-When a file left out still shows the code it was given, that code is listed with the file, and not
-a second time as a code with no entry. A correction that names the code voids the file.
+When a file left out still shows its code, that code is known with the file, and is not listed a
+second time as a code with no entry. The code of a `term` is known in this way only while the file
+is still a JSON object. A correction that names the code voids the file.
