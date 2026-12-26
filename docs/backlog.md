@@ -1218,6 +1218,49 @@ recorded here explicitly. `[triage]`
   buys its findings at the late end of the cost-of-defect curve.
 - **Effort:** M · **Source:** `[triage D7]`
 
+### KEEL-B59 — D1 to D3 do not name the fence that hides a review's fields
+
+- **Cause / evidence:** a live `### Series review` heading with its four fields inside a fence fails
+  D1 three times and D3 once, each naming a missing field. Only the message for a missing review says
+  that fenced text is not read, so the author sees the fields in the file and is told they are absent.
+- **Change:** those messages say that fenced text is not read.
+- **Status:** open
+- **Effort:** S · **Source:** an independent reading of keel#116
+
+### KEEL-B60 — `decompose-check` passes a series review that is commented out or taken back
+
+- **Cause / evidence:** `keel decompose-check` passes a `### Series review` written inside an HTML
+  comment. It also reads only the first such subsection, so a later `### Series review — round 2`
+  with `Series verdict:` NEEDS-REVISION does not take it back. Item D of the 2026-12-25 amendment
+  closed the second gap for amendment reviews; here it is in a gate that blocks. A header
+  declaration inside an HTML comment counts too: a commented `Kind: single-change` passes the gate
+  with no review.
+- **Change:** a commented-out review or declaration is no record, and a later review is the one
+  read.
+- **Status:** open
+- **Effort:** S · **Source:** an independent reading of keel#116
+
+### KEEL-B61 — Two gaps around the series review's file in the amendment rule
+
+- **Cause / evidence:** the W5 line of `definition-of-ready.md` and of its core copy names both
+  records that clear a hash mismatch, but not that an `Amendment artifact:` which is the series
+  review's file clears nothing. And `Series artifact (round 2):` is not read as a `Series artifact:`,
+  so the file it names still clears W5 and W7 when named as the amendment artifact.
+- **Change:** the two W5 lines say the exclusion, within their word cap; the qualified label counts
+  as a `Series artifact:` line.
+- **Status:** open
+- **Effort:** S · **Source:** an independent reading of keel#116
+
+### KEEL-B62 — The mask does not follow every fence inside a list item
+
+- **Cause / evidence:** a fence on a line of its own indented four spaces or more, or after a tab
+  that follows the marker, is not seen, so a sample `Kind: single-change` in it still declares and
+  `keel decompose-check` passes with no review. And a fence on a line of its own that is left
+  unclosed inside a list item hides the rest of the file, not of the item.
+- **Change:** the mask follows the list item's column for a fence on its own line too.
+- **Status:** open
+- **Effort:** M · **Source:** an independent reading of keel#116
+
 ## Retire / fold candidates
 
 Features the audit sentenced. Each names its replacement; nothing is removed without one.
