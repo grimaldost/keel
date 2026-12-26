@@ -199,7 +199,8 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   written, so rewriting a question makes no earlier answer a problem. A correction that leaves the
   answer with the same decision is checked against that same text, and `keel record` takes the
   `option_text` from it. A correction that moves the answer to another decision is checked against
-  that one as it stands when the correction is written.
+  that one as it stands when the correction is written, and one that takes it back to a decision it
+  was with before, against the text that decision had then.
 - **A returned decision** is open again once a later correction replaces its text. Until then it
   still blocks the series it names.
 - **A correction without `entry`** voids what it names. The entry leaves the state. Its code stays
@@ -210,8 +211,16 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   one common field it may carry is `happened_on`, and without it the date stays as it was. The
   latest correction of an entry wins. A decision whose latest answer is `chosen` takes none: a new
   question is a new decision.
+- **A correction with `entry` that names something the state lacks** is a problem, and what it
+  would have changed stays as it was. A decision is the exception: it takes its new text also when
+  a series in its `blocks` is lacking, and the problem is then listed by the file of the correction.
 - **An entry that names one that was voided** names something the state lacks, and is a problem
-  too. Before a series or a decision is voided, void the entries that name it.
+  too. Before a series or a decision is voided, void the entries that name it. A decision that is
+  answered or withdrawn is no problem because of a series that was voided, so a series that only
+  such decisions block can be voided as it is. It is listed while the series is lacking for another
+  reason, such as a damaged file. Once the series is voided, such a decision does not wait for an
+  answer again: `keel record` refuses what would open it, and the question is asked as a new
+  decision.
 - **A code that two entries hold** stands for the first of them until one is voided. A correction
   then has to name the id. The same goes when one of the two, or each of them, cannot be read.
 - **What an entry names by a code** (the decision of an answer, the series of a `state` entry, the
@@ -263,11 +272,15 @@ code.
 For an entry that names something the state lacks, the table has the repair of a `correction`. The
 page prints another one for the other kinds:
 
-- **a decision that is open or returned**: a `correction` with `entry` gives the question again,
-  with `blocks` put right. The question stays on the page;
-- **a decision that is answered or withdrawn**: the file of what it names is put right, from a
-  backup for example. Voiding this question would take its answer with it;
-- **an `answer` or a `state`**: a `correction` voids it; then the fact is recorded again.
+- **a decision that is open or returned**: a `correction` with `entry`, whose `replaces` is the code
+  of the question, gives it again with `blocks` put right. The question stays on the page. The file
+  listed is the one that gave the question the text it has now, which may be a `correction`;
+- **a decision that is answered or withdrawn**: what it names is put right, as listed for it or from
+  a backup. The question and its answer stay, and nothing is recorded for them. When the file of a
+  series is put back, or voided because there is no backup, the decision is listed no more;
+- **an `answer` or a `state`**: a `correction` voids it; then the fact is recorded again, with the
+  fields of its last `correction` when it has one. That `correction` may be listed as a problem too,
+  and it still holds them.
 
 While a file in `entries/` cannot be opened, put that right before anything else. The file may hold
 what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
@@ -300,15 +313,15 @@ at the same moment, when two folders are merged by hand, or when a voided label 
 Some file then says which of the two was meant: that of one of them, of a correction that voided
 one, or of a correction that rewrote an entry that names one. If that file cannot be read or hides
 the code, what named one entry may be taken as naming the other. After two folders were merged by
-hand this happens even when every file can be read: what names the code goes to the first entry that
-holds it.
+hand this happens even when every file can be read: an answer, a `state` or a `blocks` that names
+the code goes to the first entry that holds it. A `correction` has to name the id.
 
 In the same way, a correction may take effect that was refused only because of what a damaged entry
 said, such as the rewrite of a question already answered. That holds also when the damaged entry
 stood behind another one that is now listed, and when the correction was voided meanwhile.
 
-A damaged file is listed in each case. Put that file right, from a backup for example, or record
-its fact again, before you go on.
+A damaged file is listed in each case. Put that file back from a backup, or without one void it and
+record its fact again, before you go on.
 
 **When not to follow a printed repair.** The repairs are for a file that was damaged or that a
 stopped writer left. keel cannot tell when a whole file was put in the wrong place by hand, and
@@ -414,10 +427,10 @@ once the code is listed as a problem, gives the repair. When another entry that 
 same code, the legend prints that one and does not say that a second one cannot be read; the
 problems list the file.
 
-Nothing shows the code of a `term` when its file cannot be opened, or no longer shows that it is a
-term or which code it has, because a term has no file in `codes/`. `keel legend` then says that the
-register does not hold the code, and `--for` does not find it. The code of a series or a decision is
-said to be missing in this way only when its file in `codes/` is gone too.
+Nothing shows the code of a `term` when its file cannot be opened, is no longer a JSON object, or no
+longer shows that it is a term or which code it has, because a term has no file in `codes/`. `keel
+legend` then says that the register does not hold the code, and `--for` does not find it. The code of
+a series or a decision is said to be missing in this way only when its file in `codes/` is gone too.
 
 `keel legend --for FILE` reads a text, such as a report or a message, and prints one line for each
 code the text cites: the code, its name, and how it stands. `--for -` reads standard input. The
@@ -723,13 +736,14 @@ machine that holds the folder.
 
 `keel status PROGRAM` lists each problem of the program with its file or code and its repair; the
 [table above](#problems-and-their-repairs) has the repair of every kind. Do not edit or delete an
-entry file, a damaged one included. There are four kinds of repair:
+entry file, a damaged one included, except to put it back as it was. There are four kinds of repair:
 
-- **By a later entry**, for almost every problem: a session records a `correction` that names the
-  damaged file, the entry or the code, and then records the fact again when it was lost.
-  `keel legend CODE` prints the ids of the entries behind a code.
-- **By the operator, from a backup**: when the file of a series is damaged and an answered or
-  withdrawn decision names that series, the operator puts the file back as it was.
+- **By the operator, from a backup**: the first one for a damaged file. The operator puts the file
+  back as it was, and what named its entry is right again.
+- **By a later entry**, for a damaged file without a backup and for almost every other problem: a
+  session records a `correction` that names the damaged file, the entry or the code, and then
+  records the fact again when it was lost. When the fact had been corrected, the fields to record
+  are those of its last `correction`. `keel legend CODE` prints the ids of the entries behind a code.
 - **By the operator, on permissions**: a file that cannot be opened needs the rights described
   under the second account above.
 - **By the operator, on leftovers**: a temporary file, whose name starts with a dot, is left by a
