@@ -8,7 +8,8 @@ keel is one method at three nested scopes: **task ⊂ series ⊂ program**.
   model routing, injections, reflection extraction). *Reference binding:* a `series.toml`
   orchestrator (e.g. convoy, which runs the DAG, the gates and model routing; injections and
   reflection extraction then stay with the project).
-- **Cross-series memory** governs across series (journals → meditation → doctrine). *Reference
+- **Cross-series memory** governs across series (journals → meditation → doctrine). It keeps
+  lessons; the state of the work in progress is kept by the work register, below. *Reference
   binding:* a consolidating memory store; keel's `docs/doctrine.md` is the doctrine tier.
 
 Inside a series, the full spec template's optional `Wave` column names "the batch it ships with";
@@ -20,7 +21,13 @@ ADR-0003 keeps consumer-specific knowledge in the consuming project; a project's
 its work units are such knowledge, and `keel vocabulary` resolves that project's list.
 
 keel is the connective doctrine + the gates that live nowhere else (Definition-of-Ready,
-reflection-triage). It links to the three systems; it does not restate their mechanics.
+reflection-triage), and the format of the **work register**, which keeps the state of a program's
+work while the memory role keeps its lessons (ADR-0021). It links to the three systems; it does not
+restate their mechanics.
+
+A work register is a folder the consuming project chooses. Each fact about a program's work (a
+series and its state, a question for the owner, the answer) is one **entry**; the **status page**
+shows how the program stands, built from the entries; the **legend** says what a code stands for.
 
 The method's value is observed across three governed waves; the comparative claim — that it
 beats a disciplined baseline — is retired, unmeasured (ADR-0015; see `docs/evidence.md`).

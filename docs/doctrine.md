@@ -251,13 +251,16 @@ tool a project swaps in `method-bindings.md`:
   orchestrator (e.g. convoy, which runs the DAG, the gates and model routing; injections and
   reflection extraction then stay with the project).
 - **Cross-series memory** — the loop across series (journals → meditation → doctrine; this
-  doc is the doctrine tier). *Reference binding:* a consolidating memory store.
+  doc is the doctrine tier). It keeps lessons; the state of the work in progress is kept by
+  keel's work register (ADR-0021). *Reference binding:* a consolidating memory store.
 
 ## 5. Composition
 
 The three systems are nested instances of one method: **task ⊂ series ⊂
 program.** The discipline pack governs the task; the orchestrator governs the
-series of tasks; the memory store governs across series. One method, three
+series of tasks; the memory store governs across series. The memory store keeps
+the lessons; the state of a program's work is kept by keel's work register, which
+is a file format and not a fourth system. One method, three
 scopes — and each role works standalone: a missing binding degrades the method
 to manual checklists at that scope, never to a broken one.
 

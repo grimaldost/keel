@@ -34,6 +34,15 @@ stay the source of truth.
   `CLAUDE.md` when one exists). The *digest* is a sha256 over exactly what the block renders; the
   block's begin line carries its first 12 hex digits, which `--check` compares. The pre-mortem
   reviewer reads a pasted vocabulary as an advisory lens.
+- **work register** — the state of a program's work, in a folder the consuming project chooses:
+  which series the program has and how each stands, what was asked of the owner and what the
+  answer was. Lessons stay with the memory role. ADR-0021.
+- **entry** (of a work register) — one fact about a program's work, in a file of its own, written
+  once; a mistake is fixed by a later entry.
+- **status page** — the page that shows how a program stands, built from the entries of its work
+  register and never edited by hand.
+- **legend** (of a work register) — what a code stands for: the name of the series, the question or
+  the label behind it.
 - **A0…A13, R1, B1, B2, W1…W13** — the individual checks `keel check-ready` runs (the W-letters are
   WARN-only: they report, they never fail the gate); the authoritative list is
   `definition-of-ready.md`'s "Reference: what `check_spec_ready` asserts" block. Every finding the

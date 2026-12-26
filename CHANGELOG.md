@@ -5,6 +5,17 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Added
+
+- **The decision that keel keeps a program's work register** (ADR-0021). keel defines one format
+  for the state of a program's work, kept in a folder the consumer chooses, and three commands for
+  it, which this entry does not ship. The record narrows ADR-0003 on three clauses: what keel is,
+  the cross-series memory role, and never filing into a consumer. The doctrine and
+  `docs/concepts.md` now say that the memory role keeps lessons and the work register keeps the
+  state of the work, and `docs/glossary.md` gains work register, entry, status page and legend.
+
 ## [0.28.0] - 2026-12-26
 
 ### Changed
