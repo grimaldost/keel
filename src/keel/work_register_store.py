@@ -45,6 +45,7 @@ from keel.work_register import (
     is_prefix,
     make_code,
     make_id,
+    options_answered,
     parse_code,
     read_folder,
     written_at,
@@ -675,7 +676,10 @@ def _whole_entry(
     taken = {name: given[name] for name in (*known, *given) if name in given}
     entry = {**head, **{name: taken[name] for name in taken if not _is_given(name, known)}}
     if kind == 'answer':
-        entry |= _option_text(state, entry)
+        code = entry.get('decision')
+        asked = next((item for item in state.decisions if item.code == code), None)
+        options = {item.label: item.text for item in asked.options} if asked else {}
+        entry |= _option_text(options, entry)
     rewritten = entry.get('entry')
     if kind == 'correction' and isinstance(rewritten, dict):
         target = _target(folder, entry.get('replaces'))
@@ -685,7 +689,12 @@ def _whole_entry(
             if target.kind == 'answer':
                 if 'option_text' in rewritten:
                     defects.append('`entry.option_text` is a field the command gives')
-                rewritten = {**rewritten, **_option_text(state, rewritten)}
+                code = rewritten.get('decision')
+                known_code = isinstance(code, str)
+                options = (
+                    options_answered(folder, target.id, code, entry['id']) if known_code else {}
+                )
+                rewritten = {**rewritten, **_option_text(options, rewritten)}
                 entry['entry'] = rewritten
             found = corrected_defects(target.kind, rewritten)
             defects += [f'in `entry`: {defect}' for defect in found]
@@ -699,8 +708,8 @@ def _whole_entry(
     return entry
 
 
-def _option_text(state: State, answer: Mapping[str, Any]) -> dict[str, str]:
-    """The `option_text` of an answer: the text its option has now, for a chosen one.
+def _option_text(options: Mapping[str, str], answer: Mapping[str, Any]) -> dict[str, str]:
+    """The `option_text` of an answer, for a chosen one: the text `options` gives to its label.
 
     An option that is missing, or that the decision lacks, gets a `?`, so that no defect asks the
     session for this field. Such an answer is never written: the format refuses the first, and
@@ -709,9 +718,7 @@ def _option_text(state: State, answer: Mapping[str, Any]) -> dict[str, str]:
     option = answer.get('option')
     if answer.get('outcome') != 'chosen' or option == OTHER:
         return {}
-    asked = next((item for item in state.decisions if item.code == answer.get('decision')), None)
-    options = asked.options if asked else ()
-    return {'option_text': next((item.text for item in options if item.label == option), '?')}
+    return {'option_text': next((text for label, text in options.items() if label == option), '?')}
 
 
 def _target(folder: Folder, replaces: object) -> Entry | None:
@@ -820,6 +827,11 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
             fix = f'name `{named.target}` in `replaces`'
     elif not own and added[0].kind == NAMES_NOTHING:
         fix = 'record a `correction` of each entry listed above first, since it names this one'
+    elif added[0].kind == NAMES_NOTHING and 'option' in entry.get('entry', {}):
+        fix = (
+            'name a code or an id the program has now, and an option the question had when it was '
+            'answered; an answer moved to another question takes an option that one has now'
+        )
     else:
         fix = _FOLD_FIXES.get(added[0].kind, 'correct what is listed above')
     raise _refused(entry['kind'], defects, fix)

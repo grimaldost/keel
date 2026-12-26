@@ -521,6 +521,27 @@ def test_correcting_an_answer_does_not_move_it_to_another_question(tmp_path):
     assert [(item.id, item.standing) for item in state.decisions] == [(second, 'open')]
 
 
+@pytest.mark.parametrize(('option', 'listed'), [('a', False), ('x', True)])
+def test_the_option_of_a_corrected_answer_is_one_the_question_had_when_answered(
+    tmp_path, option, listed
+):
+    program, (answer, _) = _asked(tmp_path, CHOSEN, RETURNED)
+    later = [{'label': 'x', 'text': 'One file.'}, {'label': 'y', 'text': 'Many files.'}]
+    _rewrite(program, 30, options=later, recommendation={'option': 'x', 'reason': 'One is enough.'})
+    entry = {**CHOSEN, 'decision': 'PARSE-D1', 'option': option, 'words': 'A primeira.'}
+    fields = {'replaces': answer, 'reason': 'A word was missing.', 'entry': entry}
+    fixed = _write(program, _entry('correction', 31, **fields))
+
+    state = work_register.fold(program, NOW)
+
+    assert _wheres(state) == ([fixed] if listed else [])
+    first = state.decisions[0].answers[0]
+    assert first.words == (CHOSEN['words'] if listed else 'A primeira.')
+    if listed:
+        assert state.problems[0].kind == work_register.NAMES_NOTHING
+        assert '`x`' in state.problems[0].detail
+
+
 def test_nothing_belongs_to_an_entry_written_later(tmp_path):
     program = _small(tmp_path, ('program',))
     early = [

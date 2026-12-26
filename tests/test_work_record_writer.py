@@ -127,6 +127,80 @@ def test_the_text_of_the_option_is_given_for_an_answer_and_for_its_correction(
     assert writer.write('correction', fields).option_text == 'The new one.'
 
 
+REWRITTEN = {
+    'new texts': [{'label': 'a', 'text': 'One file.'}, {'label': 'b', 'text': 'Many files.'}],
+    'new labels': [{'label': 'x', 'text': 'One file.'}, {'label': 'y', 'text': 'Many files.'}],
+}
+
+
+def _answered_then_rewritten(writer: Writer, options: list[dict]) -> str:
+    """The id of an answer to a question that was then returned and rewritten."""
+    writer.write('decision', DECISION)
+    answer = writer.write('answer', CHOSEN).id
+    writer.write('answer', {'decision': 'PARSE-D1', 'outcome': 'returned', 'words': 'What?'})
+    entry = {**DECISION, 'options': options}
+    writer.write('correction', {'replaces': 'PARSE-D1', 'reason': 'Unclear.', 'entry': entry})
+    return answer
+
+
+def _fixed(answer: str, **fields: object) -> dict:
+    return {'replaces': answer, 'reason': 'His words.', 'entry': {**CHOSEN, **fields}}
+
+
+@pytest.mark.parametrize('options', REWRITTEN.values(), ids=REWRITTEN)
+def test_a_corrected_answer_keeps_the_text_the_owner_chose(
+    writer: Writer, options: list[dict]
+) -> None:
+    answer = _answered_then_rewritten(writer, options)
+
+    # The second is a correction of an answer that was corrected already.
+    for words in ('The first one.', 'The first one, please.'):
+        written = writer.write('correction', _fixed(answer, words=words))
+        assert written.option_text == 'The old one.'
+
+    state = fold(writer.folder, writer.clock)
+    assert state.problems == []
+    (decision,) = state.decisions
+    assert decision.standing == 'open'
+    assert decision.answers[0].words == 'The first one, please.'
+    assert decision.answers[0].option_text == 'The old one.'
+
+
+def test_a_corrected_answer_takes_no_option_the_question_got_later(writer: Writer) -> None:
+    answer = _answered_then_rewritten(writer, REWRITTEN['new labels'])
+
+    message = writer.refused('correction', _fixed(answer, option='x'))
+
+    assert '`x`' in message
+    assert 'option_text' not in message
+    assert 'had when it was answered' in _fix(message)
+
+
+def test_an_answer_moved_to_another_question_takes_the_text_that_one_has_then(
+    writer: Writer,
+) -> None:
+    def rewrite(code: str, name: str, text: str) -> None:
+        options = [{'label': 'a', 'text': text}, {'label': 'b', 'text': 'Another.'}]
+        entry = {**DECISION, 'name': name, 'options': options}
+        writer.write('correction', {'replaces': code, 'reason': 'Unclear.', 'entry': entry})
+
+    writer.write('decision', DECISION)
+    writer.write('decision', {**DECISION, 'name': 'Size of the cache'})
+    answer = writer.write('answer', CHOSEN).id
+    rewrite('PARSE-D2', 'Size of the cache', 'One megabyte.')
+
+    moved = {'decision': 'PARSE-D2'}
+    assert writer.write('correction', _fixed(answer, **moved)).option_text == 'One megabyte.'
+
+    # Both questions get new texts: the answer keeps what each one said when it was given to it.
+    writer.write('answer', {'decision': 'PARSE-D2', 'outcome': 'returned', 'words': 'What?'})
+    rewrite('PARSE-D2', 'Size of the cache', 'Two megabytes.')
+    rewrite('PARSE-D1', DECISION['name'], 'One file.')
+    assert writer.write('correction', _fixed(answer, **moved)).option_text == 'One megabyte.'
+    assert writer.write('correction', _fixed(answer)).option_text == 'The old one.'
+    assert fold(writer.folder, writer.clock).problems == []
+
+
 # Codes and ids
 
 
@@ -380,6 +454,27 @@ def test_a_second_missing_name_in_one_entry_is_a_new_problem(writer: Writer) -> 
     assert [item.kind for item in fold(writer.folder, NOW).problems] == [NAMES_NOTHING]
 
     assert 'PARSE-S2' in writer.refused('correction', {**void, 'replaces': 'PARSE-S2'})
+
+
+def test_a_correction_that_changes_only_the_words_of_a_problem_is_accepted(
+    writer: Writer,
+) -> None:
+    first = writer.write('decision', DECISION)
+    second = '20261225T204002500Z-decision-00000000'
+    writer.put(second, code='PARSE-D1', **{**DECISION, 'name': 'Size of the cache'})
+    answer = writer.write('answer', CHOSEN)
+    # A writer that had not read the answer yet.
+    void = {'replaces': first.id, 'reason': 'Two hold it.'}
+    writer.put('20261225T204003500Z-correction-00000000', **void)
+    (problem,) = fold(writer.folder, writer.clock).problems
+    assert f'that `{first.id}` held' in problem.detail
+    assert problem.about == {'PARSE-D1'}
+
+    writer.write('correction', {**void, 'replaces': second})
+
+    (problem,) = fold(writer.folder, writer.clock).problems
+    assert problem.where == f'entries/{answer.id}.json'
+    assert 'held' not in problem.detail
 
 
 # What cannot run

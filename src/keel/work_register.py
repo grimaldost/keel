@@ -1047,9 +1047,28 @@ class _Fold:
         bound = self.belongs[since].get(code)
         return None if bound is None or bound.voided else bound
 
-    def _lacks(self, kind: str, fields: Mapping[str, Any], since: str) -> list[str]:
-        """What these fields name that the state lacks; `since` is the id that gave them."""
-        found = []
+    def asked(self, answer: _Kept, code: str, since: str) -> Mapping[str, Any] | None:
+        """The fields of the question an answer is about, as they stood when it was answered.
+
+        `since` is the id that gave the answer the fields that name `code`. A correction that keeps
+        the answer with its question does not move the time: it is that of the first fields that
+        named the same entry.
+        """
+        question = self._target(since, code)
+        if question is None:
+            return None
+        for version, fields in answer.versions:
+            if self.belongs[version].get(fields['decision']) is question:
+                return question.fields_at(version)
+        return question.fields_at(since)
+
+    def _lacks(self, kept: _Kept, fields: Mapping[str, Any], since: str) -> dict[str, str]:
+        """What these fields of an entry name that the state lacks, each with the words for it.
+
+        `since` is the id that gave the fields.
+        """
+        found = {}
+        kind = kept.entry.kind
         held_by, codes = _codes_named(kind, fields)
         for code in codes:
             if self._target(since, code) is None:
@@ -1061,13 +1080,13 @@ class _Fold:
                         if bound
                         else f' that an entry other than `{other.entry.id}` held'
                     )
-                found.append(lacking)
-        target = self._target(since, fields['decision']) if kind == 'answer' else None
-        if target and fields['outcome'] == 'chosen':
-            labels = [option['label'] for option in target.fields_at(since)['options']]
+                found[code] = lacking
+        asked = self.asked(kept, fields['decision'], since) if kind == 'answer' else None
+        if asked and fields['outcome'] == 'chosen':
+            labels = [option['label'] for option in asked['options']]
             if fields['option'] not in (*labels, OTHER):
-                name = _quoted(fields['option'])
-                found.append(f'the option {name} of {_quoted(fields["decision"])}')
+                lacking = f'the option {_quoted(fields["option"])} of {_quoted(fields["decision"])}'
+                found[lacking] = lacking
         return found
 
     def _answers_of(self, decision: _Kept) -> list[_Kept]:
@@ -1076,7 +1095,7 @@ class _Fold:
             for answer in self.answers
             if not answer.voided
             and self._target(answer.since, answer.now['decision']) is decision
-            and not self._lacks('answer', answer.now, answer.since)
+            and not self._lacks(answer, answer.now, answer.since)
         ]
 
     # Corrections
@@ -1186,8 +1205,8 @@ class _Fold:
                 self._refuse(entry, ANSWERED_REWRITTEN, f'rewrites `{code}`, already answered')
                 return
         self._bind(entry.id, kind, fields, self.belongs[kept.since])
-        if lacking := self._lacks(kind, fields, entry.id):
-            detail = f'names {", ".join(lacking)}, not in the state'
+        if lacking := self._lacks(kept, fields, entry.id):
+            detail = f'names {", ".join(lacking.values())}, not in the state'
             self._refuse(entry, NAMES_NOTHING, detail, lacking)
             return
         own = {name: value for name, value in fields.items() if name != 'happened_on'}
@@ -1210,8 +1229,8 @@ class _Fold:
             detail = f'the program is already open, by `{programs[0].entry.id}`'
             problems.append(Problem(SECOND_PROGRAM, _path(f'{kept.entry.id}.json'), detail))
         for kept in in_force:
-            if lacking := self._lacks(kept.entry.kind, kept.now, kept.since):
-                detail = f'names {", ".join(lacking)}, not in the state'
+            if lacking := self._lacks(kept, kept.now, kept.since):
+                detail = f'names {", ".join(lacking.values())}, not in the state'
                 where = _path(f'{kept.entry.id}.json')
                 problems.append(Problem(NAMES_NOTHING, where, detail, frozenset(lacking)))
                 # A question stays in sight although a series it blocks is gone.
@@ -1369,6 +1388,20 @@ def fold_folder(folder: Folder, clock: datetime) -> State:
 def entries_named(folder: Folder, name: str) -> list[Entry]:
     """The entries in force that a correction written now would name with `name`."""
     return [kept.entry for kept in _Fold(folder).named(name)]
+
+
+def options_answered(folder: Folder, answer: str, code: str, since: str) -> dict[str, str]:
+    """The texts, by label, of the options a corrected answer has to choose from.
+
+    `answer` is the id of an answer in force, `code` the decision its new fields name, and `since`
+    the id of the correction that gives them, not written yet. They are the options the decision
+    had when it was answered; empty when the state lacks it.
+    """
+    fold = _Fold(folder)
+    kept = fold.kept[answer]
+    fold._bind(since, 'answer', {'decision': code}, fold.belongs[kept.since])
+    asked = fold.asked(kept, code, since)
+    return {option['label']: option['text'] for option in asked['options']} if asked else {}
 
 
 def fold(folder: Path, clock: datetime) -> State:
