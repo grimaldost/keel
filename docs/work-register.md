@@ -153,9 +153,10 @@ checked when an entry is written and never when it is read. The same goes for th
 
 ## Problems and their repairs
 
-Nothing is dropped silently. Whatever the reader cannot place is a problem, with the file or the
-code it is about and its repair. One cause can list more than one problem: an answer to a decision
-whose file cannot be read is a problem as well.
+Whatever the reader finds and cannot place is a problem, listed with the file or the code it is
+about and its repair. One cause can list more than one problem: an answer to a decision whose file
+cannot be read is a problem as well. What was moved or covered by hand may not be found at all; the
+end of this section says when, and when a printed repair is the wrong thing to do.
 
 | Problem | What the reader does | Repair |
 |---|---|---|
@@ -205,3 +206,21 @@ stood behind another one that is now listed, and when the correction was voided 
 
 The damaged file is listed in each case. Put that file right, from a backup for example, or record
 its fact again, before you go on.
+
+**When not to follow a printed repair.** The repairs are for a file that was damaged or that a
+stopped writer left. keel cannot tell when a whole file was put in the wrong place by hand, and
+there the printed repair can lose a fact. Before you void anything, look for these files:
+
+- **A file from another program**, or from another register with the same prefix. While it is in the
+  folder, an earlier correction that names a label or the prefix may be listed as a problem although
+  nothing is wrong with it. Take the file out; the correction then takes effect again. Do not void
+  the correction: that would undo it and leave nothing on the list.
+- **A whole entry under another name**, such as `<id>.json.bak`, or in another program's folder.
+  Give the file back its name, `<id>.json`, in the folder of its own program. Do not delete or void
+  it: the fact is only in that file. The program that lost the file does not list it, since nothing
+  in its folder says that the file existed.
+- **A file moved over the file of another entry.** The entry that was there is gone. When the file
+  moved in belongs to an entry that a correction had voided by its code, nothing is listed. Put both
+  files back from a backup.
+
+Do not copy, rename or move files in `entries/` by hand.
