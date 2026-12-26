@@ -220,7 +220,9 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   such decisions block can be voided as it is. It is listed while the series is lacking for another
   reason, such as a damaged file. Once the series is voided, such a decision does not wait for an
   answer again: `keel record` refuses what would open it, and the question is asked as a new
-  decision.
+  decision. For example, `PARSE-D1` is answered and blocks `PARSE-S1`, which is then voided. When
+  the owner sends the question back, `keel record` refuses the `returned` answer, and the session
+  records the question again as a new `decision`, such as `PARSE-D2`.
 - **A code that two entries hold** stands for the first of them until one is voided. A correction
   then has to name the id. The same goes when one of the two, or each of them, cannot be read.
 - **What an entry names by a code** (the decision of an answer, the series of a `state` entry, the
@@ -269,8 +271,8 @@ code.
 | a program folder with no `program` entry the reader accepts | lists the folder | the program is recorded; when its first file is among the problems, a `correction` then voids that file |
 | a file in `entries/` whose name does not end in `.json` | leaves it out | the operator takes it out of the folder |
 
-For an entry that names something the state lacks, the table has the repair of a `correction`. The
-page prints another one for the other kinds:
+For an entry that names something the state lacks, the table has the repair of a `correction` that
+voids, or that names in `replaces` what the state lacks. The page prints another one for the others:
 
 - **a decision that is open or returned**: a `correction` with `entry`, whose `replaces` is the code
   of the question, gives it again with `blocks` put right. The question stays on the page. The file
@@ -280,7 +282,12 @@ page prints another one for the other kinds:
   series is put back, or voided because there is no backup, the decision is listed no more;
 - **an `answer` or a `state`**: a `correction` voids it; then the fact is recorded again, with the
   fields of its last `correction` when it has one. That `correction` may be listed as a problem too,
-  and it still holds them.
+  and it still holds them;
+- **a `correction` with `entry` of an `answer` or a `state` that is in its place**, such as one that
+  moved an answer to a decision whose file was lost: a `correction` voids it; then what it corrected
+  is corrected again, with the same fields and what they name put right. Until then the answer or
+  the `state` stands as it did before. Of several such corrections of one entry only the last has
+  this repair, and none has it once a later one took effect.
 
 While a file in `entries/` cannot be opened, put that right before anything else. The file may hold
 what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
@@ -744,7 +751,9 @@ entry file, a damaged one included, except to put it back as it was. There are f
 - **By a later entry**, for a damaged file without a backup and for almost every other problem: a
   session records a `correction` that names the damaged file, the entry or the code, and then
   records the fact again when it was lost. When the fact had been corrected, the fields to record
-  are those of its last `correction`. `keel legend CODE` prints the ids of the entries behind a code.
+  are those of its last `correction`. Several answers of one question that are recorded again are
+  recorded in the order they had, since the last one stands. `keel legend CODE` prints the ids of
+  the entries behind a code.
 - **By the operator, on permissions**: a file that cannot be opened needs the rights described
   under the second account above.
 - **By the operator, on leftovers**: a temporary file, whose name starts with a dot, is left by a

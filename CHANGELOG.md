@@ -62,7 +62,7 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   question keeps its latest text and its answer when the file of a series it blocks is damaged, and
   the problem is listed by the file that gave that text. A series that only answered or withdrawn
   questions block can be voided. The repair of a damaged file starts with a backup, and one that
-  records a fact again says with which fields.
+  records a fact again says with which fields, also for a correction that moved an answer.
 
 ## [0.28.0] - 2026-12-26
 
