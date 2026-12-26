@@ -1,0 +1,18 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261110T143018207Z-decision-15fd8b3a",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D1",
+  "by": "tokenizer session",
+  "name": "Name of the package",
+  "context": "The namespace of the distribution has to be settled.",
+  "example": "The import root would differ from the wheel name.",
+  "terms": [],
+  "options": [
+    {"label": "a", "text": "Same namespace."},
+    {"label": "b", "text": "New namespace."}
+  ],
+  "recommendation": {"option": "a", "reason": "No import changes."},
+  "if_it_waits": "The tokenizer is written under the old name."
+}

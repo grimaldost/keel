@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261124T090316853Z-answer-03ce8a5d",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D4",
+  "outcome": "returned",
+  "words": "Quais são os dois programas que mudam? Sem isso não dá para escolher."
+}

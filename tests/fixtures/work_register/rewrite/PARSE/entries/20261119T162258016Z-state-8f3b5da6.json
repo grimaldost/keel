@@ -1,0 +1,11 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261119T162258016Z-state-8f3b5da6",
+  "kind": "state",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "series": "PARSE-S1",
+  "state": "active",
+  "evidence": "example/parser#57",
+  "note": "The cache is merged; the error messages are being written."
+}

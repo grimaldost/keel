@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261102T130512104Z-program-1b7e40c9",
+  "kind": "program",
+  "program": "PARSE",
+  "by": "supervising session",
+  "name": "Parser rewrite",
+  "summary": "Replaces the hand-written parser by a generated one, in three series.",
+  "governed_by": "docs/specs/2026-11-02-parser-rewrite-brief.md"
+}

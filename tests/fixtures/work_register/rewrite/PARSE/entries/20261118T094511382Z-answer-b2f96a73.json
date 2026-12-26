@@ -1,0 +1,12 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261118T094511382Z-answer-b2f96a73",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D3",
+  "outcome": "chosen",
+  "option": "a",
+  "words": "Uma linha já é suficiente.",
+  "option_text": "One line."
+}

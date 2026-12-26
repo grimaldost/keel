@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261116T102918243Z-answer-f1527e9b",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D2",
+  "outcome": "returned",
+  "words": "Pensando melhor, a pergunta está errada: em disco é certo, falta saber em quantos arquivos."
+}

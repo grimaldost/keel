@@ -15,6 +15,10 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   the cross-series memory role, and never filing into a consumer. The doctrine and
   `docs/concepts.md` now say that the memory role keeps lessons and the work register keeps the
   state of the work, and `docs/glossary.md` gains work register, entry, status page and legend.
+- **The work register's format, `work-register/v1`, and its reader.** `docs/work-register.md`
+  describes a folder of small JSON entries that record the state of a program: its series, the
+  questions asked of the owner and the answers. `src/keel/work_register.py` folds them into one
+  state and lists what it cannot place, each with its repair.
 
 ## [0.28.0] - 2026-12-26
 

@@ -1,0 +1,21 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261123T134745299Z-decision-79d1f3c0",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D4",
+  "by": "tokenizer session",
+  "name": "Which grammar the tokenizer follows",
+  "context": "The tokenizer can follow the old grammar or the one the new parser will use.",
+  "example": "The old one accepts a trailing comma and the new one does not.",
+  "terms": [
+    {"term": "grammar", "means": "the file that says which texts the parser accepts"}
+  ],
+  "options": [
+    {"label": "a", "text": "The old grammar: nothing breaks today."},
+    {"label": "b", "text": "The new grammar: two callers change now."}
+  ],
+  "recommendation": {"option": "a", "reason": "Those callers are rewritten later anyway."},
+  "if_it_waits": "The tokenizer series stops at its third task.",
+  "blocks": ["PARSE-S1"]
+}

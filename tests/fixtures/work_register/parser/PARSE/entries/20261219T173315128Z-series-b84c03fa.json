@@ -1,0 +1,11 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261219T173315128Z-series-b84c03fa",
+  "kind": "series",
+  "program": "PARSE",
+  "code": "PARSE-S3",
+  "by": "supervising session",
+  "name": "Emitter",
+  "summary": "the code emitter for the new tree.",
+  "spec": "docs/specs/2026-11-20-emitter-spec.md"
+}

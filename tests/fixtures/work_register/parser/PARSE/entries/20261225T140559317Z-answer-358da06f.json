@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261225T140559317Z-answer-358da06f",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D6",
+  "outcome": "withdrawn",
+  "reason": "The folder was removed."
+}

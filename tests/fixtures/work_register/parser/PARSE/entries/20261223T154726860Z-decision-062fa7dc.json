@@ -1,0 +1,18 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261223T154726860Z-decision-062fa7dc",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D6",
+  "by": "tokenizer session",
+  "name": "Name of the test folder",
+  "context": "The tests of the tokenizer need a folder, and two names are in use in the project.",
+  "example": "The old parser has its tests in checks and the grammar file has them in tests.",
+  "terms": [],
+  "options": [
+    {"label": "a", "text": "Use tests, as the grammar file does."},
+    {"label": "b", "text": "Use checks, as the old parser does."}
+  ],
+  "recommendation": {"option": "none", "reason": "Both names work the same."},
+  "if_it_waits": "The tests stay in a temporary folder."
+}

@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261212T142609316Z-term-f25a0b93",
+  "kind": "term",
+  "program": "PARSE",
+  "code": "G-14",
+  "by": "tokenizer session",
+  "name": "A list takes no trailing comma",
+  "where": "docs/grammar.md"
+}

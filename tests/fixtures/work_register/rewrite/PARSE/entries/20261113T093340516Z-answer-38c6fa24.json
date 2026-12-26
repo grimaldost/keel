@@ -1,0 +1,12 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261113T093340516Z-answer-38c6fa24",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D2",
+  "outcome": "chosen",
+  "option": "a",
+  "words": "Pode ser em memória.",
+  "option_text": "In memory only."
+}

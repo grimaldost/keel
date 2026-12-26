@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261110T090812655Z-state-9ae40c62",
+  "kind": "state",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "series": "PARSE-S1",
+  "state": "active",
+  "evidence": "example/parser#52"
+}

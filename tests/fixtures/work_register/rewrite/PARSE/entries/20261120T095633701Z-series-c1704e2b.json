@@ -1,0 +1,10 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261120T095633701Z-series-c1704e2b",
+  "kind": "series",
+  "program": "PARSE",
+  "code": "PARSE-S2",
+  "by": "tokenizer session",
+  "name": "Printer",
+  "summary": "a program that prints the tree of a text."
+}

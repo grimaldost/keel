@@ -1,0 +1,174 @@
+# The work register
+
+A **work register** is a folder that holds, one small file per fact, what sessions recorded about
+the work of a program: the program was opened, a series got its code, a question was asked of the
+owner, he answered, a series changed state. Each file is an **entry**. The owner is the person the
+work is done for, who answers the questions it raises.
+
+Entries are written with `keel record`. Two commands read them: `keel status` builds a program's
+status page, and `keel legend` says what a code stands for. The register holds what sessions
+recorded and nothing else: a fact no session wrote down is absent from it.
+
+This page describes the format, `work-register/v1`, and how keel reads it. The module is
+`src/keel/work_register.py`, and a test compares the tables below with it.
+
+## Layout
+
+```
+<root>/
+  register.toml          optional: the rules of this register
+  PARSE/
+    entries/             one JSON file per entry
+      20261220T141530482Z-decision-3f9a1c2e.json
+    codes/               one empty file per code given out: PARSE-S1, PARSE-D3
+    STATUS.md            the generated status page
+```
+
+Each program has one folder, named by its **prefix**: a capital letter, then one to seven capital
+letters or digits. The names Windows keeps for devices (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to
+`COM9`, `LPT1` to `LPT9`) are refused on every system. The program folders of a root are its list
+of prefixes.
+
+A series has a code such as `PARSE-S2`, the second series of the program `PARSE`, and a decision
+one such as `PARSE-D3`. A code is given once and is never given again, not even after its entry is
+voided.
+
+## An entry
+
+An entry is one JSON object in one file: UTF-8 without a byte-order mark, line feeds, and
+characters outside ASCII written as themselves. It is written once and never edited. A mistake is
+fixed by a later entry of kind `correction`.
+
+Every entry carries these fields:
+
+| Field | What it holds |
+|---|---|
+| `schema` | `work-register/v1` |
+| `id` | the file's name without `.json`: the time of writing in UTC to the millisecond, the kind, and eight random hexadecimal digits |
+| `kind` | one of the kinds below |
+| `program` | the prefix of the program |
+| `by` | who wrote it, up to 80 characters: a session's name or a person's |
+| `happened_on` | optional: the day the fact happened, written `YYYY-MM-DD`, when that is not the day of writing |
+
+The date of an entry is its `happened_on` when it has one, and the day of writing otherwise. It
+changes only the date that is shown, never the order of the entries.
+
+### The kinds
+
+| Kind | What it records | Its fields | Code | Who writes it, and when |
+|---|---|---|---|---|
+| `program` | the program was opened | `name` (up to 60 characters); `summary` (up to 400): what it is, and what was done before the register began; `governed_by`: the document that governs it | the prefix | the session that supervises the program, once |
+| `series` | a series of the program | `name` (up to 60); `summary` (up to 160); optional `spec` | `<PREFIX>-S<n>` | the session that writes the series' spec, before the spec is reviewed |
+| `decision` | a question asked of the owner that outlives the exchange that asks it | `name` (up to 60); `context`: what is decided and what for; `example`: one concrete case; `terms`: a list, possibly empty, of the specialised words and codes the text uses, each a `term` and what it `means`; `options`: two or more, each a `label` of its own, never `other` or `none`, and a `text`; `recommendation`: an `option`, which is a label or `none`, and a `reason`; `if_it_waits`: what happens while there is no answer; optional `blocks`: the codes of the series that wait on it; optional `risk`: what stays exposed while it waits; optional `cites`: a `document` and the `label` it gives the question there | `<PREFIX>-D<n>` | the session that asks, before the question goes into a message |
+| `answer` | what became of a question | `decision`: its code; `outcome`: `chosen`, `returned` or `withdrawn`. For `chosen`: `option`, a label of the decision, with `option_text`, the text that option had when the answer was written, which the command adds; or `option` as `other`, with a `text` (up to 160) in its place. For `chosen` and for `returned` (the owner sent the question back without choosing): `words`, what he said, verbatim, or `words_at`, the document and line that hold it, or both. For `withdrawn` (the question is no longer asked): `reason` (up to 160) | none | the session that reads the answer, before it acts on it |
+| `state` | a series changed state, or went on in the same one | `series`: its code; `state`: `planned`, `active`, `waiting`, `done` or `dropped`; `evidence` (up to 160): a pull request with its repository, a commit or a file; `note` (up to 160), which `waiting` and `dropped` need, and which a new entry also needs when it repeats the current state | none | the session that makes the change, in the same act; for a series that stays `active`, the session that merges one of its pull requests or closes one of its phases |
+| `term` | a name for a label that another document defines | `code`: the label exactly as the document writes it (up to 40), one per program; `name` (up to 60); `where`: the document that defines it | none given: the label belongs to its document | the session that first uses the label in a message to the owner |
+| `correction` | an earlier entry was wrong, or cannot be read | `replaces`: the id of an entry, the name of a file without `.json`, or a code; `reason` (up to 160); optional `entry`: the whole fields of the corrected entry | none | any session that finds the mistake; after a `returned` answer, the session that recorded it, before the question is asked again |
+
+Every text field is a single line that is not blank. Only `words` may have several lines. The
+lengths are counted in characters. An optional field with nothing to say is left out.
+
+A field is plain prose, and the status page prints it as it was written, without escaping it. A
+viewer that renders the page reads a leading `#` or a `<name>` in a field as markup.
+
+A question needs a `decision` entry when it blocks a series, when it leaves something exposed
+while it waits, or when the session may end before the answer comes. A go-ahead asked and answered
+in one exchange needs none. The owner's words live in one place: where a document of the program
+already holds them, the answer carries `words_at`; otherwise it carries `words`.
+
+An example:
+
+```json
+{
+  "schema": "work-register/v1",
+  "id": "20261220T141530482Z-decision-3f9a1c2e",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D3",
+  "by": "tokenizer session",
+  "name": "Which grammar the tokenizer follows",
+  "context": "The tokenizer can follow the old grammar or the one the new parser will use.",
+  "example": "The old one accepts a trailing comma and the new one does not.",
+  "terms": [
+    {"term": "grammar", "means": "the file that says which texts the parser accepts"}
+  ],
+  "options": [
+    {"label": "a", "text": "The old grammar: nothing breaks today, and the third series fixes the difference."},
+    {"label": "b", "text": "The new grammar: two callers change now."}
+  ],
+  "recommendation": {"option": "a", "reason": "The third series rewrites those callers anyway."},
+  "if_it_waits": "The tokenizer series stops at its third task.",
+  "risk": "Callers written this month follow the old grammar.",
+  "blocks": ["PARSE-S2"]
+}
+```
+
+### Labels that are not codes of the register
+
+The register numbers series and decisions, and nothing else. A rule, a finding or a section keeps
+the label its own document gave it. In a message to the owner such a label is written with its name
+and its document, or it gets a `term` entry first. keel finds in a text the register's own codes
+and the labels that have a `term` entry; a label of another shape is not searched for.
+
+## How the entries are read
+
+The reader goes from a program's folder and a clock to the state of the program: the program, its
+series, its decisions, its terms, and a list of problems. It changes nothing in the folder.
+
+- **Order.** Entries are ordered by `id`. Neither the order of the files on disk nor
+  `happened_on` changes it.
+- **Series.** The state of a series is that of its latest `state` entry; a series with none is
+  `planned`. The state began with the first entry of the latest unbroken run that gives it.
+- **Decisions.** The latest `answer` decides how a decision stands: answered, returned or
+  withdrawn. With no answer it is open. A second `chosen` is a change of answer: the later one
+  stands and the earlier one stays in the history. What was chosen is shown in the words the
+  answer holds, not in those the decision has now.
+- **The option of an answer** is checked against the decision as it stood when the answer was
+  written, so rewriting a question makes no earlier answer a problem.
+- **A returned decision** is open again once a later correction replaces its text. Until then it
+  still blocks the series it names.
+- **A correction without `entry`** voids what it names. The entry leaves the state. Its code stays
+  taken, and is known as voided, with the reason. It names an entry in force, a file that was left
+  out, a code with no entry, or a correction that is itself listed as a problem.
+- **A correction with `entry`** puts new fields in the place of the old ones, under the same code.
+  `entry` holds the fields of the entry's own kind, without the code of a series or a decision; the
+  one common field it may carry is `happened_on`, and without it the date stays as it was. The
+  latest correction of an entry wins. A decision whose latest answer is `chosen` takes none: a new
+  question is a new decision.
+- **An entry that names one that was voided** names something the state lacks, and is a problem
+  too. Before a series or a decision is voided, void the entries that name it.
+- **A code that two entries hold** stands for the first of them until one is voided. A correction
+  then has to name the id.
+
+A limit that belongs to the rules of a register, such as the length of a decision's text, is
+checked when an entry is written and never when it is read. The same goes for the note of a
+`state` entry that repeats the current state.
+
+## Problems and their repairs
+
+Nothing is dropped silently. Whatever the reader cannot place is a problem, with the file or the
+code it is about and its repair. One cause can list more than one problem: an answer to a decision
+whose file cannot be read is a problem as well.
+
+| Problem | What the reader does | Repair |
+|---|---|---|
+| a file in `entries/` that cannot be opened | tries it again for a quarter of a second, then leaves it out | the operator fixes its permissions |
+| a file that is not UTF-8 or not valid JSON | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
+| a `schema` or a `kind` this keel does not know | leaves it out | a newer keel, which may have written it; or a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
+| a missing, unknown, over-long or multi-line field, or a value the format does not take | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
+| an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | a `correction` whose `replaces` is the file's name without `.json`; then the fact is recorded again |
+| a code held by two entries | keeps both, marked, each with its id | a `correction` voids one of them, named by its id; a series or a decision is then recorded again and takes a new code |
+| an entry that names a series, a decision, an option or an entry the state lacks | keeps it out of its place; a decision stays among the decisions, without the series it cannot block | a `correction` voids it, also when it is itself a `correction` |
+| a `correction` with `entry` written while the latest answer of the decision it names was `chosen` | keeps the decision as it was answered | a `correction` voids it |
+| a second `program` entry | keeps the first | a `correction` voids the second |
+| a code file with no entry, older than one minute | lists the code | a `correction` whose `replaces` is the code |
+| a temporary file older than one minute | lists the file | the operator deletes it; it was never an entry |
+| a program folder with no `program` entry the reader accepts | lists the folder | the program is recorded; when its first file is among the problems, a `correction` then voids that file |
+| a file in `entries/` whose name does not end in `.json` | leaves it out | the operator takes it out of the folder |
+
+A temporary file is any file whose name starts with a dot, in `entries/` or in the program's
+folder. A code file or a temporary file younger than one minute belongs to a write in progress and
+is not a problem.
+
+When a file left out still shows the code it was given, that code is listed with the file, and not
+a second time as a code with no entry. A correction that names the code voids the file.

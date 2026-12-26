@@ -13,7 +13,8 @@ Reading ladder:
 9. [harness portability](harness-portability.md) — what the command, the skill and the agent keep, change and lose on opencode
 10. [installation](installation.md) — plugin + CLI install
 11. [extension-points](extension-points.md) — how to add a gate / template / entry point / ADR
-12. [glossary](glossary.md) — the working vocabulary, one line each
+12. [work register](work-register.md) — the format that records the state of a program, and how it is read
+13. [glossary](glossary.md) — the working vocabulary, one line each
 
 - [method-bindings](method-bindings.md) — keel's own filled bindings sheet (the worked example)
 

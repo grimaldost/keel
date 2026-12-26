@@ -1,0 +1,18 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261117T140934627Z-decision-5e17c08d",
+  "kind": "decision",
+  "program": "PARSE",
+  "code": "PARSE-D3",
+  "by": "tokenizer session",
+  "name": "Shape of an error message",
+  "context": "An error can be shown on one line or with the source line under it.",
+  "example": "For a missing bracket, the second form points at the place it should be.",
+  "terms": [],
+  "options": [
+    {"label": "a", "text": "One line."},
+    {"label": "b", "text": "One line, and the source line under it."}
+  ],
+  "recommendation": {"option": "none", "reason": "Both take the same work."},
+  "if_it_waits": "Errors are printed on one line."
+}

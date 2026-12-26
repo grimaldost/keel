@@ -1,0 +1,12 @@
+{
+  "schema": "work-register/v1",
+  "id": "20261224T123310548Z-answer-be7c4190",
+  "kind": "answer",
+  "program": "PARSE",
+  "by": "tokenizer session",
+  "decision": "PARSE-D2",
+  "outcome": "chosen",
+  "option": "a",
+  "words": "Mantém o nome atual, a mudança não traz benefício.",
+  "option_text": "Keep the name parser."
+}
