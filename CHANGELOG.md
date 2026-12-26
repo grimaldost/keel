@@ -30,6 +30,13 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   and refuses with exit 1 an entry that breaks the format or a rule, or with which the program
   would have a new problem. Several processes may write to one program at once: no code is given
   twice and no reader sees half an entry.
+- **`keel status`: the status page of a program** (consumer-affecting). The new command builds one
+  Markdown page from a program's entries in the work register: what the program is, what runs now,
+  which decisions wait for the owner and in what order, what changed in the last days, and each
+  problem with its repair. It writes the page as `STATUS.md` and prints it; `--all` prints
+  everything and writes nothing, and with no program it lists what waits in each. Every fixed string
+  of the page is a label the register's rules file can set, and a label with a line break or an
+  unknown placeholder is refused. Exit codes: 0, and 2 when it cannot run.
 
 ## [0.28.0] - 2026-12-26
 
