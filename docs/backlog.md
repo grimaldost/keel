@@ -1265,6 +1265,20 @@ recorded here explicitly. `[triage]`
 - **Status:** open
 - **Effort:** M · **Source:** an independent reading of keel#116
 
+### KEEL-B63 — Readers outside the two gates still take fenced text
+
+- **Cause / evidence:** a fenced sample is read as live text by `survey` (a sample certification
+  makes an uncertified spec read as certified), the requirements register (a fenced `RR-7` counts
+  as declared, so A13 asks for its ledger row), `bind-check` (a sample table is judged), the
+  vocabulary block (a sample counts as the block, which `keel vocabulary --write` replaces, and a
+  sample generated-file banner stops that write), `keel init`'s pointer (a sample line reads as
+  already written) and `re-anchor --body` (anchors inside a fence are repaired). The three readers
+  of a saved pass (verdict, hash, unverified count) read raw on purpose, since a pass may be saved
+  inside a fence.
+- **Change:** those six read fenced text masked.
+- **Status:** open
+- **Effort:** M · **Source:** an independent reading of the keel#118 follow-up
+
 ## Retire / fold candidates
 
 Features the audit sentenced. Each names its replacement; nothing is removed without one.

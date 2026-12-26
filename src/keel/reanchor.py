@@ -40,6 +40,7 @@ from keel.check_ready import (
     _anchor_shaped,
     _field,
     _find_section,
+    _mask_fenced,
     _read_spec_text,
     _resolve_base,
     _snippet_line,
@@ -58,7 +59,7 @@ class CertifiedBodyError(Exception):
 
 def _is_certified(text: str) -> bool:
     """A recorded certification, by the predicate W2 reads: a CERTIFIED verdict of either kind."""
-    cert = _find_section(_split_top_sections(text), 'pre-mortem', 'certification')
+    cert = _find_section(_split_top_sections(_mask_fenced(text)), 'pre-mortem', 'certification')
     if cert is None:
         return False
     return _verdict_head(_field(cert, 'verdict')) in ('CERTIFIED', 'CONDITIONAL-CERTIFY')
@@ -331,7 +332,8 @@ def reanchor(
         )
     base = _resolve_base(spec_path)
     lines = text.splitlines(keepends=True)
-    in_ledger = _in_fold_ledger(lines)
+    in_ledger = _in_fold_ledger(_mask_fenced(text).splitlines())
+    in_ledger += [False] * (len(lines) - len(in_ledger))  # masking can drop an empty last line
     report = RepairReport(spec=spec_path, body_touched=body)
     remap = _ContentRemap(base, by_content) if by_content else None
     for index, line in enumerate(lines):

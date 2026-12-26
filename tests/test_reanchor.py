@@ -203,6 +203,47 @@ def test_reanchor_raises_a_dedicated_error_before_writing(tmp_path):
     assert spec.read_bytes() == before
 
 
+def _sample_certification_above(spec, verdict):
+    sample = f'```markdown\n## Pre-mortem certification\n\n- **Verdict:** {verdict}\n```\n\n'
+    text = spec.read_text(encoding='utf-8')
+    spec.write_text(text.replace('## Numbered', f'{sample}## Numbered'), encoding='utf-8')
+
+
+def test_a_fenced_sample_certification_does_not_let_body_rewrite_a_certified_spec(tmp_path):
+    spec = _spec(tmp_path, DRIFTED, body_extra=BODY_EXTRA)
+    _sample_certification_above(spec, UNCERTIFIED)
+    before = spec.read_bytes()
+    with pytest.raises(CertifiedBodyError):
+        reanchor(spec, body=True)
+    assert spec.read_bytes() == before
+
+
+def test_a_fenced_sample_certification_does_not_certify_a_spec(tmp_path):
+    spec = _spec(tmp_path, DRIFTED, body_extra=BODY_EXTRA, verdict=UNCERTIFIED)
+    _sample_certification_above(spec, 'CERTIFIED')
+    reanchor(spec, body=True)
+    assert 'See `mod.py:6`' in spec.read_text(encoding='utf-8')
+
+
+SAMPLE_LEDGER = (
+    '\n\n```markdown\n### Fold ledger\n\n'
+    '| FM-9 | §1 | `mod.py:3` `def load_orders(rows):` | yes |\n'
+    '```\n\nSee `mod.py:3` `def load_orders(rows):`.'
+)
+
+
+@pytest.mark.parametrize('newline', [b'\n', b'\r\n'], ids=['lf', 'crlf'])
+def test_a_fenced_sample_ledger_leaves_a_certified_body_alone(tmp_path, newline):
+    # The blank last line leaves the masked text one line shorter than the file.
+    spec = _spec(tmp_path, DRIFTED + '\n', body_extra=SAMPLE_LEDGER)
+    before = spec.read_text(encoding='utf-8').encode('utf-8').replace(b'\n', newline)
+    spec.write_bytes(before)
+    report = reanchor(spec)
+    assert [(r.anchor, r.corrected) for r in report.applied] == [('mod.py:3', 'mod.py:6')]
+    row = DRIFTED.strip().encode('utf-8')
+    assert spec.read_bytes() == before.replace(row, row.replace(b'mod.py:3', b'mod.py:6'))
+
+
 def test_a_ledger_only_repair_of_a_certified_spec_is_unchanged(tmp_path):
     spec = _spec(tmp_path, DRIFTED, body_extra=BODY_EXTRA)
     result = runner.invoke(app, ['re-anchor', str(spec)])

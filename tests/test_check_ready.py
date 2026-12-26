@@ -6,7 +6,12 @@ import subprocess
 import pytest
 
 from keel import __version__, check_ready
-from keel.check_ready import _mask_fenced, check_spec_ready, spec_hash
+from keel.check_ready import (
+    _mask_fenced,
+    check_spec_ready,
+    declared_amendment_edits,
+    spec_hash,
+)
 from keel.models import RETIRED_CHECK_IDS
 from keel.templates import templates_root
 
@@ -3701,3 +3706,12 @@ def test_the_hash_finds_the_certification_below_a_list_fence_and_inline_code(tmp
     assert spec_hash(_write(tmp_path, recertified)) == recorded
     edited = text.replace('prints the widget', 'prints a widget')
     assert spec_hash(_write(tmp_path, edited)) != recorded
+
+
+def test_a_fenced_edits_sections_line_declares_nothing(tmp_path):
+    sample = '```markdown\n- **Edits sections:** §9\n```'
+    spec = (
+        f'{READY_SPEC}\n### Amendment review\n\n{sample}\n- **Edits sections:** §2\n'
+        f'\n## Amendments\n\n{sample}\n- **Edits sections:** §1\n'
+    )
+    assert declared_amendment_edits(_write(tmp_path, spec)) == ['§1', '§2']

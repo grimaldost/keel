@@ -293,11 +293,7 @@ def declared_amendment_edits(spec_path: Path) -> list[str]:
     refs: list[str] = []
     review_refs: list[str] = []
     in_amendment = in_cert = in_review = False
-    raw_lines = raw.splitlines()
-    # By index over the masked lines, as `_hash_over` walks: masking drops a last line that is
-    # empty once masked (a final blank line or closing fence), so the two lists can differ.
-    for i, masked in enumerate(_mask_fenced(raw).splitlines()):
-        line = raw_lines[i]
+    for masked in _mask_fenced(raw).splitlines():
         if re.match(r'^##[ \t]+\S', masked):
             in_amendment = _AMENDMENT_HEADING_RE.match(masked) is not None
             low = masked.lower()
@@ -308,7 +304,7 @@ def declared_amendment_edits(spec_path: Path) -> list[str]:
             if in_review:
                 review_refs = []  # a later subsection supersedes the earlier ones
         elif in_amendment or in_review:
-            declared = _field(line, 'edits sections')
+            declared = _field(masked, 'edits sections')
             for ref in _EDITS_SECTIONS_REF_RE.findall(declared):
                 ref = re.sub(r'\s+', '', ref)
                 target = refs if in_amendment else review_refs

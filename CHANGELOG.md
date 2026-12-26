@@ -119,7 +119,11 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   shape the recorded `Spec-hash` may no longer match; a new pass or a new amendment review clears
   that. For any other spec the hash is the same value. A fence indented four spaces or more on its
   own line is still not seen, and one on its own line left unclosed inside a list item hides the
-  rest of the file, a retraction included.
+  rest of the file, a retraction included. Four more readers skip fenced text: a sample
+  `Edits sections:` declares nothing; a sample certification neither blocks nor allows
+  `keel re-anchor --body`; a sample fold ledger no longer lets `keel re-anchor` without `--body`
+  rewrite the body; and the gate ledger takes kind, verdict, operator and whether a certification
+  is present from what the gate read.
 
 ## [0.27.1] - 2026-12-22
 
