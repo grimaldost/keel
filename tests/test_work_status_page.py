@@ -191,6 +191,7 @@ def _everything(root: Path, labels: Mapping[str, str]) -> str:
         questions = {item.standing: item for item in full.decisions}
         for item in (questions['open'], questions['withdrawn'], full.series[1].states[0]):
             found.append(page.problem(Problem(NAMES_NOTHING, f'entries/{item.id}.json', 'z')))
+        found.append(page.problem(Problem(NAMES_NOTHING, 'zile', 'z', corrects='z')))
         found += [overview(states, rules, CLOCK), overview([], rules, CLOCK)]
     for name, count in (('ONE', 1), ('TWO', 2)):
         small = _Register(root, name).open()
@@ -532,6 +533,31 @@ def test_the_repair_of_a_fact_whose_subject_is_lost_records_it_again(register: _
     assert _repair_of(page, state) == f'{FACT_REPAIR}.'
     # A correction itself keeps the text it had.
     assert _repair_of(page, void) == PROBLEMS[NAMES_NOTHING].repair + '.'
+
+
+@pytest.mark.parametrize('kind', ['answer', 'state'])
+def test_the_repair_of_a_correction_that_moved_a_fact_corrects_it_again(
+    register: _Register, kind: str
+) -> None:
+    if kind == 'answer':
+        fact = register.chosen(register.decision(1), '2026-12-21')
+        lost = register.decision(2)
+        entry = {'decision': lost, 'outcome': 'returned', 'words': 'z'}
+    else:
+        fact = register.state(register.series(1), 'active', '2026-12-21')
+        entry = {'series': register.series(2), 'state': 'active', 'evidence': 'zex'}
+    subject = 'decision' if kind == 'answer' else 'series'
+    moved = register.add('correction', '2026-12-22', replaces=fact, reason='Zis.', entry=entry)
+    assert register.page().state.problems == []
+    sorted(register.entries.glob(f'*-{subject}-*'))[-1].write_bytes(b'{')
+
+    assert _repair_of(register.page(), moved) == (
+        'a `correction` voids it; then what it corrected is corrected again, with the same fields '
+        'and what they name put right.'
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        _refuse_to_open(patch, lambda path: '-program-' in path.name)
+        assert 'cannot be opened is put right first' in _repair_of(register.page(), moved)
 
 
 def test_a_sentence_after_a_text_with_no_final_period_stands_apart(register: _Register) -> None:

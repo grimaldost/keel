@@ -191,13 +191,15 @@ class Problem:
     `kind` is a key of `PROBLEMS`. `where` is a code, the program's folder name, or a file's path
     under the program's folder, written with `/` on every system. `detail` says what was found.
     `about` holds what is wrong there when that can be more than one thing: what the state lacks,
-    or the ids that hold a code. The problem is larger once the set has a new member.
+    or the ids that hold a code. The problem is larger once the set has a new member. `corrects` is
+    the entry in place whose newest fields a listed correction holds, None for any other problem.
     """
 
     kind: str
     where: str
     detail: str
     about: frozenset[str] = frozenset()
+    corrects: str | None = None
 
     @property
     def key(self) -> str:
@@ -963,6 +965,8 @@ class _Fold:
         }
         self.corrections: dict[str, Correction] = {}
         self.refused: dict[str, Problem] = {}
+        # For each correction refused because its new fields name nothing, the entry they are for.
+        self.unplaced: dict[str, _Kept] = {}
         self.voided: dict[str, Voided] = {}
         # The code of each correction that voided a file left out or a code with no entry.
         self.cleared: dict[str, str] = {}
@@ -1226,6 +1230,7 @@ class _Fold:
         if kind != 'decision' and (lacking := self._lacks(kept, fields, entry.id)):
             detail = f'names {", ".join(lacking.values())}, not in the state'
             self._refuse(entry, NAMES_NOTHING, detail, lacking)
+            self.unplaced[entry.id] = kept
             return
         own = {name: value for name, value in fields.items() if name != 'happened_on'}
         if kind in _CODE_LETTERS:
@@ -1238,8 +1243,6 @@ class _Fold:
 
     def state(self, clock: datetime) -> State:
         problems = [file.problem for file in self.left_out if file.problem is not None]
-        problems += self.refused.values()
-
         in_force = [kept for kept in self.kept.values() if not kept.voided]
         programs = [kept for kept in in_force if kept.entry.kind == 'program']
         out_of_place = {kept.entry.id for kept in programs[1:]}
@@ -1263,6 +1266,11 @@ class _Fold:
                 # A question stays in sight although a series it blocks is gone.
                 if not asks:
                     out_of_place.add(kept.entry.id)
+        newest = self._newest_unplaced(out_of_place)
+        problems += [
+            replace(problem, corrects=newest.get(entry_id))
+            for entry_id, problem in self.refused.items()
+        ]
 
         twice = {code for code in self.by_code if len(self._holders(code)) > 1}
         for code in twice:
@@ -1312,6 +1320,15 @@ class _Fold:
             changes=self._changes(built),
             problems=sorted(problems, key=lambda item: (_PROBLEM_ORDER[item.kind], item.where)),
         )
+
+    def _newest_unplaced(self, out_of_place: set[str]) -> dict[str, str]:
+        """The listed corrections that hold the newest fields of an entry in place, with its id."""
+        last: dict[str, str] = {}
+        for entry_id, kept in self.unplaced.items():
+            in_place = not kept.voided and kept.entry.id not in out_of_place
+            if entry_id in self.refused and in_place and entry_id > kept.since:
+                last[kept.entry.id] = entry_id
+        return {entry_id: corrected for corrected, entry_id in last.items()}
 
     def _leftovers(self, clock: datetime, given: list[str]) -> Iterator[Problem]:
         """The code files with no entry and the temporary files that no write still owns."""

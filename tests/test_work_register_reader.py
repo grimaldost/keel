@@ -695,6 +695,51 @@ def test_a_settled_question_is_not_listed_for_a_series_that_was_voided(
     assert _wheres(work_register.fold(program, NOW)) == ([question] if listed else [])
 
 
+def _moved(program: Path, answer: str, minute: int, **fields: str) -> str:
+    entry = {'decision': 'PARSE-D2', **CHOSEN, **fields}
+    fields = {'replaces': answer, 'reason': 'It was about the other one.', 'entry': entry}
+    return _write(program, _entry('correction', minute, **fields))
+
+
+def _corrects(state: work_register.State) -> dict[str, str | None]:
+    return {Path(problem.where).stem: problem.corrects for problem in state.problems}
+
+
+def test_the_newest_correction_that_cannot_place_a_fact_says_which_it_corrects(tmp_path):
+    program, (answer,) = _asked(tmp_path, CHOSEN)
+    second = _entry('decision', 20, code='PARSE-D2', name='Size of the cache', **QUESTION)
+    _write(program, second)
+    first, last = _moved(program, answer, 21), _moved(program, answer, 22, words='A segunda.')
+    void = _write(program, _entry('correction', 23, replaces='PARSE-D9', reason='A mistake.'))
+    _damage(program, second['id'])
+
+    state = work_register.fold(program, NOW)
+
+    # The answer stands where it stood, and the last correction holds what it says now.
+    assert [(item.code, item.standing) for item in state.decisions] == [('PARSE-D1', 'answered')]
+    expected = {second['id']: None, first: None, last: answer, void: None}
+    assert _corrects(state) == expected
+
+    # Once it is voided, the one before it is the newest.
+    _write(program, _entry('correction', 30, replaces=last, reason='As printed.'))
+    assert _corrects(work_register.fold(program, NOW))[first] == answer
+    # And neither is, once another took effect.
+    _moved(program, answer, 31, decision='PARSE-D1')
+    assert _corrects(work_register.fold(program, NOW))[first] is None
+
+
+def test_a_correction_whose_option_the_question_lost_says_what_it_corrects(tmp_path):
+    program, (_, answer) = _asked(tmp_path, RETURNED, CHOSEN)
+    lacking = _moved(program, answer, 31, decision='PARSE-D1', option='z')
+    assert _corrects(work_register.fold(program, NOW)) == {lacking: answer}
+
+    # When the answer itself has no place, its own repair says to record it again.
+    _damage(program, FIRST)
+    listed = _corrects(work_register.fold(program, NOW))
+    assert listed.keys() > {answer, lacking}
+    assert {*listed.values()} == {None}
+
+
 def test_a_voided_series_does_not_hide_a_damaged_one_under_the_same_code(tmp_path):
     program = _small(tmp_path, ('program', 'series'))
     first = _small_entries()['series']['id']

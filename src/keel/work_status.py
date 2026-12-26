@@ -526,13 +526,15 @@ class StatusPage:
         """The key of the repair of a problem.
 
         For an entry that names what the state lacks, it depends on the entry: to void a question
-        would lose it, or the answer it has.
+        would lose it, or the answer it has, and a correction may hold the newest fields of a fact.
         """
         key = f'repair_{problem.key}'
         if problem.kind != NAMES_NOTHING:
             return key
         if _is_file_of('answer', problem) or _is_file_of('state', problem):
             return f'{key}_fact'
+        if problem.corrects:
+            return f'{key}_correction'
         for decision in self.state.decisions:
             # The file that gave the question the text it has now.
             if problem.where == f'entries/{decision.ids[-1]}.json':
