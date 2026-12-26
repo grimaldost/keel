@@ -446,12 +446,20 @@ def _open_program(
         for file in folder.files
         if file.name in folder.unopened and file.problem in state.problems
     ]
-    if unread and not (voids and f'{voids}.json' in unread):
+    named = voids if isinstance(voids, str) and f'{voids}.json' in unread else ''
+    of_correction = '-correction-' in named
+    if unread and (not named or of_correction):
+        why = 'an entry is checked against all the others, and what these hold is not known'
+        if of_correction:
+            why = (
+                'a correction in force is not voided by another, so this one would take effect '
+                'again once its file opens'
+            )
         raise WorkRegisterError(
             format_error(
                 what=f'no entry was written: {", ".join(unread)} in '
                 f'{root / program / "entries"} cannot be opened',
-                why='an entry is checked against all the others, and what these hold is not known',
+                why=why,
                 fix='close the program that holds the file or make it readable by this account, '
                 'and run the command again',
             )

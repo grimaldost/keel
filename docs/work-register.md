@@ -152,7 +152,9 @@ warning with the entry's id and still exits 0: do not record that fact again.
 An entry is checked against all the others. When one of their files cannot be opened, the command
 tries it again for up to two seconds and then exits 2 with the file named. Only a `correction`
 without `entry` that names that very file is written all the same. Once it is, the file is out of the
-program and stops no later entry.
+program and stops no later entry. A file whose name says it is a `correction` is not voided in this
+way and has to be opened first: a correction in force cannot be voided, so it would take effect
+again once its file opens.
 
 Several sessions may write to one program at once. A code goes to the one that creates its file,
 and an entry appears whole, by one move. A write that is stopped halfway may leave a code with no

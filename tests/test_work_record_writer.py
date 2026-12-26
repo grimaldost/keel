@@ -358,6 +358,22 @@ def test_a_file_voided_while_it_was_held_stays_voided_when_it_opens(
     assert state.problems == []
 
 
+def test_a_correction_that_cannot_be_opened_is_not_voided_by_its_name(
+    writer: Writer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The reader voids no correction in force, so this one would take effect again once opened.
+    writer.write('decision', DECISION)
+    rewrite = {'replaces': 'PARSE-D1', 'reason': 'Plain words.', 'entry': DECISION}
+    held = writer.write('correction', rewrite)
+    monkeypatch.setattr(work_register_store, 'HELD_SECONDS', 0.1)
+    _hold(monkeypatch, held.path)
+
+    message = writer.cannot_run('correction', {'replaces': held.id, 'reason': 'Unreadable.'})
+
+    assert held.path.name in message
+    assert 'would take effect again' in message
+
+
 def test_a_name_with_the_last_time_there_is_stops_the_write_until_it_is_voided(
     writer: Writer,
 ) -> None:
