@@ -318,6 +318,8 @@ def test_one_write_per_entry_rebuilds_the_fixture(register: Register, name: str)
         for old, new in renamed.items():
             text = text.replace(old, new)
         found = json.loads((built / 'entries' / f'{new_id}.json').read_text(encoding='utf-8'))
+        # The ids of what the entry names by a code, which the fixture leaves to the reader.
+        assert set(found.pop('refers_to', {}).values()) <= set(renamed.values())
         assert found == json.loads(text)
     assert len(list((built / 'entries').iterdir())) == len(originals)
 

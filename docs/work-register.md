@@ -249,7 +249,8 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   was written later, the code names something the state lacks.
 - **When the file of that entry is gone**, its code still counts. It stays given. A `correction` that
   voided the entry stays in effect. Once the code is voided, a question that is answered or withdrawn
-  is not listed for blocking it.
+  is not listed for blocking it. When another entry holds the code too, voiding the code would void
+  that one, so such a question stays listed until the file is put back from a backup.
 - **A code that two entries hold** is printed with the id of each. What names one of the two stays
   with that one, on the page and in the legend too.
 - **A code with no line in `refers_to`** is read by the rules for what held it when the entry was
@@ -257,7 +258,8 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   it, the `correction` is a problem. When the entry that held it cannot be read, or none held it yet,
   it names something the state lacks, whatever is recorded later. A correction with `entry` keeps
   what the corrected entry meant by a code it repeats. This matters for a file written by hand, and
-  for a `correction` that clears a code with no entry.
+  for a `correction` that clears a code with no entry: if an earlier entry with that code is copied
+  in later, from another register, the `correction` voids it.
 
 A limit that belongs to the rules of a register, such as the length of a decision's text, is
 checked when an entry is written and never when it is read. The same goes for the note of a

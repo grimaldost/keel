@@ -40,7 +40,7 @@ FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'work_register'
 DESCRIPTION = ROOT / 'docs' / 'work-register.md'
 NOW = datetime(2026, 12, 25, 20, 40, tzinfo=UTC)
 
-COMMON = {'schema', 'id', 'kind', 'program', 'by', 'happened_on'}
+COMMON = {'schema', 'id', 'kind', 'program', 'by', 'happened_on', 'refers_to'}
 FIELDS = {
     'program': {'name', 'summary', 'governed_by'},
     'series': {'name', 'summary', 'spec'},

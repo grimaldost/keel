@@ -425,17 +425,23 @@ def test_of_two_questions_under_one_code_the_answered_one_gives_the_text(
     assert entry['entry']['option_text'] == 'Keep it beside the source.'
 
 
-def test_an_answer_moved_to_a_code_two_questions_hold_has_the_text_of_the_first(
+def test_an_answer_moved_to_a_code_two_questions_hold_names_the_one_that_is_meant(
     register: Register, clock: _Clock
 ) -> None:
     disk = _Disk(register.root)
-    _two_under_one_code(disk)
+    first, second = _two_under_one_code(disk)
     fields = {'code': 'PARSE-D2', 'name': 'Name of the cache'}
     disk.add('decision', '2026-12-20T12:00', **fields, **_question())
     answer = disk.answer('2026-12-21T09:00', 'PARSE-D2', 'chosen', **MOVE)
+    moved = _corrected({'id': answer}, option='b')
 
-    entry = register.accept('correction', _corrected({'id': answer}, option='b'))
+    message = register.refuse('correction', moved)
+    moved['entry']['decision'] = first
+    entry = register.accept('correction', moved)
 
+    assert first in message and second in message
+    assert entry['entry']['decision'] == 'PARSE-D1'
+    assert entry['refers_to'] == {'PARSE-D1': first}
     assert entry['entry']['option_text'] == 'Move it to the build folder.'
 
 
