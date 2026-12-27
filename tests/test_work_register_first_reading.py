@@ -1225,8 +1225,8 @@ def test_the_repair_of_a_damaged_file_starts_with_the_backup(root: Path, clock: 
     )
     disk = _Disk(root)
     series = disk.series('2026-12-20T09:00', 'Tokenizer')
-    stems = [disk.state(f'2026-12-20T1{n}:00', series, 'active', note='On.') for n in range(4)]
-    not_json, bad_field, unknown, wrong_place = stems
+    stems = [disk.state(f'2026-12-20T1{n}:00', series, 'active', note='On.') for n in range(5)]
+    not_json, bad_field, unknown, wrong_place, unknown_field = stems
 
     def edit(stem: str, old: bytes, new: bytes) -> None:
         path = disk.entries / f'{stem}.json'
@@ -1235,15 +1235,17 @@ def test_the_repair_of_a_damaged_file_starts_with_the_backup(root: Path, clock: 
         path.write_bytes(whole.replace(old, new))
 
     edit(not_json, b'}', b'')
-    edit(bad_field, b'"evidence"', b'"evidences"')
+    edit(bad_field, b'"evidence": "example/parser#1"', b'"evidence": ""')
     edit(unknown, b'work-register/v1', b'work-register/v2')
     edit(wrong_place, b'"program": "PARSE"', b'"program": "EMIT"')
+    edit(unknown_field, b'"by": "zed"', b'"by": "zed", "seen_by": "yan"')
 
     assert _problems(_render(root)) == {
         not_json: repair,
         bad_field: repair,
         wrong_place: repair,
         unknown: f'a newer keel, which may have written it; or {repair}',
+        unknown_field: f'a newer keel, which may have written it; or {repair}',
     }
 
 
