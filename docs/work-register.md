@@ -157,11 +157,11 @@ that gives one a new text, it also prints the decision as the page prints it in 
 pastes that into its message to the owner. The last line is the reference line of the page.
 
 A code that two entries hold is refused in each field that takes one, also when one of the two
-cannot be read. The message has the id and the name of each. To say which one is meant, give its id
-in the place of the code: `replaces`, `decision`, `series` and `blocks` all take one. The entry then
-holds the code, and the id in `refers_to`. A question cannot block two series that hold one code.
-Inside the `entry` of a correction, a code that the corrected entry already names is not refused: it
-goes on meaning the same entry.
+cannot be read. The message has the id of each, and its name when it can be read. To say which one
+is meant, give its id in the place of the code: `replaces`, `decision`, `series` and `blocks` all
+take one. The entry then holds the code, and the id in `refers_to`. A question cannot block two
+series that hold one code. Inside the `entry` of a correction, a code that the corrected entry
+already names is not refused: it goes on meaning the same entry.
 
 An entry that breaks the format is refused, and so is one that would add a problem to the program
 or make a listed one larger, such as a third entry under a code that two already hold. Six rules are
@@ -247,12 +247,13 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   never passes to another one with the same code: an answer to one question never becomes the answer
   to another. When that entry was voided, cannot be read, is of a kind the field does not take or
   was written later, the code names something the state lacks.
-- **When the file of that entry is gone**, its code still counts. It stays given. A `correction` that
-  voided the entry stays in effect. Once the code is voided, a question that is answered or withdrawn
-  is not listed for blocking it. When another entry holds the code too, voiding the code would void
-  that one, so such a question stays listed until the file is put back from a backup.
-- **A code that two entries hold** is printed with the id of each. What names one of the two stays
-  with that one, on the page and in the legend too.
+- **When the file of that entry is gone**, its code still counts. It stays given. A `correction`
+  that voided the entry by its code stays in effect; one that named its id or its file is listed,
+  since it holds no code. Once the code is voided, a question that is answered or withdrawn is not
+  listed for blocking it. When another entry holds the code too, voiding the code would void that
+  one, so such a question stays listed until the file is put back from a backup.
+- **A code that two entries hold** is printed with the id of each, except in the list of changes.
+  What names one of the two stays with that one, on the page and in the legend too.
 - **A code with no line in `refers_to`** is read by the rules for what held it when the entry was
   written. That is the first entry that held it, and for a `correction` the only one: when two held
   it, the `correction` is a problem. When the entry that held it cannot be read, or none held it yet,
@@ -356,11 +357,13 @@ stopped writer left. keel cannot tell when a whole file was put in the wrong pla
 there the printed repair can lose a fact. Before you void anything, look for these files:
 
 - **Files from another program**, or from another register with the same prefix. They change no
-  answer, `state`, `blocks` or `correction` that has `refers_to`, but each code that two entries then
-  hold is listed. So is the program's own `program` entry when the other one is earlier: the page
-  then has the name and the summary of the other program. Take the files that came from elsewhere out
-  of the folder. Do not void an entry of the program for them: that would lose it, and a second
-  `program` entry that was voided is not in force again once the other file is gone.
+  answer, `state`, `blocks` or `correction` that has `refers_to`, but each code that two entries
+  then hold is listed. So is the program's own `program` entry when the other one is earlier: the
+  page then has the name and the summary of the other program. One file does harm: a `correction`
+  that cleared a code with no entry there voids an earlier entry that holds this code here. Take the
+  files that came from elsewhere out of the folder. Do not void an entry of the program for them:
+  that would lose it, and a second `program` entry that was voided is not in force again once the
+  other file is gone.
 - **A whole entry under another name**, such as `<id>.json.bak`, or in another program's folder.
   Give the file back its name, `<id>.json`, in the folder of its own program. Do not delete or void
   it: the fact is only in that file. The program that lost the file does not list it, since nothing
