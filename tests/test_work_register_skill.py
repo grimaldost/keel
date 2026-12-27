@@ -14,7 +14,7 @@ import typer
 from typer.testing import CliRunner
 
 from keel.cli import app
-from keel.work_register import COMMON_FIELDS, KINDS, OUTCOMES
+from keel.work_register import COMMON_FIELDS, KINDS, OTHER, OUTCOMES, STATES
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / 'skills' / 'work-register' / 'SKILL.md'
@@ -73,10 +73,10 @@ def test_every_command_and_option_named_exists() -> None:
 
 def test_every_field_and_kind_named_in_a_code_span_exists() -> None:
     fields = {*COMMON_FIELDS, *(name for table in KINDS.values() for name in table)}
-    # The spans of one lower-case word: a kind, an outcome, a field, or the program's own name.
+    # The spans of one lower-case word: a kind, an outcome, a state, a field, or keel itself.
     words = {span for span in _SPAN.findall(_text()) if re.fullmatch(r'[a-z_]+', span)}
 
-    assert words - {'keel'} <= {*KINDS, *OUTCOMES, *fields}
+    assert words - {'keel'} <= {*KINDS, *OUTCOMES, *STATES, OTHER, *fields}
 
 
 def test_the_json_example_is_accepted_by_keel_record(
