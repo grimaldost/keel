@@ -171,14 +171,19 @@ keeps the id as it is given. A question cannot block two series that hold one co
 `entry` of a correction, a code that the corrected entry already names is not refused: it goes on
 meaning the same entry.
 
-An entry that breaks the format is refused, and so is one that would add a problem to the program
-or make a listed one larger, such as a third entry under a code that two already hold. Six rules are
+An entry that breaks the format is refused, and so is one that would add a problem to the program or
+make a listed one larger, such as a third entry under a code that two already hold. One problem
+refuses nothing: [a name that two hold](#problems-and-their-repairs), when an entry brings it back
+without writing the name. The answer to a withdrawn question, or the new state of a dropped series,
+whose name another one took meanwhile, is recorded, and the name is then listed. These rules are
 checked only here:
 
 - The text of a decision is not longer than `decision.request_max_chars`: its context, example,
   terms, options, the reason of its recommendation, its risk and `if_it_waits`, added up.
 - The name of a series or a decision is not that of another series, or of another decision of the
-  program. The names of voided entries and of withdrawn decisions are free.
+  program. The names of voided entries, of dropped series and of withdrawn decisions are free. A
+  `correction` may keep the name its entry has. A name that two hold all the same is listed when the
+  entries are read.
 - A `state` entry that repeats the current state has a `note`. A series with no `state` entry is
   `planned`.
 - The code of a `term` does not have the shape of the register's own codes, and is not the prefix of
@@ -204,10 +209,11 @@ Several sessions may write to one program at once. A code goes to the one that c
 an entry appears whole, by one move. A write that is stopped halfway may leave a code with no entry
 or a temporary file, which the reader lists [with their repair](#problems-and-their-repairs). An
 answer written while another session rewrites its question keeps, in `option_text`, the words the
-option had when the answer was written, and the question may show newer ones. A write that goes on
-more than a minute after it took its code, on a machine that slept for example, writes no entry and
-exits 2, since another session may have voided the code by then. The code stays taken, and a
-`correction` that names it clears it.
+option had when the answer was written, and the question may show newer ones. Two sessions that
+record one name at the same moment both succeed, since neither had read the entry of the other; the
+name is then listed with both codes. A write that goes on more than a minute after it took its code,
+on a machine that slept for example, writes no entry and exits 2, since another session may have
+voided the code by then. The code stays taken, and a `correction` that names it clears it.
 
 An `id` is always later than that of every entry its writer had read. A damaged file counts by its
 name until a correction voids it. If the name of a file holds the last time a date can have, no
@@ -245,15 +251,16 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
 - **A correction with `entry` that names something the state lacks** is a problem, and what it
   would have changed stays as it was. A decision is the exception: it takes its new text also when
   a series in its `blocks` is lacking, and the problem is then listed by the file of the correction.
-- **An entry that names one that was voided** names something the state lacks, and is a problem
-  too. Before a series or a decision is voided, void the entries that name it. A decision that is
-  answered or withdrawn is no problem because of a series that was voided, so a series that only
-  such decisions block can be voided as it is. It is listed while the series is lacking for another
-  reason, such as a damaged file. Once the series is voided, such a decision does not wait for an
-  answer again: `keel record` refuses what would open it, and the question is asked as a new
-  decision. For example, `PARSE-D1` is answered and blocks `PARSE-S1`, which is then voided. When
-  the owner sends the question back, `keel record` refuses the `returned` answer, and the session
-  records the question again as a new `decision`, such as `PARSE-D2`.
+- **An entry that names one that was voided** names something the state lacks, and is a problem too.
+  Before a series or a decision is voided, void the entries that name it. One that only repeats
+  another is not voided: it is taken back, as [its problem](#problems-and-their-repairs) says. A
+  decision that is answered or withdrawn is no problem because of a series that was voided, so a
+  series that only such decisions block can be voided as it is. It is listed while the series is
+  lacking for another reason, such as a damaged file. Once the series is voided, such a decision
+  does not wait for an answer again: `keel record` refuses what would open it, and the question is
+  asked as a new decision. For example, `PARSE-D1` is answered and blocks `PARSE-S1`, which is then
+  voided. When the owner sends the question back, `keel record` refuses the `returned` answer, and
+  the session records the question again as a new `decision`, such as `PARSE-D2`.
 - **What an entry names by a code** is the entry that `refers_to` gives for it, and no other. It
   never passes to another one with the same code: an answer to one question never becomes the answer
   to another. When that entry was voided, cannot be read, holds another code, is of a kind the field
@@ -281,10 +288,10 @@ checked when an entry is written and never when it is read. The same goes for th
 
 ## Problems and their repairs
 
-Whatever the reader finds and cannot place is a problem, listed with the file or the code it is
-about and its repair. One cause can list more than one problem: an answer to a decision whose file
-cannot be read is a problem as well. What was moved or covered by hand may not be found at all; the
-end of this section says when, and when a printed repair is the wrong thing to do.
+Whatever the reader finds and cannot place is a problem, listed with the file, the code or the name
+it is about and its repair. One cause can list more than one problem: an answer to a decision whose
+file cannot be read is a problem as well. What was moved or covered by hand may not be found at all;
+the end of this section says when, and when a printed repair is the wrong thing to do.
 
 The reader looks at the files in `entries/`, at the names in `codes/` that are codes of the program,
 and at temporary files. Any other file in the program's folder or in `codes/` is not listed.
@@ -302,6 +309,7 @@ code.
 | a missing, over-long or multi-line field, or a value the format does not take | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | a code held by two entries | keeps both, marked, each with its id | a `correction` voids one of them, named by its id; a series or a decision is then recorded again and takes a new code |
+| a name held by two series or decisions | keeps each; the code tells them apart | when they record the same thing, the open questions are corrected first, a returned one together with its new text, so that the one that stays blocks what the repeated one does and none blocks a repeated series; then the repeated one is taken back, a decision by an `answer` with `withdrawn`, a series by a `state` with `dropped`; otherwise a `correction` with `entry` gives one that is not an answered decision another name |
 | an entry that names a series, a decision, an option or an entry the state lacks | keeps it out of its place; a decision stays among the decisions, without the series it cannot block | a `correction` voids it, also when it is itself a `correction` |
 | a `correction` with `entry` written while the latest answer of the decision it names was `chosen` | keeps the decision as it was answered | a `correction` voids it |
 | a second `program` entry | keeps the first | a `correction` voids the second |
@@ -328,6 +336,28 @@ voids, or that names in `replaces` what the state lacks. The page prints another
   is corrected again, with the same fields and what they name put right. Until then the answer or
   the `state` stands as it did before. Of several such corrections of one entry only the last has
   this repair, and none has it once a later one took effect.
+
+A **name that two hold** is the same text in two series, in two decisions, or in one of each; a
+capital letter, a space at the end or an accent written in another way makes another name. The names
+of voided entries, of dropped series and of withdrawn decisions do not count. The page lists the
+name with the codes that hold it, while one of them can take another name: two answered decisions
+with one name are not listed, because no `correction` rewrites them.
+
+When they record the same thing, the page says which are the repeated ones: all but the decision the
+owner answered; when he answered none, all but the one with the lowest number among those he sent
+back; when he sent back none, all but the one with the lowest number. Two sessions that read the
+page so take back the same one. Read it again just before you do, since an answer may have come
+meanwhile. First, the open question that stays gets a `correction` with `entry`, when the repeated
+one blocks a series that it does not. Then a repeated question gets an `answer` with `withdrawn`,
+whose `reason` names the other, and the owner's words stay in its history. A repeated series gets a
+`state` with `dropped`, whose `note` names the other and whose `evidence` can be its code; each open
+question that blocks it first gets a `correction` with `entry` that names the other in `blocks`, a
+returned one gets it together with its new text, and what was done in it is recorded as a `state` of
+the other. Do not void it: that asks for its answers and states to be voided too.
+
+When they are not the same thing, one takes another name. A decision the owner returned opens again
+with any new `entry`, so give it a new name only together with its new text; the page says of which
+one that holds. Any other `correction` of an entry may keep the name it has.
 
 While a file in `entries/` cannot be opened, put that right before anything else. The file may hold
 what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
@@ -381,7 +411,7 @@ stopped writer left. keel cannot tell when a whole file was put in the wrong pla
 there the printed repair can lose a fact. Before you void anything, look for these files:
 
 - **Files from another program**, or from another register with the same prefix. They change no
-  answer, `state`, `blocks` or `correction` that has `refers_to`, but each code that two entries
+  answer, `state`, `blocks` or `correction` that has `refers_to`, but each code or name that two
   then hold is listed. So is the program's own `program` entry when the other one is earlier: the
   page then has the name and the summary of the other program. One file does harm: a `correction`
   that cleared a code with no entry there voids an earlier entry that holds this code here. A
@@ -424,7 +454,7 @@ with nothing under it:
    a later correction voided says so at its end. `term` entries are neither listed nor counted. With
    a window of 0 days only the count is printed.
 6. **Next and closed**: the planned series, and how many are done and dropped.
-7. **Problems**, when there are any, each with its file or code and its repair.
+7. **Problems**, when there are any, each with its file, code or name and its repair.
 
 A date on the page is the date of the entry, except in the list of changes, which goes by the day
 of writing and gives the other date after it when they differ. Dates are taken at
@@ -671,15 +701,18 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `other_changes` | `` {counts}: `{command}`. `` | the paragraph that gives both counts |
 | `closed` | `` Done: {done}. Dropped: {dropped}. `{command}` lists them. `` | the paragraph under the planned series |
 | `problem` | `` `{where}`: {problem}. Repair: {repair}. `` | a line of the problems |
-| `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names |
+| `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names; after a name held by two series or decisions: their codes, with the id of a code that is held twice |
+| `name_repeated` | `The repeated one, when they record the same thing: {codes}.` | after them, the ones to take back in that case |
+| `name_of_returned` | `Returned by you: {codes}; a new name there comes together with a new text.` | after them, the decisions among these that the owner returned |
 | `repair_names_nothing_question` | `` a `correction` with `entry`, whose `replaces` is the code of the question, gives it again with `blocks` put right `` | in place of `repair_names_nothing`, for a decision that is open or returned |
 | `repair_names_nothing_settled` | `what it names is put right, as listed for it or from a backup; this question and its answer stay` | the same, for a decision that is answered or withdrawn |
 | `repair_names_nothing_fact` | `` a `correction` voids it; then the fact is recorded again, with the fields of its last `correction` when it has one `` | the same, for an `answer` or a `state` |
 | `repair_names_nothing_correction` | `` a `correction` voids it; then what it corrected is corrected again, with the same fields and what they name put right `` | the same, for a `correction` that holds the newest fields of an `answer` or a `state` |
+| `repair_name_held_twice_apart` | `` a `correction` with `entry` gives one that is not an answered decision another name `` | in place of `repair_name_held_twice`, for a name that only a series and a decision hold |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
 | `repair_after_newer_keel` | `the file that a newer keel may have written is put right first, and nothing is recorded for this until then` | the same, while a file is listed that a newer keel may have written |
 | `repair_no_program_newer_keel` | `` a newer keel, which may have written its first file; or the program is recorded; when its first file is among the problems, a `correction` then voids that file `` | the same, for a program with no `program` entry the reader accepts |
-| `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id |
+| `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id; a problem: a code that is held twice, with its id |
 | `stands` | `How it stands: {text}` | the legend: a series or a decision in full |
 | `stands_open` | `open, first asked {date}.` | how an open decision stands |
 | `your_words` | `Your words: {words}` | the `words` of an answer |
@@ -714,6 +747,7 @@ Their defaults are the first and the last column of the
 | `bad_field` | a missing, over-long or multi-line field, or a value the format does not take |
 | `wrong_place` | an `id` that differs from the file name, or a `program` that differs from the folder |
 | `code_held_twice` | a code held by two entries |
+| `name_held_twice` | a name held by two series or decisions |
 | `names_nothing` | an entry that names a series, a decision, an option or an entry the state lacks |
 | `answered_rewritten` | a `correction` with `entry` written while the latest answer of the decision it names was `chosen` |
 | `second_program` | a second `program` entry |
@@ -797,9 +831,10 @@ machine that holds the folder.
 
 ### Repairing a problem
 
-`keel status PROGRAM` lists each problem of the program with its file or code and its repair; the
-[table above](#problems-and-their-repairs) has the repair of every kind. Do not edit or delete an
-entry file, a damaged one included, except to put it back as it was. There are four kinds of repair:
+`keel status PROGRAM` lists each problem of the program with its file, code or name and its repair;
+the [table above](#problems-and-their-repairs) has the repair of every kind. Do not edit or delete
+an entry file, a damaged one included, except to put it back as it was. There are four kinds of
+repair:
 
 - **By the operator, from a backup**: the first one for a damaged file. The operator puts the file
   back as it was, and what named its entry is right again.

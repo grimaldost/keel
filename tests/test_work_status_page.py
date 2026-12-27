@@ -37,6 +37,11 @@ def _rules(**page: object) -> Rules:
     return Rules(page=PageRules(**page), decision=DecisionRules())
 
 
+def _name(word: str, number: int) -> str:
+    """A name of its own for each: a name that two hold is a problem."""
+    return word if number == 1 else f'{word}{number}'
+
+
 class _Register:
     """The folder of one program, written as files."""
 
@@ -58,8 +63,8 @@ class _Register:
         return self
 
     def series(self, number: int, day: str = '2026-11-03', **fields: object) -> str:
-        code = f'{self.program}-S{number}'
-        self.add('series', day, **{'code': code, 'name': 'Zart', 'summary': 'zum.', **fields})
+        code, name = f'{self.program}-S{number}', _name('Zart', number)
+        self.add('series', day, **{'code': code, 'name': name, 'summary': 'zum.', **fields})
         return code
 
     def state(self, series: str, state: str, day: str, **fields: object) -> str:
@@ -71,7 +76,7 @@ class _Register:
         code = f'{self.program}-D{number}'
         question: dict[str, object] = {
             'code': code,
-            'name': 'Zask',
+            'name': _name('Zask', number),
             'context': 'Zon.',
             'example': 'Zex.',
             'terms': [],
@@ -121,7 +126,8 @@ def _rich_register(root: Path) -> tuple[list[State], State]:
     full.decision(1, day='2026-11-05', blocks=['PARSE-S2', 'PARSE-S3'], cites=cites, terms=terms)
     full.decision(2, risk='Zisk.', cites=cites)
     full.decision(3, risk='Zisk.')
-    full.decision(4, recommendation={'option': 'none', 'reason': 'Zis.'})
+    # A name held twice, once by a question that was returned.
+    full.decision(4, name='Zask5', recommendation={'option': 'none', 'reason': 'Zis.'})
     returned = full.decision(5, day='2026-11-05', blocks=['PARSE-S2'])
     full.add('answer', '2026-12-21', decision=returned, outcome='returned', words='z')
     withdrawn = full.decision(6)
@@ -134,14 +140,14 @@ def _rich_register(root: Path) -> tuple[list[State], State]:
     own = full.decision(8)
     full.chosen(own, '2026-12-22', option='other')
     # One code held twice, then a correction of each sort.
-    full.decision(3, day='2026-12-22')
+    full.decision(3, day='2026-12-22', name='Zother')
     voided = full.add('state', '2026-12-22', series='PARSE-S2', state='done', evidence='zex')
     full.add('correction', '2026-12-23', replaces=voided, reason='Zis.')
     rewritten = {'decision': answered, 'outcome': 'withdrawn', 'reason': 'Zis.'}
     full.add('correction', '2026-12-23', replaces=last, reason='Zis.', entry=rewritten)
     full.series(7, day='2026-12-22')
     full.add('correction', '2026-12-23', replaces='PARSE-S7', reason='Zis.')
-    six = {'name': 'Zart', 'summary': 'zum.'}
+    six = {'name': 'Zart6', 'summary': 'zum.'}
     full.add('correction', '2026-12-23', replaces='PARSE-S6', reason='Zis.', entry=six)
     full.add('answer', '2026-12-22', decision=own, outcome='returned', words_at='zocs')
     full.add('term', '2026-12-22', code='Z-1', name='Zule', where='zocs')
@@ -235,6 +241,8 @@ def test_no_word_of_any_form_comes_from_outside_the_labels(tmp_path: Path) -> No
         for key, text in DEFAULT_LABELS.items()
     }
     given = r'entries/\S+\.json|\d{8}T\d{9}Z-\w+-\w+|keel status \w+ --all|\bz\W\w+\WSTATUS\.md'
+    # Without a separator the codes of a list stand side by side.
+    given += r'|(PARSE|ONE|TWO|SINGLE)-[SD]\d+'
     text = re.sub(given, '', _everything(tmp_path, bare))
     text = re.sub(r'\b(PARSE|IDLE|ONE|TWO|SINGLE|EMPTY)+\b', '', text)
     assert [word for word in re.findall(r'[A-Za-z]{2,}', text) if word[0] not in 'zZ'] == []
@@ -343,7 +351,7 @@ def test_a_question_that_blocks_only_closed_series_blocks_no_work(
     assert ('blocks work' in text) is not closed
     headings = [line.split(' — ')[0] for line in _lines(text, '### PARSE-D')]
     assert headings == [f'### PARSE-D{number}' for number in ((2, 1) if closed else (1, 2))]
-    assert 'Blocks PARSE-S2 — Zart, PARSE-S1 — Zart.' in text
+    assert 'Blocks PARSE-S2 — Zart2, PARSE-S1 — Zart.' in text
 
 
 def test_a_decision_in_one_line_carries_the_mark_of_its_age(register: _Register) -> None:
