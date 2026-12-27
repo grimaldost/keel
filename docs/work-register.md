@@ -309,7 +309,7 @@ code.
 | a missing, over-long or multi-line field, or a value the format does not take | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | a code held by two entries | keeps both, marked, each with its id | a `correction` voids one of them, named by its id; a series or a decision is then recorded again and takes a new code |
-| a name held by two series or decisions | keeps each; the code tells them apart | when they record the same thing, the repeated one is taken back: a decision by an `answer` with `withdrawn`, a series by a `state` with `dropped`, and an open question that blocks that series is corrected to block the other; otherwise a `correction` with `entry` gives one that is not an answered decision another name |
+| a name held by two series or decisions | keeps each; the code tells them apart | when they record the same thing, the open questions are corrected first, so that the one that stays blocks what the repeated one does and none blocks a repeated series; then the repeated one is taken back, a decision by an `answer` with `withdrawn`, a series by a `state` with `dropped`; otherwise a `correction` with `entry` gives one that is not an answered decision another name |
 | an entry that names a series, a decision, an option or an entry the state lacks | keeps it out of its place; a decision stays among the decisions, without the series it cannot block | a `correction` voids it, also when it is itself a `correction` |
 | a `correction` with `entry` written while the latest answer of the decision it names was `chosen` | keeps the decision as it was answered | a `correction` voids it |
 | a second `program` entry | keeps the first | a `correction` voids the second |
@@ -344,14 +344,16 @@ name with the codes that hold it, while one of them can take another name: two a
 with one name are not listed, because no `correction` rewrites them.
 
 When they record the same thing, the page says which are the repeated ones: all but the decision the
-owner answered, or but the one with the lowest number when he answered none. Two sessions that read
-the page so take back the same one. Read it again just before you do, since an answer may have come
-meanwhile. A repeated question gets an `answer` with `withdrawn`, whose `reason` names the other,
-and the owner's words stay in its history. A repeated series gets a `state` with `dropped`, whose
-`note` names the other and whose `evidence` can be its code; each open question that blocks it first
-gets a `correction` with `entry` that names the other in `blocks`, a returned one gets it together
-with its new text, and what was done in it is recorded as a `state` of the other. Do not void it:
-that asks for its answers and states to be voided too.
+owner answered; when he answered none, all but the first one he sent back; else all but the one with
+the lowest number. Two sessions that read the page so take back the same one. Read it again just
+before you do, since an answer may have come meanwhile. First, the open question that stays gets a
+`correction` with `entry`, when the repeated one blocks a series that it does not. Then a repeated
+question gets an `answer` with `withdrawn`, whose `reason` names the other, and the owner's words
+stay in its history. A repeated series gets a `state` with `dropped`, whose `note` names the other
+and whose `evidence` can be its code; each open question that blocks it first gets a `correction`
+with `entry` that names the other in `blocks`, a returned one gets it together with its new text,
+and what was done in it is recorded as a `state` of the other. Do not void it: that asks for its
+answers and states to be voided too.
 
 When they are not the same thing, one takes another name. A decision the owner returned opens again
 with any new `entry`, so give it a new name only together with its new text; the page says of which
