@@ -147,6 +147,11 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'returned_on': 'returned {date}.',
         'how_to_answer': 'In full: `keel legend <code>`. To answer, give a session the code and '
         'the option; it records your words.',
+        # What the owner decided
+        'heading_decided': 'What you decided',
+        'more_decided_one': '{count} more that you decided',
+        'more_decided_many': '{count} more that you decided',
+        'your_words_long': 'Your words are longer than fits here: `keel legend {code}`.',
         # The changes
         'change': '{date} · {subject}: {what}',
         'change_program': 'program opened.',
@@ -177,6 +182,14 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'other_changes': '{counts}: `{command}`.',
         # The closed series
         'closed': 'Done: {done}. Dropped: {dropped}. `{command}` lists them.',
+        # The codes and the terms, each with how it stands; a series by the words of its state
+        'heading_codes': 'Codes and terms',
+        'code_open': 'open',
+        'code_returned': 'returned by you, being rewritten',
+        'code_answered': 'answered, ({option})',
+        'code_answered_other': 'answered, with none of the options',
+        'more_codes_one': '{count} more code or term',
+        'more_codes_many': '{count} more codes and terms',
         # The problems, each kind by its key
         'problem': '`{where}`: {problem}. Repair: {repair}.',
         'held_by': 'Held by {ids}.',
@@ -249,6 +262,9 @@ class PageRules:
     changed_window_days: int = 7
     changed_max_lines: int = 15
     full_decisions: int = 3
+    decided_max_lines: int = 10
+    words_max_chars: int = 200
+    codes_max_lines: int = 40
     utc_offset: str = '+00:00'
     labels: Mapping[str, str] = field(default_factory=lambda: DEFAULT_LABELS)
 
