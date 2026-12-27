@@ -45,6 +45,7 @@ from keel.work_register import (
     is_prefix,
     make_code,
     make_id,
+    name_entries,
     options_answered,
     parse_code,
     read_folder,
@@ -193,6 +194,12 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         # In the place of a repair that records something, while a file cannot be opened
         'repair_after_opening': 'the file that cannot be opened is put right first, and nothing is '
         'recorded for this until then',
+        # The same, while a file is listed that a newer keel may have written
+        'repair_after_newer_keel': 'the file that a newer keel may have written is put right '
+        'first, and nothing is recorded for this until then',
+        # And for the program itself: nothing can void that file before the program is open
+        'repair_no_program_newer_keel': 'a newer keel, which may have written its first file; or '
+        + PROBLEMS[NO_PROGRAM].repair,
         # The legend
         'with_ids': '{text} ({ids})',
         'stands': 'How it stands: {text}',
@@ -696,12 +703,14 @@ def _whole_entry(
         for name in given
         if _is_given(name, known)
     ]
+    named = name_entries(folder, kind, given, head['id'])
+    given, refers_to = named.fields, named.refers_to
     # The fields come in the format's order; the unknown ones stay, to be named as defects.
     taken = {name: given[name] for name in (*known, *given) if name in given}
     entry = {**head, **{name: taken[name] for name in taken if not _is_given(name, known)}}
     if kind == 'answer':
-        code = entry.get('decision')
-        asked = next((item for item in state.decisions if item.code == code), None)
+        meant = refers_to.get(str(entry.get('decision')))
+        asked = next((item for item in state.decisions if item.id == meant), None)
         options = {item.label: item.text for item in asked.options} if asked else {}
         entry |= _option_text(options, entry)
     rewritten = entry.get('entry')
@@ -714,15 +723,20 @@ def _whole_entry(
                 if 'option_text' in rewritten:
                     defects.append('`entry.option_text` is a field the command gives')
                 code = rewritten.get('decision')
-                known_code = isinstance(code, str)
                 options = (
-                    options_answered(folder, target.id, code, entry['id']) if known_code else {}
+                    options_answered(folder, target.id, code, refers_to, entry['id'])
+                    if isinstance(code, str)
+                    else {}
                 )
                 rewritten = {**rewritten, **_option_text(options, rewritten)}
                 entry['entry'] = rewritten
             found = corrected_defects(target.kind, rewritten)
             defects += [f'in `entry`: {defect}' for defect in found]
+    if refers_to:
+        entry['refers_to'] = refers_to
     defects += entry_defects(entry)
+    if named.unclear and not defects:
+        raise _refused(kind, named.unclear, 'name the one that is meant by its id')
     if defects:
         fix = (
             f'correct the input; docs/work-register.md lists the fields of a `{kind}` entry, and '
@@ -799,7 +813,8 @@ def _check_rules(
         )
         raise _refused(kind, [defect], fix)
     if kind == 'state' and 'note' not in values:
-        series = next((item for item in state.series if item.code == values['series']), None)
+        meant = entry.get('refers_to', {}).get(values['series'])
+        series = next((item for item in state.series if item.id == meant), None)
         if series is not None:
             before = [item.state for item in series.states if item.id < own]
             if values['state'] == (before[-1] if before else 'planned'):
@@ -873,18 +888,27 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
     elif added[0].kind == NAMES_NOTHING and asked and asked not in added[0].about:
         # The question is there, so it is the option that it lacks.
         fix = 'name an option that question has now'
-        if _was_with(folder, state, entry['replaces'], asked):
+        meant = entry.get('refers_to', {}).get(asked)
+        if _was_with(folder, state, entry['replaces'], asked, meant):
             fix = 'name an option the question had when it was answered'
     else:
         fix = _FOLD_FIXES.get(added[0].kind, 'correct what is listed above')
     raise _refused(entry['kind'], defects, fix)
 
 
-def _was_with(folder: Folder, state: State, answer: str, code: str) -> bool:
-    """Whether an answer in force named that decision in any of the fields it has had."""
+def _was_with(folder: Folder, state: State, answer: str, code: str, meant: str | None) -> bool:
+    """Whether an answer in force was with a decision in any of the fields it has had.
+
+    `code` is the decision's, and `meant` its id: a file that gives the code another id named
+    another decision.
+    """
     given = {answer, *(item.id for item in state.corrections if item.target == answer)}
-    fields = [file.entry.fields for file in folder.files if file.entry and file.entry.id in given]
-    return any(item.get('entry', item).get('decision') == code for item in fields)
+    entries = [file.entry for file in folder.files if file.entry and file.entry.id in given]
+    return any(
+        item.fields.get('entry', item.fields).get('decision') == code
+        and item.refers_to.get(code, meant) == meant
+        for item in entries
+    )
 
 
 # Codes, the time of an id, and the files
@@ -901,13 +925,15 @@ def _codes_seen(folder: Folder) -> set[str]:
     """Every code one reading found, in `codes/` and in the entries.
 
     The codes an entry only names count too: were both files of a code lost, giving it again would
-    hand the old answers and states to something new.
+    make one code stand for two things in what was said of them.
     """
     found = {*folder.codes, *(file.code for file in folder.files if file.code)}
     for file in folder.files:
         values = file.entry.fields if file.entry else {}
         named = [values.get(name) for name in ('code', 'series', 'decision', 'replaces')]
         found.update(code for code in (*named, *values.get('blocks', ())) if code)
+        # Those named inside the `entry` of a correction are among these.
+        found.update(file.entry.refers_to if file.entry else ())
     return found
 
 

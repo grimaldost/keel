@@ -40,7 +40,7 @@ FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'work_register'
 DESCRIPTION = ROOT / 'docs' / 'work-register.md'
 NOW = datetime(2026, 12, 25, 20, 40, tzinfo=UTC)
 
-COMMON = {'schema', 'id', 'kind', 'program', 'by', 'happened_on'}
+COMMON = {'schema', 'id', 'kind', 'program', 'by', 'happened_on', 'refers_to'}
 FIELDS = {
     'program': {'name', 'summary', 'governed_by'},
     'series': {'name', 'summary', 'spec'},
@@ -890,8 +890,8 @@ CASES: dict[str, Callable[[Path], Planted]] = {
 # files, but the last.
 ROWS = (
     ('not UTF-8', 'not JSON', 'byte-order mark'),
-    ('unknown schema', 'unknown kind'),
-    ('missing field', 'unknown field', 'over-long field', 'multi-line field', 'empty field'),
+    ('unknown schema', 'unknown kind', 'unknown field'),
+    ('missing field', 'over-long field', 'multi-line field', 'empty field'),
     ('id that is not the file name',),
     ('code held by two series', 'code held by two terms'),
     ('state of a series the state lacks', 'answer to a decision the state lacks'),

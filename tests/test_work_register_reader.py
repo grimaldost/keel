@@ -246,7 +246,7 @@ def test_the_date_of_an_entry_is_taken_at_the_offset_given(tmp_path):
         ),
         (
             json.dumps({**_late('state', 1, **WAITING), 'a\nb' * 99: 1}).encode('utf-8'),
-            work_register.BAD_FIELD,
+            work_register.UNKNOWN_FORMAT,
         ),
     ],
     ids=['a field written twice', 'nested too deep', 'half a character', 'a name of many lines'],
@@ -661,7 +661,7 @@ def test_a_question_keeps_the_text_it_was_given_when_a_series_it_blocks_is_lost(
     assert _wheres(state) == [series, rewrite]
     (question,) = state.decisions
     (asked,) = before.decisions
-    assert question == replace(asked, blocks=())
+    assert question == replace(asked, blocks=(), blocked=())
     assert question.standing == ('answered' if answered else 'open')
     assert [item.label for item in question.options] == ['a', 'b', 'c']
 

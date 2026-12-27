@@ -45,6 +45,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   not hold a code or its entry cannot be read; 2 when it cannot run. `keel record`, `keel status`
   and `keel legend` now say in one line on standard error that a register has problems, with the
   command that lists them; no exit code changes for it.
+- **An entry of the work register says by id which entries it means** (consumer-affecting). An entry
+  goes on naming others by their codes, and `keel record` adds the common field `refers_to`, with the
+  id of the entry meant by each code. A file copied in from another register no longer moves an
+  answer or undoes a correction, and the page and the legend follow the id. A code that two entries
+  hold is now refused with exit 1 in each field, with both ids named; `decision`, `series` and
+  `blocks` take an id, as `replaces` does.
 
 ### Fixed
 

@@ -598,7 +598,7 @@ def test_a_correction_that_changes_only_the_words_of_a_problem_is_accepted(
     first = writer.write('decision', DECISION)
     second = '20261225T204002500Z-decision-00000000'
     writer.put(second, code='PARSE-D1', **{**DECISION, 'name': 'Size of the cache'})
-    answer = writer.write('answer', CHOSEN)
+    answer = writer.write('answer', {**CHOSEN, 'decision': first.id})
     # A writer that had not read the answer yet.
     void = {'replaces': first.id, 'reason': 'Two hold it.'}
     writer.put('20261225T204003500Z-correction-00000000', **void)

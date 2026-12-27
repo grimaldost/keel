@@ -49,9 +49,28 @@ Every entry carries these fields:
 | `program` | the prefix of the program |
 | `by` | who wrote it, up to 80 characters: a session's name or a person's |
 | `happened_on` | optional: the day the fact happened, written `YYYY-MM-DD`, when that is not the day of writing |
+| `refers_to` | for each code the entry names, the id of the entry it means; the command adds it, and an entry that names no other has none |
 
 The date of an entry is its `happened_on` when it has one, and the day of writing otherwise. It
 changes only the date that is shown, never the order of the entries.
+
+An entry names others by a code in four fields: `replaces` of a `correction`, `decision` of an
+`answer`, `series` of a `state` and `blocks` of a `decision`, the last three also inside the `entry`
+of a `correction`. The code is what is printed, and `refers_to` decides which entry is meant:
+
+```json
+{"decision": "PARSE-D3", "refers_to": {"PARSE-D3": "20261220T141530482Z-decision-3f9a1c2e"}}
+```
+
+This answer stays with that question whatever other file shows `PARSE-D3` later. In a `correction`
+the one `refers_to` also has the codes of its `entry`. A code that has no entry has no line there,
+nor has an id or the name of a file in `replaces`.
+
+A program other than keel that writes entries keeps four more rules. A line of `refers_to` is only
+for a code the entry names, or the whole file is left out. The number of a code has no leading zero
+and at most nine digits. No field is written twice in one object. And a new code takes a number
+above every one the program shows: in the names in `codes/`, in the entries, and in what the entries
+name.
 
 ### The kinds
 
@@ -102,7 +121,8 @@ An example:
   "recommendation": {"option": "a", "reason": "The third series rewrites those callers anyway."},
   "if_it_waits": "The tokenizer series stops at its third task.",
   "risk": "Callers written this month follow the old grammar.",
-  "blocks": ["PARSE-S2"]
+  "blocks": ["PARSE-S2"],
+  "refers_to": {"PARSE-S2": "20261214T090210118Z-series-7be04d19"}
 }
 ```
 
@@ -133,8 +153,8 @@ holds four fields:
 keel record PARSE answer --from answer.json --by "tokenizer session"
 ```
 
-The command adds `schema`, `id`, `kind`, `program`, the code of a series or a decision, and the
-`option_text` of a chosen answer; an input that holds one of them is refused. `by` comes from
+The command adds `schema`, `id`, `kind`, `program`, the code of a series or a decision, `refers_to`,
+and the `option_text` of a chosen answer; an input that holds one of them is refused. `by` comes from
 `--by` or from the input. `--from -` reads standard input. The command prints the entry's id, its
 code and its path, and for a chosen answer the text of the option, so that a wrong label shows.
 
@@ -142,6 +162,14 @@ Before it prints anything, it renders [the status page](#the-status-page) of the
 the page holds the entry even when the output is cut short. For a decision, and for a correction
 that gives one a new text, it also prints the decision as the page prints it in full: the session
 pastes that into its message to the owner. The last line is the reference line of the page.
+
+A code that two entries hold is refused in each field that takes one, also when one of the two
+cannot be read. The message has the id of each, and its name when it can be read. To say which one
+is meant, give its id in the place of the code: `replaces`, `decision`, `series` and `blocks` all
+take one. In the last three the entry then holds the code, and the id in `refers_to`; `replaces`
+keeps the id as it is given. A question cannot block two series that hold one code. Inside the
+`entry` of a correction, a code that the corrected entry already names is not refused: it goes on
+meaning the same entry.
 
 An entry that breaks the format is refused, and so is one that would add a problem to the program
 or make a listed one larger, such as a third entry under a code that two already hold. Six rules are
@@ -166,17 +194,20 @@ warning with the entry's id and still exits 0: do not record that fact again.
 
 An entry is checked against all the others. When one of their files cannot be opened, the command
 tries it again for up to two seconds and then exits 2 with the file named. Only a `correction`
-without `entry` that names that very file is written all the same. Once it is, the file is out of the
-program and stops no later entry. A file whose name says it is a `correction` is not voided in this
-way and has to be opened first: a correction in force cannot be voided, so it would take effect
-again once its file opens.
+without `entry` that names that very file is written all the same, unless the file is the only
+`program` entry: that one is opened first. Once it is voided, the file is out of the program and
+stops no later entry. A file whose name says it is a `correction` is not voided in this way and has
+to be opened first: a correction in force cannot be voided, so it would take effect again once its
+file opens.
 
-Several sessions may write to one program at once. A code goes to the one that creates its file,
-and an entry appears whole, by one move. A write that is stopped halfway may leave a code with no
-entry or a temporary file, which the reader lists [with their repair](#problems-and-their-repairs).
-A write that goes on more than a minute after it took its code, on a machine that slept for
-example, writes no entry and exits 2, since another session may have voided the code by then. The
-code stays taken, and a `correction` that names it clears it.
+Several sessions may write to one program at once. A code goes to the one that creates its file, and
+an entry appears whole, by one move. A write that is stopped halfway may leave a code with no entry
+or a temporary file, which the reader lists [with their repair](#problems-and-their-repairs). An
+answer written while another session rewrites its question keeps, in `option_text`, the words the
+option had when the answer was written, and the question may show newer ones. A write that goes on
+more than a minute after it took its code, on a machine that slept for example, writes no entry and
+exits 2, since another session may have voided the code by then. The code stays taken, and a
+`correction` that names it clears it.
 
 An `id` is always later than that of every entry its writer had read. A damaged file counts by its
 name until a correction voids it. If the name of a file holds the last time a date can have, no
@@ -223,18 +254,26 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   decision. For example, `PARSE-D1` is answered and blocks `PARSE-S1`, which is then voided. When
   the owner sends the question back, `keel record` refuses the `returned` answer, and the session
   records the question again as a new `decision`, such as `PARSE-D2`.
-- **A code that two entries hold** stands for the first of them until one is voided. A correction
-  then has to name the id. The same goes when one of the two, or each of them, cannot be read.
-- **What an entry names by a code** (the decision of an answer, the series of a `state` entry, the
-  series a decision blocks) is the entry that held the code when it was written. It never passes to
-  another one with the same code: an answer to one question never becomes the answer to another.
-  The exception is two folders merged by hand. When two entries already held the code, the first
-  one gets what names it, even if that was written for the second and every file can be read.
-  When the entry that held the code cannot be read, or none held it yet, it names something the
-  state lacks, whatever is recorded later. A correction with `entry` keeps this for a code it
-  repeats.
-- **What a correction names by a code** is also the one entry that held it when the correction was
-  written. An entry recorded later under the same code changes nothing in it.
+- **What an entry names by a code** is the entry that `refers_to` gives for it, and no other. It
+  never passes to another one with the same code: an answer to one question never becomes the answer
+  to another. When that entry was voided, cannot be read, holds another code, is of a kind the field
+  does not take or was written later, the code names something the state lacks.
+- **When the file of that entry is gone**, its code still counts. It stays given. A `correction`
+  that voided the entry by its code stays in effect; one that named its id or its file is listed,
+  since it holds no code. Once the code is voided, a question that is answered or withdrawn is not
+  listed for blocking it. When another entry holds the code too, voiding the code would void that
+  one, so such a question stays listed until the file is put back from a backup. Without a backup it
+  stays listed, and its answer stands.
+- **A code that two entries hold** is printed with the id of each, except in the list of changes,
+  where only the line that records the series or the decision has it. What names one of the two
+  stays with that one, on the page and in the legend too.
+- **A code with no line in `refers_to`** is read by the rules for what held it when the entry was
+  written. That is the first entry that held it, and for a `correction` the only one: when two held
+  it, the `correction` is a problem. When the entry that held it cannot be read, or none held it yet,
+  it names something the state lacks, whatever is recorded later. A correction with `entry` keeps
+  what the corrected entry meant by a code it repeats. This matters for a file written by hand, and
+  for a `correction` that clears a code with no entry: if an earlier entry with that code is copied
+  in later, from another register, the `correction` voids it.
 
 A limit that belongs to the rules of a register, such as the length of a decision's text, is
 checked when an entry is written and never when it is read. The same goes for the note of a
@@ -259,8 +298,8 @@ code.
 |---|---|---|
 | a file in `entries/` that cannot be opened | tries it again for a quarter of a second, then leaves it out | the operator fixes its permissions |
 | a file that is not UTF-8 or not valid JSON | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
-| a `schema` or a `kind` this keel does not know | leaves it out | a newer keel, which may have written it; or the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
-| a missing, unknown, over-long or multi-line field, or a value the format does not take | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
+| a `schema`, a `kind` or a field this keel does not know | leaves it out | a newer keel, which may have written it; or the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
+| a missing, over-long or multi-line field, or a value the format does not take | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | a code held by two entries | keeps both, marked, each with its id | a `correction` voids one of them, named by its id; a series or a decision is then recorded again and takes a new code |
 | an entry that names a series, a decision, an option or an entry the state lacks | keeps it out of its place; a decision stays among the decisions, without the series it cannot block | a `correction` voids it, also when it is itself a `correction` |
@@ -275,8 +314,9 @@ For an entry that names something the state lacks, the table has the repair of a
 voids, or that names in `replaces` what the state lacks. The page prints another one for the others:
 
 - **a decision that is open or returned**: a `correction` with `entry`, whose `replaces` is the code
-  of the question, gives it again with `blocks` put right. The question stays on the page. The file
-  listed is the one that gave the question the text it has now, which may be a `correction`;
+  of the question, or its id when two entries hold the code, gives it again with `blocks` put right.
+  The question stays on the page. The file listed is the one that gave the question the text it has
+  now, which may be a `correction`;
 - **a decision that is answered or withdrawn**: what it names is put right, as listed for it or from
   a backup. The question and its answer stay, and nothing is recorded for them. When the file of a
   series is put back, or voided because there is no backup, the decision is listed no more;
@@ -292,8 +332,18 @@ voids, or that names in `replaces` what the state lacks. The page prints another
 While a file in `entries/` cannot be opened, put that right before anything else. The file may hold
 what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
 to have none. A `correction` recorded then would void something sound, and nothing undoes it. In
-that time the page prints, for every problem that is repaired by recording something, that the
-file comes first.
+that time the page prints, for every problem that is repaired by recording something, that the file
+comes first.
+
+The same holds while the page lists a file that a newer keel may have written. An answer to a
+question in that file is listed too, since this keel cannot read the question. A `correction` would
+void what the owner answered, and it would stay void once the file can be read. So the page prints
+that the file comes first for every problem that another file can cause. Update keel; only when no
+newer one wrote the file is it repaired as a damaged one.
+
+A damaged file that does not show its code needs the same care, but there the page does not say so:
+its code is listed as one with no entry. Put the file back first. A `correction` that names the code
+would also void the entry once its file is back, and an answer to it would be left with no question.
 
 A temporary file is any file whose name starts with a dot, in `entries/` or in the program's
 folder. A code file or a temporary file younger than one minute belongs to a write in progress and
@@ -315,36 +365,37 @@ all its files. A damaged `program` entry holds the prefix in the same way.
 A file that does not show which entry it was holds no code. Only a correction that names the file
 clears it.
 
-There is a limit when two entries were recorded with one code, as when two sessions record one label
-at the same moment, when two folders are merged by hand, or when a voided label is recorded again.
-Some file then says which of the two was meant: that of one of them, of a correction that voided
-one, or of a correction that rewrote an entry that names one. If that file cannot be read or hides
-the code, what named one entry may be taken as naming the other. After two folders were merged by
-hand this happens even when every file can be read: an answer, a `state` or a `blocks` that names
-the code goes to the first entry that holds it. A `correction` has to name the id.
+Two entries hold one code when two sessions record one label at the same moment, or when two folders
+are merged by hand. What `keel record` wrote for one of them stays with it, also when a file of
+either is damaged. An `answer`, a `state` or a `blocks` in a file written by hand, with no
+`refers_to`, goes to the first entry that holds the code, even if it was written for the second; and
+when a damaged file hides which of the two held the code, it may be taken as naming the other.
 
-In the same way, a correction may take effect that was refused only because of what a damaged entry
-said, such as the rewrite of a question already answered. That holds also when the damaged entry
-stood behind another one that is now listed, and when the correction was voided meanwhile.
-
-A damaged file is listed in each case. Put that file back from a backup, or without one void it and
-record its fact again, before you go on.
+A correction may take effect that was refused only because of what a damaged entry said, such as the
+rewrite of a question already answered. That holds also when the damaged entry stood behind another
+one that is now listed, and when the correction was voided meanwhile. The damaged file is listed.
+Put it back from a backup, or without one void it and record its fact again, before you go on.
 
 **When not to follow a printed repair.** The repairs are for a file that was damaged or that a
 stopped writer left. keel cannot tell when a whole file was put in the wrong place by hand, and
 there the printed repair can lose a fact. Before you void anything, look for these files:
 
-- **A file from another program**, or from another register with the same prefix. While it is in the
-  folder, an earlier correction that names a label or the prefix may be listed as a problem although
-  nothing is wrong with it. Take the file out; the correction then takes effect again. Do not void
-  the correction: that would undo it and leave nothing on the list.
+- **Files from another program**, or from another register with the same prefix. They change no
+  answer, `state`, `blocks` or `correction` that has `refers_to`, but each code that two entries
+  then hold is listed. So is the program's own `program` entry when the other one is earlier: the
+  page then has the name and the summary of the other program. One file does harm: a `correction`
+  that cleared a code with no entry there voids an earlier entry that holds this code here. A
+  `correction` that voided an entry there, copied without that entry, changes nothing here, but the
+  list of changes shows its code as voided. Take the files that came from elsewhere out of the
+  folder. Do not void an entry of the program for them: that would lose it, and a second `program`
+  entry that was voided is not in force again once the other file is gone.
 - **A whole entry under another name**, such as `<id>.json.bak`, or in another program's folder.
   Give the file back its name, `<id>.json`, in the folder of its own program. Do not delete or void
   it: the fact is only in that file. The program that lost the file does not list it, since nothing
   in its folder says that the file existed.
-- **A file moved over the file of another entry.** The entry that was there is gone. When the file
-  moved in belongs to an entry that a correction had voided by its code, nothing is listed. Put both
-  files back from a backup.
+- **A file moved over the file of another entry.** The entry that was there is gone, and the file is
+  listed because its `id` is not its name. Put both files back from a backup. Do not void the file
+  before that: the backup of the entry that was there would then come back voided.
 
 Do not copy, rename or move files in `entries/` by hand.
 
@@ -626,6 +677,8 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `repair_names_nothing_fact` | `` a `correction` voids it; then the fact is recorded again, with the fields of its last `correction` when it has one `` | the same, for an `answer` or a `state` |
 | `repair_names_nothing_correction` | `` a `correction` voids it; then what it corrected is corrected again, with the same fields and what they name put right `` | the same, for a `correction` that holds the newest fields of an `answer` or a `state` |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
+| `repair_after_newer_keel` | `the file that a newer keel may have written is put right first, and nothing is recorded for this until then` | the same, while a file is listed that a newer keel may have written |
+| `repair_no_program_newer_keel` | `` a newer keel, which may have written its first file; or the program is recorded; when its first file is among the problems, a `correction` then voids that file `` | the same, for a program with no `program` entry the reader accepts |
 | `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id |
 | `stands` | `How it stands: {text}` | the legend: a series or a decision in full |
 | `stands_open` | `open, first asked {date}.` | how an open decision stands |
@@ -657,8 +710,8 @@ Their defaults are the first and the last column of the
 |---|---|
 | `unopened` | a file in `entries/` that cannot be opened |
 | `not_json` | a file that is not UTF-8 or not valid JSON |
-| `unknown_format` | a `schema` or a `kind` this keel does not know |
-| `bad_field` | a missing, unknown, over-long or multi-line field, or a value the format does not take |
+| `unknown_format` | a `schema`, a `kind` or a field this keel does not know |
+| `bad_field` | a missing, over-long or multi-line field, or a value the format does not take |
 | `wrong_place` | an `id` that differs from the file name, or a `program` that differs from the folder |
 | `code_held_twice` | a code held by two entries |
 | `names_nothing` | an entry that names a series, a decision, an option or an entry the state lacks |
@@ -730,8 +783,10 @@ icacls "C:\ProgramData\keel\work-register" /grant "alice:(OI)(CI)M" "bob:(OI)(CI
 
 ### One keel version, and clocks that agree
 
-Every account and machine that writes a register runs the same version of keel. An older one lists
-the entries of a newer one as problems when it does not know their format.
+Every account and machine that writes a register runs the same version of keel. Within
+`work-register/v1` a later keel may add an optional field or a kind, and never changes what an
+existing one means or takes; anything else needs a new `schema`. An older keel lists an entry that
+has such a field or kind as a problem. Update that keel, and do not void the entry.
 
 Each machine keeps its clock synchronised with a time service. An entry always sorts after the
 newest one its writer had read, so a clock that runs ahead dates the entries written after it

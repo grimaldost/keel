@@ -1,9 +1,10 @@
-"""No recorded fact is lost or changes place when entry files are copied or damaged.
+"""No recorded fact is lost or changes place when entry files are copied, damaged or mixed.
 
 Each program is written by `write_entry` from a seed: every kind of entry, corrections by a code and
 by an id, with and without new fields. Its files are then copied under other names, as a file
-manager or a sync tool does, and damaged. The tests hold four properties of what the reader makes of
-that, against a small model of what each entry named when it was written.
+manager or a sync tool does, and damaged; some programs also have the entries of another register in
+their folder. The tests hold what the reader makes of that against what each entry named when it was
+written.
 
 A file that cannot be opened is not among the operations: `test_work_record_writer.py` has those.
 
@@ -26,6 +27,7 @@ from typing import Any, NamedTuple
 import pytest
 
 from keel.work_register import (
+    CODE_HELD_TWICE,
     KINDS,
     STRAY_FILE,
     Answer,
@@ -73,6 +75,10 @@ LATE = datetime(2101, 1, 1, tzinfo=UTC)
 # codes and were put together by hand.
 WRITERS = ('one', 'again', 'raced', 'merged')
 
+# Two programs in one folder, by their seeds: the entries of another register, which gave the same
+# prefix and the same codes, were copied into the folder of the first.
+COPIED_IN = {300: (0, 4), 301: (1, 3), 302: (2, 8), 303: (6, 5)}
+
 PROGRAM = {
     'name': 'Parser rewrite',
     'summary': 'Replaces the hand-written parser by a generated one.',
@@ -88,7 +94,6 @@ class Written:
     """A program as it was recorded: its files in the order of writing, and the codes given."""
 
     words: str
-    writers: str
     files: Mapping[str, bytes]
     codes: tuple[str, ...]
 
@@ -261,7 +266,8 @@ def _record(seed: int, folder: Path) -> Written:
         if step < len(opening):
             kind, fields, _ = opening[step]
         else:
-            kind, fields = _next(step, _state(seen, given), dice)
+            # No two registers here use one name.
+            kind, fields = _next(100 * seed + step, _state(seen, given), dice)
         if writers == 'one' and kind == 'term':
             fields['code'] = f'G-{step}'
         try:
@@ -276,7 +282,16 @@ def _record(seed: int, folder: Path) -> Written:
             (root / 'PARSE' / 'codes').mkdir(exist_ok=True)
             for code in codes:
                 (root / 'PARSE' / 'codes' / code).touch()
-    return Written(f'seed {seed} ({writers})', writers, files, tuple(codes))
+    return Written(f'seed {seed} ({writers})', files, tuple(codes))
+
+
+def _copied_in(program: Written, other: Written) -> Written:
+    """A program with the entry files of another register in its folder."""
+    return Written(
+        f'{program.words} with the files of {other.words}',
+        {**program.files, **other.files},
+        tuple(dict.fromkeys((*program.codes, *other.codes))),
+    )
 
 
 @pytest.fixture(scope='module')
@@ -286,6 +301,9 @@ def program_of(tmp_path_factory: pytest.TempPathFactory) -> Callable[[int], Writ
 
     def program(seed: int) -> Written:
         if seed not in made:
+            if seed in COPIED_IN:
+                made[seed] = _copied_in(*(program(one) for one in COPIED_IN[seed]))
+                return made[seed]
             with _repeatable(_dice('digits', seed)):
                 made[seed] = _record(seed, tmp_path_factory.mktemp(f'seed{seed:02d}'))
         return made[seed]
@@ -294,7 +312,12 @@ def program_of(tmp_path_factory: pytest.TempPathFactory) -> Callable[[int], Writ
 
 
 each_seed = pytest.mark.parametrize(
-    'seed', SEEDS, ids=[f'seed{seed:02d}-{WRITERS[seed % len(WRITERS)]}' for seed in SEEDS]
+    'seed',
+    [*SEEDS, *COPIED_IN],
+    ids=[
+        *(f'seed{seed:02d}-{WRITERS[seed % len(WRITERS)]}' for seed in SEEDS),
+        *(f'seed{seed}-copied-in' for seed in COPIED_IN),
+    ],
 )
 
 
@@ -310,68 +333,17 @@ def _names(kind: str, fields: Mapping[str, Any]) -> tuple[str, list[str]]:
     return ('series', [fields['series']]) if kind == 'state' else ('', [])
 
 
-# For each entry, by its id, the entry it meant by each name in it; None for no single one.
-Meaning = dict[str, dict[str, str | None]]
+# For each entry, by its id, the entry it meant by each name in it.
+Meaning = dict[str, dict[str, str]]
 
 
-def _meaning(program: Written, accepted: set[str]) -> Meaning:
-    """What each entry named when it was written.
-
-    A code stands for the entry that held it at that moment: the first of them, or for a correction
-    the only one. When all that held it are voided it stands for the last one voided, although
-    nothing can be said of that one any more. A code that a correction keeps goes on meaning what it
-    meant. `accepted` are the corrections in force in the program as it was recorded.
-    """
-    entries = sorted(program.entries, key=lambda entry: entry['id'])
-    corrections = {entry['id'] for entry in entries if entry['kind'] == 'correction'}
-    kept: dict[str, dict[str, Any]] = {}
-    voided: list[str] = []
-    # The entry that gave each kept one the fields it has.
-    giver: dict[str, str] = {}
+def _meaning(program: Written) -> Meaning:
+    """What each entry named: by a code the entry `refers_to` gives, else the one of that id."""
     found: Meaning = {}
-
-    def holders(code: str) -> list[str]:
-        """The entries in force that hold a code, or else the last one voided."""
-        its_own = [
-            entry_id
-            for entry_id, entry in kept.items()
-            if entry.get('code') == code or (code == 'PARSE' and entry['kind'] == 'program')
-        ]
-        in_force = [entry_id for entry_id in its_own if entry_id not in voided]
-        return in_force or [entry_id for entry_id in voided if entry_id in its_own][-1:]
-
-    def tied(
-        kind: str, fields: Mapping[str, Any], before: Mapping[str, str | None]
-    ) -> dict[str, str | None]:
-        held_by, codes = _names(kind, fields)
-        named: dict[str, str | None] = {}
-        for code in codes:
-            held = [entry_id for entry_id in holders(code) if kept[entry_id]['kind'] == held_by]
-            named[code] = before.get(code) or next(iter(held), None)
-        return named
-
-    for entry in entries:
-        entry_id = entry['id']
-        if entry['kind'] != 'correction':
-            found[entry_id] = tied(entry['kind'], entry, {})
-            kept[entry_id], giver[entry_id] = entry, entry_id
-            continue
-        name = entry['replaces']
-        held = holders(name)
-        target = held[0] if len(held) == 1 else None
-        if name in kept or name in corrections:
-            target = name
-        found[entry_id] = {name: target}
-        if target is None or target not in kept:
-            continue
-        if 'entry' not in entry:
-            if target not in voided:
-                voided.append(target)
-            continue
-        # Said of a rewrite of a voided entry too: it is refused, until the void cannot be read.
-        found[entry_id] |= tied(kept[target]['kind'], entry['entry'], found[giver[target]])
-        if entry_id in accepted:
-            giver[target] = entry_id
+    for entry in program.entries:
+        found[entry['id']] = {**entry.get('refers_to', {})}
+        if entry['kind'] == 'correction':
+            found[entry['id']].setdefault(entry['replaces'], entry['replaces'])
     return found
 
 
@@ -516,44 +488,6 @@ def _cases(program: Written) -> Iterator[Case]:
     yield from _mixed_cases(program, dice, MIXED_CASES)
 
 
-# The limit of the reader, which cannot tell apart what a damaged file no longer says
-
-
-def _shows_its_code(raw: bytes, entry: Mapping[str, Any]) -> bool:
-    if entry['kind'] != 'term':
-        return f'"code": "{entry["code"]}"'.encode() in raw
-    # A label has no shape of its own, so it takes a file that is still an object.
-    try:
-        json.loads(raw.decode('utf-8'))
-    except ValueError:
-        return False
-    return True
-
-
-def _hides_a_holder(program: Written, meaning: Meaning, case: Case) -> bool:
-    """Whether what named one entry may be taken as naming another that was recorded with its code.
-
-    That takes two entries recorded with one code, and a damage that hides which of them was meant:
-    the code of one, the correction that voided one, or a rewrite of what names one.
-    """
-    entries = program.entries
-    recorded = [entry['code'] for entry in entries if 'code' in entry]
-    shared = {entry['id'] for entry in entries if recorded.count(entry.get('code')) > 1}
-    for entry in entries:
-        if entry['id'] not in case.damaged:
-            continue
-        if entry['kind'] == 'correction':
-            named = dict(meaning[entry['id']])
-            corrected = named.pop(entry['replaces'])
-            if shared & ({*named.values()} if 'entry' in entry else {corrected}):
-                return True
-        elif entry['id'] in shared:
-            its_files = [raw for name, raw in case.files.items() if entry['id'] in name]
-            if not any(_shows_its_code(raw, entry) for raw in its_files):
-                return True
-    return False
-
-
 def _refused(program: Written, before: State) -> set[str]:
     """The rewrites that were refused when they were recorded, listed still or voided since."""
     accepted = {correction.id for correction in before.corrections}
@@ -573,8 +507,6 @@ def _rests_on(
     rewrites a question, which takes its new text all the same.
     """
     target = meaning[entry_id][entries[entry_id]['replaces']]
-    if target is None:
-        return set()
     corrected = {
         other_id: meaning[other_id][entry['replaces']]
         for other_id, entry in entries.items()
@@ -591,7 +523,7 @@ def _rests_on(
             and entries[about]['kind'] == 'answer'
         ):
             answers |= {other_id, about}
-    named = {*meaning[entry_id].values()} - {None}
+    named = {*meaning[entry_id].values()}
     corrections = {other_id for other_id, about in corrected.items() if about in named | answers}
     return answers | corrections | (named & {*corrected})
 
@@ -788,16 +720,16 @@ def _moved(state: State, meaning: Meaning, damaged: Iterable[str]) -> list[str]:
         if isinstance(item, Correction) and item.id in meaning:
             meant = meaning[item.id][item.replaces]
             unread = item.target is None and meant in damaged
-            if meant is None or (item.target != meant and not unread):
+            if item.target != meant and not unread:
                 found.append(f'{item.id} corrects {item.target}, and named {meant}')
             elif not item.rewrites and meant in changes:
                 target = changes[meant]
                 if not target.voided and not isinstance(target.entry, Correction):
                     found.append(f'{item.id} voids {meant}, which is in force')
         if isinstance(item, Decision) and not change.voided:
-            for code in item.blocks:
+            for code, blocked in zip(item.blocks, item.blocked, strict=True):
                 meant = meaning[giver].get(code)
-                if meant not in series:
+                if meant != blocked or blocked not in series:
                     found.append(f'{giver} blocks another {code} than {meant}')
         if isinstance(item, Decision | Series):
             for named in _held(item):
@@ -812,7 +744,7 @@ def _moved(state: State, meaning: Meaning, damaged: Iterable[str]) -> list[str]:
 
 def _model(program: Written) -> tuple[State, Meaning]:
     before = _state(program.files, program.codes)
-    return before, _meaning(program, {item.id for item in before.corrections})
+    return before, _meaning(program)
 
 
 def test_the_programs_hold_what_the_properties_are_about(
@@ -848,24 +780,39 @@ def test_the_programs_hold_what_the_properties_are_about(
     assert refused_and_voided
 
 
-@each_seed
-def test_the_limit_of_the_reader_leaves_most_cases_to_judge(
+@pytest.mark.parametrize('seed', [seed for seed in SEEDS if WRITERS[seed % 4] in ('one', 'again')])
+def test_a_program_that_one_writer_recorded_folds_to_one_state_with_the_ids_and_without(
     program_of: Callable[[int], Written], seed: int
 ) -> None:
     program = program_of(seed)
-    before, meaning = _model(program)
+    stripped = {}
+    for entry in program.entries:
+        entry.pop('refers_to', None)
+        stripped[f'{entry["id"]}.json'] = json.dumps(entry).encode()
 
-    # Nothing is listed that a damage could free, when one writer has read everything.
-    if program.writers in ('one', 'again'):
-        assert before.problems == []
-    cases = list(_cases(program))
-    left_out = [case for case in cases if _hides_a_holder(program, meaning, case)]
+    after = _state(stripped, program.codes)
 
-    assert len(program.ids) >= STEPS // 3
-    assert len(cases) == 1 + 6 * len(program.ids) + MIXED_CASES
-    assert len(left_out) < len(cases) / 2
-    if program.writers == 'one':
-        assert left_out == []
+    assert after == _state(program.files, program.codes), program.words
+    # Nothing is listed when one writer has read everything.
+    assert after.problems == [], program.words
+
+
+@pytest.mark.parametrize('seed', COPIED_IN)
+def test_the_entries_of_another_register_change_nothing_of_a_program(
+    program_of: Callable[[int], Written], seed: int
+) -> None:
+    ours, together = program_of(COPIED_IN[seed][0]), program_of(seed)
+    before, after = _state(ours.files, ours.codes), _state(together.files, together.codes)
+    # The earliest `program` entry stands, and it may be that of the other register.
+    programs = {name for name in ours.ids if '-program-' in name}
+
+    assert (_listed(after) - _listed(before)) & {*ours.ids} <= programs, together.words
+    assert _lost(before, after, programs) == [], together.words
+    assert _moved(after, _meaning(together), ()) == [], together.words
+    assert {*before.corrections} <= {*after.corrections}, together.words
+    stands = {item.id: item.standing for item in after.decisions}
+    assert {item.id: item.standing for item in before.decisions}.items() <= stands.items()
+    assert any(problem.kind == CODE_HELD_TWICE for problem in after.problems), together.words
 
 
 @each_seed
@@ -962,10 +909,9 @@ def test_damage_takes_from_the_state_only_what_it_lists(
                 now = shown_after.get(entry_id)
                 assert now == shown.get(entry_id), f'{case.words}: {entry_id} shares nothing'
         assert _undone_in_silence(program, before, after, meaning) == [], case.words
-        if not _hides_a_holder(program, meaning, case):
-            rewrites, undone = _by_the_damage(program, before, after, meaning, case.damaged)
-            assert _lost(before, after, case.damaged | undone, rewrites) == [], case.words
-            assert _moved(after, meaning, case.damaged) == [], case.words
+        rewrites, undone = _by_the_damage(program, before, after, meaning, case.damaged)
+        assert _lost(before, after, case.damaged | undone, rewrites) == [], case.words
+        assert _moved(after, meaning, case.damaged) == [], case.words
 
 
 def _void(name: str) -> tuple[str, dict[str, Any]]:
@@ -1007,6 +953,8 @@ def _same_question(question: Decision) -> dict[str, Any]:
 
 # The repairs that start with a backup, by their keys.
 OF_A_FILE = {f'repair_{key}' for key in ('not_json', 'unknown_format', 'bad_field', 'wrong_place')}
+
+OF_NO_PROGRAM = ('repair_no_program', 'repair_no_program_newer_keel')
 
 
 @dataclass
@@ -1067,7 +1015,7 @@ class Operator:
         """
         page = StatusPage(state, KEYS_OF_REPAIRS, LATE)
         printed = [(page.problem(problem).strip(), problem) for problem in state.problems]
-        printed.sort(key=lambda item: (not self._has_backup(*item), item[0] != 'repair_no_program'))
+        printed.sort(key=lambda item: (not self._has_backup(*item), item[0] not in OF_NO_PROGRAM))
         first: list[str] = []
         tried: set[str] = set()
         for repair, problem in printed:
@@ -1091,7 +1039,7 @@ class Operator:
             file = f'{name}.json'
             (self.root / 'PARSE' / 'entries' / file).write_bytes(self.program.files[file])
             return Step(name, self.read(), set(), {}, restored=True)
-        if repair == 'repair_no_program':
+        if repair in OF_NO_PROGRAM:
             written, after = self.write('program', PROGRAM)
             return Step(written, after, set(), {})
         if repair == 'repair_code_held_twice':
@@ -1099,8 +1047,8 @@ class Operator:
             return next((s for name in names if (s := self._voided(name, first, tried))), None)
         if repair == 'repair_names_nothing_question':
             return self._given_again(name, state)
-        if repair == 'repair_names_nothing_settled':
-            # What it names is listed as well, and its own repair is followed.
+        if repair in ('repair_names_nothing_settled', 'repair_after_newer_keel'):
+            # What it names, or the file that comes first, is listed as well and has its own repair.
             return None
         step = self._voided(name, first, tried)
         again = ('repair_names_nothing_fact', 'repair_names_nothing_correction')
@@ -1129,7 +1077,7 @@ class Operator:
         named = {code: self.meaning[name][code] for code in before.blocks}
         moved = [self.again.get(entry_id or '') for entry_id in self.meaning[name].values()]
         named |= {item.code: item.id for item in state.series if item.id in moved}
-        entry = {**_same_question(before), **({'blocks': [*named]} if named else {})}
+        entry = {**_same_question(before), **({'blocks': [*named.values()]} if named else {})}
         # By its code, as printed; by its id where another question has the code.
         by = before.id if before.code_held_twice else before.code
         fields = {'replaces': by, 'reason': 'As printed.', 'entry': entry}
@@ -1167,8 +1115,9 @@ class Operator:
             assert subject, f'{name} named nothing when it was written'
             if subject in _voided(self.before):
                 return
-            code, step.state = self._code_of(subject, step.state)
-            held = next(item for item in _coded(step.state) if item.code == code)
+            _, step.state = self._code_of(subject, step.state)
+            now = self.again.get(subject, subject)
+            held = next(item for item in _coded(step.state) if item.id == now)
             origin = {new: old for old, new in self.again.items()}
             if any(origin.get(entry.id, entry.id) > name for entry in _held(held)):
                 return
@@ -1177,8 +1126,8 @@ class Operator:
             }
             if isinstance(held, Decision):
                 own = _his_choice(fields, own, [option.label for option in held.options])
-            written, step.state = self.write(kind, {**own, about: code})
-            self.meaning[written], self.again[name] = {code: held.id}, written
+            written, step.state = self.write(kind, {**own, about: held.id})
+            self.meaning[written], self.again[name] = {held.code: held.id}, written
             held = next(item for item in _coded(step.state) if item.id == held.id)
             assert written in [entry.id for entry in _held(held)], f'{name} was not recorded again'
 
@@ -1203,11 +1152,11 @@ class Operator:
                     now, step.state = self._code_of(subject, step.state)
                     named[now] = self.again.get(subject, subject)
             if 'blocks' in entry:
-                entry['blocks'] = [*named]
+                entry['blocks'] = [*named.values()]
             for about in {'decision', 'series'} & {*entry}:
                 if not named:
                     return
-                (entry[about],) = named
+                (entry[about],) = named.values()
             tries = [{**again, 'entry': entry}]
             if entry.get('option') not in (None, 'other'):
                 other = _his_choice(fields['entry'], entry, [])
@@ -1240,7 +1189,7 @@ class Operator:
             code, state = self._code_of(series, state)
             named[code] = self.again.get(series, series)
         written, state = self.write(
-            entry['kind'], {**fields, **({'blocks': [*named]} if named else {})}
+            entry['kind'], {**fields, **({'blocks': [*named.values()]} if named else {})}
         )
         self.meaning[written], self.again[entry_id] = named, written
         return self._code_of(written, state)
@@ -1301,7 +1250,6 @@ def _moved_facts(
 def _follow_to_the_end(root: Path, program: Written, case: Case, backup: bool) -> State:
     """The state once every printed repair was followed; each step loses nothing."""
     model = _model(program)
-    told_apart = not _hides_a_holder(program, model[1], case)
     _on_disk(root, case.files, program.codes)
     state, words = _state(case.files, program.codes), case.words
     operator = Operator(root, program, model, case, backup)
@@ -1319,14 +1267,12 @@ def _follow_to_the_end(root: Path, program: Written, case: Case, backup: bool) -
                 continue
             assert _voided(state) - _voided(before) <= step.gone, words
             assert _lost(before, state, step.gone, step.rewrites) == [], words
-            if told_apart:
-                assert _moved(state, operator.meaning, operator.damaged) == [], words
+            assert _moved(state, operator.meaning, operator.damaged) == [], words
     assert state.problems == [], words
-    if told_apart:
-        asked = _settled(program, model[0], {}).items()
-        assert asked <= _settled(program, state, operator.again).items(), words
-        moved = _moved_facts(program, *model, {})
-        assert moved <= _moved_facts(program, state, model[1], operator.again), words
+    asked = _settled(program, model[0], {}).items()
+    assert asked <= _settled(program, state, operator.again).items(), words
+    moved = _moved_facts(program, *model, {})
+    assert moved <= _moved_facts(program, state, model[1], operator.again), words
     return state
 
 
@@ -1385,7 +1331,7 @@ def test_the_repairs_of_a_damaged_series_keep_the_question_that_blocks_it(
                 tmp_path / 'whole', 'PARSE', kind, fields, by='a session', clock=clock
             )
             files[written.path.name] = written.path.read_bytes()
-    program = Written('a series is lost', 'one', files, ('PARSE-S1', 'PARSE-D1'))
+    program = Written('a series is lost', files, ('PARSE-S1', 'PARSE-D1'))
     (series,) = (name for name in files if '-series-' in name)
     case = Case(program.words, files).damage(series, how, _dice(how))
 
@@ -1433,7 +1379,7 @@ def test_the_repairs_keep_a_fact_that_a_correction_had_moved_to_what_is_lost(
             files[written.path.name] = written.path.read_bytes()
             codes += [written.code] if written.code else []
             last = written.id
-    program = Written('a fact is moved', 'one', files, tuple(codes))
+    program = Written('a fact is moved', files, tuple(codes))
     lost = [name for name in files if f'-{subjects[0][0]}-' in name][1]
     case = Case(program.words, files).damage(lost, how, _dice(how))
 
@@ -1471,7 +1417,7 @@ def test_a_series_put_back_after_it_was_voided_leaves_nothing_on_the_list(tmp_pa
 
     state = fold_folder(read_folder(root / 'PARSE'), LATE)
     assert state.problems == []
-    assert state.decisions == (replace(before[0], blocks=()),)
+    assert state.decisions == (replace(before[0], blocks=(), blocked=()),)
 
 
 # One copy of a question that was voided by its code, and one of a question that was rewritten
