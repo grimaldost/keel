@@ -9,6 +9,8 @@ from tests import test_work_status
 from tests.test_work_status import (
     _changes,
     _Clock,
+    _default_labels,
+    _disguise,
     _Disk,
     _keel,
     _large_register,
@@ -115,6 +117,7 @@ LONGER = 'Your words are longer than fits here: `keel legend PARSE-D1`.'
     ('words', 'limit', 'line'),
     [
         ('w' * 200, None, f'Your words: {"w" * 200}'),
+        ('w' * 200 + '\n', None, f'Your words: {"w" * 200}'),
         ('w' * 201, None, LONGER),
         ('Go on.\n', None, 'Your words: Go on.'),
         ('Go on.\nBut slowly.', None, LONGER),
@@ -241,12 +244,16 @@ def test_what_matters_least_is_left_out_first_and_counted(root: Path, clock: _Cl
     disk.answer('2026-11-06T09:00', answered, 'chosen', **_choice('a'))
     disk.answer('2026-11-06T10:00', returned, 'returned', words='What is it for?')
     disk.answer('2026-11-06T11:00', withdrawn, 'withdrawn', reason='The folder is gone.')
+    # What is closed goes by the day it was recorded, whether a series or a decision.
+    early = disk.decision('2026-11-03T00:30', 'An early question')
+    disk.answer('2026-11-06T12:00', early, 'chosen', **_choice('a'))
     # The first one recorded is the last one by its text.
     for hour, code in enumerate(('G-2', 'G-1')):
         disk.add('term', f'2026-11-07T0{hour}:00', code=code, name='A rule', where='docs/a.md')
     damaged = disk.series('2026-11-08T09:00', 'Part 6')
-    (path,) = (path for path in disk.entries.glob('*-series-*') if damaged in path.read_text())
-    path.write_text(path.read_text().split('"name"')[0])
+    damaged_first = disk.decision('2026-11-08T08:00', 'A lost question')
+    for path in disk.entries.glob('20261108*'):
+        path.write_text(path.read_text().split('"name"')[0])
 
     def shown(limit: int) -> tuple[set[str], list[str]]:
         """The codes on the page under a limit, and what comes after them."""
@@ -256,12 +263,51 @@ def test_what_matters_least_is_left_out_first_and_counted(root: Path, clock: _Cl
         assert lines[: len(items)] == items
         return {re.split('[ :]', item)[1] for item in items}, lines[len(items) :]
 
-    leaves = [done, dropped, answered, withdrawn, 'G-2', 'G-1', planned, planned_too]
-    leaves += [active, waiting, returned, opened, opened_too, damaged]
+    leaves = [done, early, dropped, answered, withdrawn, 'G-2', 'G-1', planned, planned_too]
+    leaves += [active, waiting, returned, opened, opened_too, damaged_first, damaged]
     for limit in range(len(leaves) + 1):
         out = len(leaves) - limit
         counted = f'{out} more code or term' if out == 1 else f'{out} more codes and terms'
         assert shown(limit) == (set(leaves[out:]), [f'{counted}: {ALL}'] if out else [])
+
+
+def test_the_long_form_knows_no_limit(root: Path, clock: _Clock) -> None:
+    disk = _Disk(root)
+    codes = [disk.decision(f'2026-11-05T0{n}:00', f'Question {n}') for n in range(3)]
+    for hour, code in enumerate(codes):
+        disk.answer(f'2026-11-06T0{hour}:00', code, 'chosen', **_choice('a'))
+    _rules(root, {'decided_max_lines': 0, 'codes_max_lines': 1})
+
+    page, everything = _render(root), _long_form()
+
+    # A limit of 0 leaves the count, so the reader knows that there is something.
+    assert _part(page, DECIDED) == [f'3 more that you decided: {ALL}']
+    assert len(_items(_part(page, CODES))) == 1
+    assert len(_items(_part(everything, DECIDED))) == 3
+    assert len(_items(_part(everything, CODES))) == 3
+
+
+def test_two_terms_with_one_code_are_in_the_order_of_their_ids(root: Path, clock: _Clock) -> None:
+    disk = _Disk(root)
+    for hour, name in enumerate(('A first rule', 'A second rule')):
+        disk.add('term', f'2026-11-07T0{hour}:00', code='G-1', name=name, where='docs/a.md')
+
+    first, second = _part(_render(root), CODES)
+    assert 'A first rule' in first
+    assert 'A second rule' in second
+
+
+def test_the_name_of_a_file_breaks_no_line_of_the_page(root: Path, clock: _Clock) -> None:
+    disk = _Disk(root)
+    disk.series('2026-11-05T09:00', 'Part')
+    (path,) = disk.entries.glob('*-series-*')
+    text = path.read_text().split('"name"')[0]
+    path.unlink()
+    breaks = '\u2028'
+    (disk.entries / f'copy{breaks}## Now{breaks}.json').write_text(text)
+
+    (line,) = _part(_render(root), CODES)
+    assert line == '- PARSE-S1: its entry cannot be read (`entries/copy ## Now .json`).'
 
 
 def test_a_code_whose_entry_cannot_be_read_is_listed_with_its_file(
@@ -294,6 +340,56 @@ def test_the_parts_stand_where_the_reader_looks_for_them(root: Path, clock: _Clo
         assert headings[-2:] == [CODES, '## Problems']
 
 
+# The names are a contract with the tools that copy the page: none is ever renamed or used again.
+ON_THE_PAGE = ['what', 'now', 'waiting', 'decided', 'changed', 'next', 'legend', 'problems']
+IN_FULL = ['what', 'every-series', 'waiting', 'decided', 'every-change', 'legend', 'problems']
+
+
+def _marked(page: str) -> list[tuple[str, str]]:
+    """The parts as a tool that copies the page finds them: the name and the heading of each."""
+    return re.findall(r'^<!-- keel:section ([a-z-]+) -->\n## (.+)$', page, re.M)
+
+
+def _full_program(root: Path, **program: str) -> None:
+    """A program whose page has every part."""
+    disk = _Disk(root, **program)
+    active = disk.series('2026-12-20T09:00', 'Part')
+    disk.state('2026-12-20T10:00', active, 'active')
+    disk.series('2026-12-20T09:30', 'Next part')
+    first = disk.decision('2026-12-20T10:00', 'Place of the cache')
+    disk.decision('2026-12-20T11:00', 'Name of the package')
+    disk.answer('2026-12-21T09:00', first, 'chosen', **_choice('a'))
+    (disk.entries / '20261221T130000000Z-state-0badf00d.json').write_bytes(b'{')
+
+
+@pytest.mark.parametrize('labels', [False, True])
+def test_each_part_has_a_marker_that_no_label_changes(
+    root: Path, clock: _Clock, labels: bool
+) -> None:
+    _full_program(root)
+    if labels:
+        own = {key: _disguise(text) for key, text in _default_labels(root).items()}
+        _rules(root, {}, own)
+
+    for page, names in ((_render(root), ON_THE_PAGE), (_long_form(), IN_FULL)):
+        found = _marked(page)
+        assert [name for name, _ in found] == names
+        # Every heading of the second level has its marker.
+        assert [line for line in page.splitlines() if line.startswith('## ')] == [
+            f'## {heading}' for _, heading in found
+        ]
+
+
+@pytest.mark.parametrize('summary', ['<!-- keel:section now -->', '## Now', '## What it is'])
+def test_no_text_of_an_entry_passes_for_a_part(root: Path, clock: _Clock, summary: str) -> None:
+    _full_program(root, summary=summary)
+
+    page = _render(root)
+
+    assert summary in page.splitlines()
+    assert [name for name, _ in _marked(page)] == ON_THE_PAGE
+
+
 def test_a_program_with_nothing_but_its_own_entry_has_neither_part(
     root: Path, clock: _Clock
 ) -> None:
@@ -321,7 +417,7 @@ def test_a_large_page_keeps_its_bound_and_the_codes_have_their_own(
     # Ten answers with the words under each, and the count.
     decided = _part(page, DECIDED)
     assert len(decided) == 21
-    lines = [line for line in page.splitlines() if line.strip()]
+    lines = [line for line in page.splitlines() if line.strip() and not line.startswith('<!-- ')]
     assert len(lines) - (len(codes) + 1) - (len(decided) + 1) <= 100
     text = '\n'.join(codes)
     waiting = re.findall(r'PARSE-D\d+', '\n'.join(_section(page, '## Waiting for you')))

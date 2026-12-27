@@ -5,12 +5,14 @@
 - Newest entry 2026-12-25. This page shows only what sessions recorded.
 - Generated 2026-12-25 20:40. Dates are at UTC+00:00.
 
+<!-- keel:section what -->
 ## What it is
 
 Replaces the hand-written parser by a generated one, in three series.
 
 Governed by docs/specs/2026-11-02-parser-rewrite-brief.md.
 
+<!-- keel:section now -->
 ## Now
 
 - PARSE-S2 — Tokenizer: the tokenizer generated from the grammar file.
@@ -18,6 +20,7 @@ Governed by docs/specs/2026-11-02-parser-rewrite-brief.md.
   - Last entry 2026-12-22 (example/parser#44): Two of five tasks merged; the third is being written.
   - Waits on PARSE-D3 — Which grammar the tokenizer follows.
 
+<!-- keel:section waiting -->
 ## Waiting for you
 
 ### PARSE-D3 — Which grammar the tokenizer follows
@@ -42,6 +45,7 @@ Governed by docs/specs/2026-11-02-parser-rewrite-brief.md.
 
 In full: `keel legend <code>`. To answer, give a session the code and the option; it records your words.
 
+<!-- keel:section decided -->
 ## What you decided
 
 - 2026-12-24 · PARSE-D2 — Name of the package: answered, (a) Keep the name parser.
@@ -49,6 +53,7 @@ In full: `keel legend <code>`. To answer, give a session the code and the option
 - 2026-11-06 · PARSE-D1 — Format of the grammar file: answered, (a) Plain text rules: a person reads and edits them.
   - Your words: Pode ser a opção a, não quero revisar uma tabela à mão.
 
+<!-- keel:section changed -->
 ## Changed since 2026-12-19
 
 - 2026-12-25 · PARSE-D6 — Name of the test folder: withdrawn. The folder was removed.
@@ -63,12 +68,14 @@ In full: `keel legend <code>`. To answer, give a session the code and the option
 
 9 earlier changes: `keel status PARSE --all`.
 
+<!-- keel:section next -->
 ## Next and closed
 
 - PARSE-S3 — Emitter: the code emitter for the new tree.
 
 Done: 1. Dropped: 0. `keel status PARSE --all` lists them.
 
+<!-- keel:section legend -->
 ## Codes and terms
 
 - PARSE-S1 — Grammar file: done.

@@ -256,7 +256,7 @@ def test_no_word_of_any_form_comes_from_outside_the_labels(tmp_path: Path) -> No
     }
     given = r'entries/\S+\.json|\d{8}T\d{9}Z-\w+-\w+|keel status \w+ --all|\bz\W\w+\WSTATUS\.md'
     # Without a separator the codes of a list stand side by side.
-    given += r'|(PARSE|ONE|TWO|SINGLE)-[SD]\d+'
+    given += r'|(PARSE|ONE|TWO|SINGLE)-[SD]\d+|<!-- keel:section [a-z-]+ -->'
     text = re.sub(given, '', _everything(tmp_path, bare))
     text = re.sub(r'\b(PARSE|IDLE|ONE|TWO|SINGLE|EMPTY)+\b', '', text)
     assert [word for word in re.findall(r'[A-Za-z]{2,}', text) if word[0] not in 'zZ'] == []
@@ -1090,7 +1090,7 @@ def test_an_error_of_the_renderer_after_the_write_is_one_warning(
 def test_a_window_of_no_day_leaves_only_the_count(register: _Register) -> None:
     register.series(1, day='2026-12-25')
     text = register.page(_rules(changed_window_days=0)).page()
-    section = text.split('## Changed since ', 1)[1].split('\n## ', 1)[0]
+    section = text.split('## Changed since ', 1)[1].split('\n<!-- ', 1)[0]
     assert section.strip().split('\n\n') == [
         '2026-12-25',
         '2 earlier changes: `keel status PARSE --all`.',

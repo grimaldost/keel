@@ -57,6 +57,21 @@ _REPAIRED_BY_HAND = (UNOPENED, TEMPORARY_FILE, STRAY_FILE)
 # What is wrong with one file by itself, whatever the others hold.
 _OF_ONE_FILE = (NOT_JSON, UNKNOWN_FORMAT, BAD_FIELD, WRONG_PLACE)
 
+# The name in the marker of each part of the page, by the key of its heading. A tool that copies the
+# page finds a part by it, whatever the language of the labels, so none is ever renamed or reused.
+_SECTIONS = {
+    'heading_about': 'what',
+    'heading_now': 'now',
+    'heading_waiting': 'waiting',
+    'heading_decided': 'decided',
+    'heading_changed': 'changed',
+    'heading_next': 'next',
+    'heading_codes': 'legend',
+    'heading_problems': 'problems',
+    'heading_every_series': 'every-series',
+    'heading_every_change': 'every-change',
+}
+
 # What ends a sentence, full-width marks included, and what may still follow it.
 _ENDS = ('.', '!', '?', '\u2026', '\u3002', '\uff01', '\uff1f')
 _CLOSERS = '"\'`*_)]}\u00bb\u201d\u2019'
@@ -220,9 +235,12 @@ class StatusPage:
         return '\n\n'.join(block for part in parts for block in part) + '\n'
 
     def _part(self, heading: str, *blocks: str, **values: object) -> list[str]:
-        """A heading with what goes under it, or nothing when nothing does."""
+        """A marked heading with what goes under it, or nothing when nothing does."""
         found = [block for block in blocks if block]
-        return [f'## {self.label(heading, **values)}', *found] if found else []
+        if not found:
+            return []
+        marker = f'<!-- keel:section {_SECTIONS[heading]} -->'
+        return [f'{marker}\n## {self.label(heading, **values)}', *found]
 
     def _title(self) -> list[str]:
         prefix, program = self.state.prefix, self.state.program
@@ -752,7 +770,9 @@ class StatusPage:
             return self.problem(item)
         subject = self._coded(item, shared)
         if isinstance(item, Unreadable):
-            return self.label('unreadable', code=subject, file=item.file)
+            # A file name may hold what no line can.
+            file = ' '.join(item.file.splitlines())
+            return self.label('unreadable', code=subject, file=file)
         if isinstance(item, Given):
             return self._given(item)
         if isinstance(item, Voided):

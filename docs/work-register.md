@@ -458,8 +458,9 @@ with nothing under it:
    `page.decided_max_lines` of them, with a count of the others. Each has the day of the answer, the
    option with its text, or the text of an answer with none of the options, and under it the owner's
    words when they are one line of at most `page.words_max_chars` characters. Longer words are
-   replaced by the command that prints them, and an answer that holds `words_at` gives that place. A
-   withdrawn decision is not here: a session closed it, and the owner did not decide it.
+   replaced by the command that prints them, and an answer that holds only `words_at` gives that
+   place. A withdrawn decision is not here: a session closed it, and the owner did not decide it.
+   When the file of a later answer is among the problems, this part still gives the one before it.
 6. **Changed**: one line for each entry written in the last `page.changed_window_days` days, today
    included, the newest first, and a count of the others. The line of an `answer` or a `state` that
    a later correction voided says so at its end. `term` entries are neither listed nor counted. With
@@ -467,10 +468,12 @@ with nothing under it:
 7. **Next and closed**: the planned series, and how many are done and dropped.
 8. **Codes and terms**: each series, decision and `term` of the program with its name and how it
    stands in a few words, a withdrawn decision with its reason and a term with the document that
-   defines it. A code whose entry cannot be read is there with its file. At most
-   `page.codes_max_lines` are printed, with a count of the others. Closed series and settled
-   decisions are left out first, then terms, planned series, the other series, returned decisions,
-   open decisions and unreadable codes; inside each group, the one recorded first.
+   defines it. A code whose entry cannot be read is there with its file, unless no file shows the
+   code or another entry holds it, as [the legend](#the-legend) says; the file is then only among
+   the problems. At most `page.codes_max_lines` are printed, with a count of the others. Closed
+   series and settled decisions are left out first, then terms, planned series, the other series,
+   returned decisions, open decisions and unreadable codes; inside each group, the one recorded
+   first.
 9. **Problems**, when there are any, each with its file, code or name and its repair.
 
 A date on the page is the date of the entry, except in the list of changes, which goes by the day
@@ -478,10 +481,33 @@ of writing and gives the other date after it when they differ. Dates are taken a
 `page.utc_offset`. A line break has no meaning of its own on the page, so it reads the same with or
 without a Markdown viewer.
 
-A tool may copy the page part by part. Each part after the title is one heading of the second level,
-whose text is its label, and any heading inside a part is of a lower level. The order of the parts
-does not change, and a part with nothing to say is absent. No text of an entry is escaped, so a
-`summary` that starts with `#` breaks this.
+**For a tool that copies the page.** Each part after the title has one heading of the second level.
+Its text is a label, so it changes with the register's language. The line just before it is a marker
+that never changes and that a Markdown viewer does not show:
+
+```markdown
+<!-- keel:section decided -->
+## What you decided
+```
+
+| Marker | Part |
+|---|---|
+| `what` | What it is |
+| `now` | Now |
+| `waiting` | Waiting for you |
+| `decided` | What you decided |
+| `changed` | Changed |
+| `next` | Next and closed |
+| `legend` | Codes and terms |
+| `problems` | Problems |
+| `every-series`, `every-change` | in the long form, in the place of `now` and `changed` |
+
+Find a part by its marker: a whole line that has a line starting with `## ` right after it. The part
+goes on to the line before the next marker, or to the end. Neither a text of an entry nor a file
+name can make such a pair, so a field that looks like a marker or a heading is text of the part it
+stands in. The parts keep the order of this table, and one with nothing to say is absent. These
+names are part of the page's format: a later keel may add a part with a new name, and never renames
+or reuses one.
 
 The page does not say whether an answer was carried out: no entry records that.
 
@@ -606,7 +632,7 @@ A rule the file does not set keeps its default:
 | `page.words_max_chars` | `200` | the longest words of the owner the page prints under an answer; with `0` it says nothing about them |
 | `page.codes_max_lines` | `40` | the most codes and terms the page prints before it gives a count |
 | `page.utc_offset` | `+00:00` | the offset from UTC at which the page's dates and its day boundaries are taken |
-| `page.labels` | English | every fixed string of the page and of the legend, by key |
+| `page.labels` | English | every fixed string of the page but its markers, and of the legend, by key |
 | `decision.request_max_chars` | `900` | the most characters a decision's text may hold, its `terms` included |
 
 A number is a whole number, 0 or more. An offset is a sign, hours from `00` to `23`, a colon and

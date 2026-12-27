@@ -321,7 +321,8 @@ def _section(page: str, heading: str) -> list[str]:
     found = []
     for line in lines[starts[0] + 1 :]:
         if line.startswith('#') and len(line) - len(line.lstrip('#')) <= level:
-            break
+            # The line before a heading of the second level is its marker, and no part of this one.
+            return found[:-1] if found and found[-1].startswith('<!-- ') else found
         found.append(line)
     return found
 
@@ -498,6 +499,10 @@ def test_a_line_of_text_stands_between_blank_lines(
 
     for index, line in enumerate(lines):
         if not line or line.startswith('#') or line.lstrip().startswith('- '):
+            continue
+        # The marker of a part stands on the line before its heading.
+        if line.startswith('<!-- ') and lines[index + 1].startswith('## '):
+            assert lines[index - 1] == '', f'no blank line before {line!r}'
             continue
         assert lines[index - 1] == '', f'no blank line before {line!r}'
         assert lines[index + 1] == '', f'no blank line after {line!r}'
@@ -709,6 +714,8 @@ def test_with_every_label_overridden_no_default_label_remains(root: Path, clock:
     assert _disguise('What it is') in page
     assert damaged in page
     page = re.sub(rf'(entries[\\/])?{damaged}(\.json)?', '', page)
+    # The markers of the parts are the same in every language.
+    page = re.sub(r'<!-- keel:section [a-z-]+ -->', '', page)
     arguments = {'PARSE', 'UTC', 'keel', 'status', 'legend', 'all', 'code'}
     words = set(re.findall(r'[A-Za-z]{2,}', page))
     left = sorted(word for word in words - arguments if word[0] not in 'zZ')
@@ -751,7 +758,8 @@ def test_a_large_register_renders_within_its_bounds(root: Path, clock: _Clock) -
 
     # The codes and terms have a limit of their own, and nothing was decided here.
     page = page[: page.index('## Codes and terms')]
-    lines = [line for line in page.splitlines() if line.strip()]
+    # A viewer shows no marker.
+    lines = [line for line in page.splitlines() if line.strip() and not line.startswith('<!-- ')]
     first = next(index for index, line in enumerate(lines) if re.match(r'#+ .*PARSE-D\d', line))
     assert '12 done' in page
     assert '10 decisions wait for you' in page
