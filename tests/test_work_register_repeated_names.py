@@ -209,9 +209,11 @@ def test_the_repair_keeps_the_answer_and_says_what_a_returned_question_takes(
     returned = _listed(register)
 
     assert '`withdrawn`' in plain
-    assert 'the open questions are corrected first' in plain
-    assert 'new text' not in plain
-    assert 'new text' in returned
+    first_step = 'the open questions are corrected first, a returned one together with its new text'
+    assert first_step in plain
+    renamed = 'a new name there comes together with a new text'
+    assert renamed not in plain
+    assert f'Returned by you: {second}; {renamed}.' in returned
 
 
 def test_a_name_in_use_is_still_refused_when_it_is_written(register: Register) -> None:
