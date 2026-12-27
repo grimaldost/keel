@@ -209,6 +209,7 @@ def test_the_repair_keeps_the_answer_and_says_what_a_returned_question_takes(
     returned = _listed(register)
 
     assert '`withdrawn`' in plain
+    assert 'an open question that blocks' in plain
     assert 'new text' not in plain
     assert 'new text' in returned
 
@@ -320,6 +321,43 @@ def test_a_series_recorded_twice_loses_neither_its_question_nor_its_name(
     # The dropped one that starts again brings the clash back.
     register.accept('state', {'series': second, 'state': 'active', 'evidence': 'example/parser#2'})
     assert _repeated(register) == [second]
+
+
+def test_a_series_and_its_question_recorded_twice_leave_one_of_each(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    series = [disk.series(f'2026-12-20T1{number}:00', 'Cache') for number in range(2)]
+    asked = [
+        disk.decision(f'2026-12-20T1{number + 2}:00', NAME, blocks=[code])
+        for number, code in enumerate(series)
+    ]
+
+    # The series is listed first: what blocks it is corrected before the question is taken back.
+    entry = {'name': NAME, **_question(blocks=[series[0]])}
+    fields = {'replaces': asked[1], 'reason': 'One series.', 'entry': entry}
+    register.accept('correction', fields)
+    _take_back(register, series[1])
+    assert _repeated(register) == [asked[1]]
+    _take_back(register, asked[1])
+
+    page = _render(register.root)
+    assert '## Problems' not in page
+    waiting = '\n'.join(_section(page, '## Waiting for you'))
+    assert asked[0] in waiting
+    assert asked[1] not in waiting
+
+
+def test_a_correction_keeps_the_name_its_entry_has(register: Register, clock: _Clock) -> None:
+    disk = _Disk(register.root)
+    dropped = disk.series('2026-12-20T09:00', NAME)
+    disk.state('2026-12-20T10:00', dropped, 'dropped', note='Not needed.')
+    disk.series('2026-12-20T11:00', NAME)
+
+    entry = {'name': NAME, 'summary': 'the old cache part.'}
+    register.accept('correction', {'replaces': dropped, 'reason': 'Clearer.', 'entry': entry})
+
+    assert '## Problems' not in _render(register.root)
 
 
 def test_a_series_and_a_decision_are_not_one_thing_recorded_twice(

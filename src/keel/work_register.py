@@ -171,8 +171,8 @@ PROBLEMS: dict[str, ProblemKind] = {
     NAME_HELD_TWICE: ProblemKind(
         'name_held_twice',
         'when they record the same thing, the repeated one is taken back: a decision by an '
-        '`answer` with `withdrawn`, a series by a `state` with `dropped`, and a question that '
-        'blocks that series is corrected to block the other; otherwise a `correction` with '
+        '`answer` with `withdrawn`, a series by a `state` with `dropped`, and an open question '
+        'that blocks that series is corrected to block the other; otherwise a `correction` with '
         '`entry` gives one that is not an answered decision another name',
     ),
     NAMES_NOTHING: ProblemKind(

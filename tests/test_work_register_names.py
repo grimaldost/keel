@@ -165,12 +165,10 @@ def test_a_name_that_was_free_comes_back_with_the_answer_of_the_owner(register: 
     # The clash is there and refuses nothing else, one more holder of the name included.
     register.write('correction', _corrects(withdrawn))
     register.write('answer', _answer('PARSE-D2', 'returned'))
-    for kind, fields in (
-        ('series', _series(NAME)),
-        ('decision', _question(NAME)),
-        ('correction', _corrects('PARSE-D2', entry=_question(NAME, risk='Two names.'))),
-    ):
+    for kind, fields in (('series', _series(NAME)), ('decision', _question(NAME))):
         assert f'`{NAME}` is already the name of' in register.refused(kind, fields)
+    register.write('correction', _corrects('PARSE-D2', entry=_question(NAME, risk='Two names.')))
+    assert _listed(register.state()) == [NAME]
     register.write('answer', _chosen('PARSE-D2'))
     assert register.state().problems == []
 
