@@ -436,3 +436,77 @@ def test_a_program_whose_files_name_codes_reads_as_before(
     assert '## Problems' not in page
     assert 'PARSE-D1 — Place of the cache: answered, (a) Keep it beside the source.' in page
     assert 'PARSE-S1 — Tokenizer' in page
+
+
+# A file another program wrote
+
+
+def test_the_id_of_an_entry_with_another_code_names_nothing(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    first = disk.decision('2026-12-20T09:00', 'Place of the cache')
+    second = disk.decision('2026-12-20T10:00', 'Name of the package')
+    series = disk.series('2026-12-20T11:00', 'Tokenizer')
+    ids = {code: _held(register, code) for code in (first, second, series)}
+    answer = disk.answer(
+        '2026-12-21T09:00', first, 'chosen', refers_to={first: ids[second]}, **KEEP
+    )
+    voids = [
+        disk.add(
+            'correction',
+            f'2026-12-21T1{number}:00',
+            replaces=code,
+            reason='Not needed.',
+            refers_to={code: ids[held]},
+        )
+        for number, (code, held) in enumerate(((first, second), ('PARSE', series)))
+    ]
+
+    page = _render(register.root)
+
+    assert set(_problems(page)) == {answer, *voids}
+    waiting = '\n'.join(_section(page, '## Waiting for you'))
+    assert f'{first} — Place of the cache' in waiting
+    assert f'{second} — Name of the package' in waiting
+    assert 'voided' not in _legend(series)
+
+
+@pytest.mark.parametrize('place', ['option', 'entry of a correction'])
+def test_an_unknown_field_is_said_to_come_from_a_newer_keel(
+    register: Register, clock: _Clock, place: str
+) -> None:
+    disk = _Disk(register.root)
+    option = {'label': 'a', 'text': 'Keep it beside the source.', 'cost': 'none'}
+    asked = _question(options=[option, {'label': 'b', 'text': 'Move it.'}])
+    if place == 'option':
+        listed = disk.add(
+            'decision', '2026-12-20T09:00', code='PARSE-D1', name='Place of the cache', **asked
+        )
+    else:
+        code = disk.decision('2026-12-20T09:00', 'Place of the cache')
+        listed = disk.add(
+            'correction',
+            '2026-12-21T09:00',
+            replaces=code,
+            reason='Clearer.',
+            entry={'name': 'Place of the cache', **asked},
+        )
+
+    repair = _problems(_render(register.root))[listed]
+
+    assert repair.startswith('a newer keel, which may have written it; or ')
+
+
+def test_a_question_that_blocks_two_series_with_one_code_is_told_why_not(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    ids = [
+        disk.add('series', f'2026-12-20T1{n}:00', code='PARSE-S1', name=name, summary='A part.')
+        for n, name in enumerate(('Grammar', 'Tokenizer'))
+    ]
+
+    message = register.refuse('decision', _decision(blocks=ids))
+
+    assert 'only one of them until' in message

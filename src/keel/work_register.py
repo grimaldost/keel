@@ -138,8 +138,8 @@ _PUT_THE_FILE_BACK = (
 
 UNOPENED = 'a file in `entries/` that cannot be opened'
 NOT_JSON = 'a file that is not UTF-8 or not valid JSON'
-UNKNOWN_FORMAT = 'a `schema` or a `kind` this keel does not know'
-BAD_FIELD = 'a missing, unknown, over-long or multi-line field, or a value the format does not take'
+UNKNOWN_FORMAT = 'a `schema`, a `kind` or a field this keel does not know'
+BAD_FIELD = 'a missing, over-long or multi-line field, or a value the format does not take'
 WRONG_PLACE = 'an `id` that differs from the file name, or a `program` that differs from the folder'
 CODE_HELD_TWICE = 'a code held by two entries'
 NAME_HELD_TWICE = 'a name held by two series or decisions'
@@ -354,12 +354,21 @@ def _value_defects(name: str, spec: Field, value: object) -> Iterator[str]:
                 yield f'`{where}` must be an object'
 
 
+_UNKNOWN_FIELD = 'is not a field the format has here'
+
+
+def _kind_of_defects(defects: Iterable[str]) -> str:
+    """The kind of problem these defects are; a field a later keel added is no damage."""
+    unknown = any(defect.endswith(_UNKNOWN_FIELD) for defect in defects)
+    return UNKNOWN_FORMAT if unknown else BAD_FIELD
+
+
 def _table_defects(
     table: Mapping[str, Field], values: Mapping[str, Any], where: str = ''
 ) -> Iterator[str]:
     for name in values:
         if name not in table:
-            yield f'{_quoted(where + name)} is not a field the format has here'
+            yield f'{_quoted(where + name)} {_UNKNOWN_FIELD}'
     for name, spec in table.items():
         if name in values:
             yield from _value_defects(where + name, spec, values[name])
@@ -621,7 +630,7 @@ def read_entry(program: str, name: str, raw: bytes) -> EntryFile:
     defects = entry_defects(found)
     written = written_at(found['id']) if not defects else None
     if written is None:
-        return left_out(BAD_FIELD, '; '.join(defects))
+        return left_out(_kind_of_defects(defects), '; '.join(defects))
     return EntryFile(
         name,
         Entry(
@@ -1076,13 +1085,21 @@ class _Fold:
         ties = self.belongs[since] = {}
         for code in codes:
             if code in refers_to:
-                kept = self.kept.get(refers_to[code])
+                kept = self._given(refers_to[code], code)
                 of_the_kind = kept if kept and kept.entry.kind == held_by else None
                 ties[code] = _Tie(of_the_kind, refers_to[code])
             else:
                 ties[code] = earlier.get(code) or _Tie(self._first(code, held_by))
 
     # What an entry names
+
+    def _given(self, entry_id: str, code: str) -> _Kept | None:
+        """The entry of the id `refers_to` gives a code; None when it does not hold that code."""
+        kept = self.kept.get(entry_id)
+        if kept is None:
+            return None
+        held = self.folder.program if kept.entry.kind == 'program' else kept.now.get('code')
+        return kept if held == code else None
 
     def _holders(self, code: str) -> list[_Kept]:
         return [kept for kept in self.by_code.get(code, ()) if not kept.voided]
@@ -1214,7 +1231,7 @@ class _Fold:
     def _correct(self, entry: Entry) -> None:
         replaces, rewritten = entry.fields['replaces'], entry.fields.get('entry')
         if replaces in entry.refers_to:
-            kept = self.kept.get(entry.refers_to[replaces])
+            kept = self._given(entry.refers_to[replaces], replaces)
             named, several = ([kept] if kept and not kept.voided else []), False
         else:
             named = self.named(replaces)
@@ -1334,7 +1351,8 @@ class _Fold:
         if not defects and kind == 'term' and fields['code'] != kept.now['code']:
             defects = [f'`code` is not {_quoted(kept.now["code"])}, the one the term has']
         if defects:
-            self._refuse(entry, BAD_FIELD, f'in `entry`: {"; ".join(defects)}')
+            detail = f'in `entry`: {"; ".join(defects)}'
+            self._refuse(entry, _kind_of_defects(defects), detail)
             return
         if kind == 'decision':
             answers = self._answers_of(kept)
@@ -1597,7 +1615,10 @@ def name_entries(folder: Folder, kind: str, fields: Mapping[str, Any], since: st
             held = ', '.join(f'`{entry_id}`{named}' for entry_id, named in ids.items())
             found.unclear.append(f'{count} entries hold {_quoted(name)}: {held}')
         elif ids and found.refers_to.setdefault(code, *ids) not in ids:
-            found.unclear.append(f'two series that hold {_quoted(code)} are named in one entry')
+            found.unclear.append(
+                f'two series that hold {_quoted(code)} are named, and an entry takes only one '
+                'of them until each has a code of its own'
+            )
         return code
 
     def code_of(name: object, held_by: str, earlier: Mapping[str, _Tie]) -> object:
