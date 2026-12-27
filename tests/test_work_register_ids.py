@@ -22,7 +22,14 @@ from tests.test_work_record import (
     _decision,
     _under_way,
 )
-from tests.test_work_register_first_reading import KEEP, _damage, _legend, _problems, _rewrite
+from tests.test_work_register_first_reading import (
+    KEEP,
+    _damage,
+    _label,
+    _legend,
+    _problems,
+    _rewrite,
+)
 from tests.test_work_status import _Clock, _Disk, _question, _render, _section
 
 # The system clock of the process, set by the test and starting at `NOW`.
@@ -521,6 +528,32 @@ def test_an_unknown_field_is_said_to_come_from_a_newer_keel(
     repair = _problems(_render(register.root))[listed]
 
     assert repair.startswith('a newer keel, which may have written it; or ')
+
+
+@pytest.mark.parametrize('kind', ['decision', 'program', 'answer'])
+def test_nothing_is_voided_for_a_file_of_a_newer_keel(
+    register: Register, clock: _Clock, kind: str
+) -> None:
+    disk = _Disk(register.root)
+    code = disk.decision('2026-12-20T09:00', 'Place of the cache')
+    disk.answer('2026-12-21T09:00', code, 'chosen', **KEEP)
+    before = _facts(_render(register.root))
+    # What a later keel adds to one entry leaves out what names it, or what it had settled.
+    (stem,) = disk.stems(kind)
+    path = register.entries / f'{stem}.json'
+    whole = path.read_bytes()
+    path.write_bytes(whole.replace(b'"by": "zed"', b'"by": "zed", "seen_by": "yan"'))
+
+    listed = _problems(_render(register.root))
+
+    assert listed.pop(stem).startswith('a newer keel, which may have written it; or ')
+    if kind == 'program':
+        repair = listed.pop('PARSE')
+        assert repair.startswith('a newer keel, which may have written its first file; or ')
+    assert set(listed.values()) <= {_label('repair_after_newer_keel')}
+    assert bool(listed) == (kind == 'decision')
+    path.write_bytes(whole)
+    assert _facts(_render(register.root)) == before
 
 
 def test_a_question_that_blocks_two_series_with_one_code_is_told_why_not(

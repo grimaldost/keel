@@ -363,10 +363,17 @@ While a file in `entries/` cannot be opened, put that right before anything else
 what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
 to have none. A `correction` recorded then would void something sound, and nothing undoes it. In
 that time the page prints, for every problem that is repaired by recording something, that the file
-comes first. A damaged file that does not show its code needs the same care, and there the page does
-not say so: its code is listed as one with no entry. Put the file back first. A `correction` that
-names the code would also void the entry once its file is back, and an answer to it would be left
-with no question.
+comes first.
+
+The same holds while the page lists a file that a newer keel may have written. An answer to a
+question in that file is listed too, since this keel cannot read the question. A `correction` would
+void what the owner answered, and it would stay void once the file can be read. So the page prints
+that the file comes first for every problem that another file can cause. Update keel; only when no
+newer one wrote the file is it repaired as a damaged one.
+
+A damaged file that does not show its code needs the same care, but there the page does not say so:
+its code is listed as one with no entry. Put the file back first. A `correction` that names the code
+would also void the entry once its file is back, and an answer to it would be left with no question.
 
 A temporary file is any file whose name starts with a dot, in `entries/` or in the program's
 folder. A code file or a temporary file younger than one minute belongs to a write in progress and
@@ -703,6 +710,8 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `repair_names_nothing_correction` | `` a `correction` voids it; then what it corrected is corrected again, with the same fields and what they name put right `` | the same, for a `correction` that holds the newest fields of an `answer` or a `state` |
 | `repair_name_held_twice_apart` | `` a `correction` with `entry` gives one that is not an answered decision another name `` | in place of `repair_name_held_twice`, for a name that only a series and a decision hold |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
+| `repair_after_newer_keel` | `the file that a newer keel may have written is put right first, and nothing is recorded for this until then` | the same, while a file is listed that a newer keel may have written |
+| `repair_no_program_newer_keel` | `` a newer keel, which may have written its first file; or the program is recorded; when its first file is among the problems, a `correction` then voids that file `` | the same, for a program with no `program` entry the reader accepts |
 | `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id; a problem: a code that is held twice, with its id |
 | `stands` | `How it stands: {text}` | the legend: a series or a decision in full |
 | `stands_open` | `open, first asked {date}.` | how an open decision stands |

@@ -14,16 +14,20 @@ from pathlib import Path
 from types import MappingProxyType
 
 from keel.work_register import (
+    BAD_FIELD,
     CODE_HELD_TWICE,
     CODE_WITHOUT_ENTRY,
     NAME_HELD_TWICE,
     NAMES_NOTHING,
     NO_PROGRAM,
     NONE,
+    NOT_JSON,
     OTHER,
     STRAY_FILE,
     TEMPORARY_FILE,
+    UNKNOWN_FORMAT,
     UNOPENED,
+    WRONG_PLACE,
     Answer,
     Change,
     Correction,
@@ -50,6 +54,8 @@ _CLOSED = ('done', 'dropped')
 
 # The problems the operator repairs on the files; every other repair records an entry.
 _REPAIRED_BY_HAND = (UNOPENED, TEMPORARY_FILE, STRAY_FILE)
+# What is wrong with one file by itself, whatever the others hold.
+_OF_ONE_FILE = (NOT_JSON, UNKNOWN_FORMAT, BAD_FIELD, WRONG_PLACE)
 
 # What ends a sentence, full-width marks included, and what may still follow it.
 _ENDS = ('.', '!', '?', '\u2026', '\u3002', '\uff01', '\uff1f')
@@ -503,17 +509,27 @@ class StatusPage:
         """A problem in one line: its file, code or name, what it is, and its repair."""
         # A file that cannot be opened may hold what another problem lacks: an entry recorded to
         # repair that one would void what is sound.
-        closed = any(item.kind == UNOPENED for item in self.state.problems)
-        waits = closed and problem.kind not in _REPAIRED_BY_HAND
+        listed = {item.kind for item in self.state.problems}
+        closed = UNOPENED in listed and problem.kind not in _REPAIRED_BY_HAND
+        # So may a file of a newer keel, and an answer voided for it is not in force again later.
+        newer = UNKNOWN_FORMAT in listed and problem.kind not in (
+            *_REPAIRED_BY_HAND,
+            *_OF_ONE_FILE,
+        )
+        repair = self._repair(problem)
+        if closed or newer:
+            repair = 'repair_after_opening' if closed else 'repair_after_newer_keel'
+            if problem.kind == NO_PROGRAM and not closed:
+                repair = 'repair_no_program_newer_keel'
         text = self.label(
             'problem',
             # A file name may hold what no line of the page can.
             where=' '.join(problem.where.splitlines()),
             problem=self.label(f'problem_{problem.key}'),
-            repair=self.label('repair_after_opening' if waits else self._repair(problem)),
+            repair=self.label(repair),
         )
         if problem.kind == NAME_HELD_TWICE:
-            return _sentences([text, *self._holders_of_name(problem.where, waits)])
+            return _sentences([text, *self._holders_of_name(problem.where, closed or newer)])
         if problem.kind != CODE_HELD_TWICE:
             return text
         coded = (*self.state.series, *self.state.decisions, *self.state.terms)
