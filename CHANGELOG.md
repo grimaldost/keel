@@ -32,13 +32,13 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   twice and no reader sees half an entry.
 - **`keel status`: the status page of a program** (consumer-affecting). The new command builds one
   Markdown page from a program's entries in the work register: what the program is, what runs now,
-  which decisions wait for the owner and in what order, what changed in the last days, and each
-  problem with its repair. It writes the page as `STATUS.md` and prints it; `--all` prints
-  everything and writes nothing, and with no program it lists what waits in each. Every fixed string
-  of the page is a label the register's rules file can set, and a label with a line break or an
-  unknown placeholder is refused. Exit codes: 0, and 2 when it cannot run. `keel record` renders
-  the page after each entry, prints a decision as the page has it, and ends with the reference
-  line, which names the page.
+  which decisions wait for the owner and in what order, what the owner decided, what changed in the
+  last days, how each code and term stands, and each problem with its repair. It writes the page as
+  `STATUS.md` and prints it; `--all` prints everything and writes nothing, and with no program it
+  lists what waits in each. Every fixed string of the page is a label the register's rules file can
+  set, and a label with a line break or an unknown placeholder is refused. Exit codes: 0, and 2 when
+  it cannot run. `keel record` renders the page after each entry, prints a decision as the page has
+  it, and ends with the reference line, which names the page.
 - **`keel legend`: what a code of a work register stands for** (consumer-affecting). With codes it
   prints each in full, whatever its state, with the ids of its entries; with `--for FILE` it reads
   a text and prints one line for each code the text cites. Exit codes: 0; 1 when the register does

@@ -35,6 +35,9 @@ DEFAULTS: dict[str, int | str] = {
     'page.changed_window_days': 7,
     'page.changed_max_lines': 15,
     'page.full_decisions': 3,
+    'page.decided_max_lines': 10,
+    'page.words_max_chars': 200,
+    'page.codes_max_lines': 40,
     'page.utc_offset': '+00:00',
     'decision.request_max_chars': 900,
 }
@@ -392,6 +395,9 @@ def test_the_rules_file_changes_every_rule_it_sets(tmp_path: Path) -> None:
         'changed_window_days = 14\n'
         'changed_max_lines = 20\n'
         'full_decisions = 1\n'
+        'decided_max_lines = 5\n'
+        'words_max_chars = 80\n'
+        'codes_max_lines = 60\n'
         'utc_offset = "-03:00"\n'
         '\n'
         '[decision]\n'
@@ -403,6 +409,9 @@ def test_the_rules_file_changes_every_rule_it_sets(tmp_path: Path) -> None:
         'page.changed_window_days': 14,
         'page.changed_max_lines': 20,
         'page.full_decisions': 1,
+        'page.decided_max_lines': 5,
+        'page.words_max_chars': 80,
+        'page.codes_max_lines': 60,
         'page.utc_offset': '-03:00',
         'decision.request_max_chars': 1200,
     }
@@ -497,6 +506,9 @@ def test_a_negative_number_and_a_malformed_offset_are_refused_with_the_file_name
         ('page.changed_window_days', '"7"'),
         ('page.changed_max_lines', '[15]'),
         ('page.full_decisions', 'false'),
+        ('page.decided_max_lines', '"10"'),
+        ('page.words_max_chars', 'true'),
+        ('page.codes_max_lines', '4.5'),
         ('page.utc_offset', '0'),
         ('page.labels', '"English"'),
         ('decision.request_max_chars', '"900"'),

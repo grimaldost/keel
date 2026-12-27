@@ -42,6 +42,13 @@ Governed by docs/specs/2026-11-02-parser-rewrite-brief.md.
 
 In full: `keel legend <code>`. To answer, give a session the code and the option; it records your words.
 
+## What you decided
+
+- 2026-12-24 · PARSE-D2 — Name of the package: answered, (a) Keep the name parser.
+  - Your words: Mantém o nome atual, a mudança não traz benefício.
+- 2026-11-06 · PARSE-D1 — Format of the grammar file: answered, (a) Plain text rules: a person reads and edits them.
+  - Your words: Pode ser a opção a, não quero revisar uma tabela à mão.
+
 ## Changed since 2026-12-19
 
 - 2026-12-25 · PARSE-D6 — Name of the test folder: withdrawn. The folder was removed.
@@ -61,3 +68,16 @@ In full: `keel legend <code>`. To answer, give a session the code and the option
 - PARSE-S3 — Emitter: the code emitter for the new tree.
 
 Done: 1. Dropped: 0. `keel status PARSE --all` lists them.
+
+## Codes and terms
+
+- PARSE-S1 — Grammar file: done.
+- PARSE-S2 — Tokenizer: active.
+- PARSE-S3 — Emitter: planned.
+- PARSE-D1 — Format of the grammar file: answered, (a).
+- PARSE-D2 — Name of the package: answered, (a).
+- PARSE-D3 — Which grammar the tokenizer follows: open.
+- PARSE-D4 — Layout of the cache: returned by you, being rewritten.
+- PARSE-D5 — Target of the emitter: open.
+- PARSE-D6 — Name of the test folder: withdrawn. The folder was removed.
+- G-14 — A list takes no trailing comma: Defined in docs/grammar.md.

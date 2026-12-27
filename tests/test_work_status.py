@@ -465,8 +465,10 @@ def test_parser_page_has_its_parts_in_order(root: Path, tmp_path: Path, clock: _
         '### PARSE-D3 — Which grammar the tokenizer follows',
         '### Also open',
         '### Returned by you, being rewritten',
+        '## What you decided',
         '## Changed since 2026-12-19',
         '## Next and closed',
+        '## Codes and terms',
     ]
 
 
@@ -747,6 +749,8 @@ def test_a_large_register_renders_within_its_bounds(root: Path, clock: _Clock) -
 
     page = _render(root)
 
+    # The codes and terms have a limit of their own, and nothing was decided here.
+    page = page[: page.index('## Codes and terms')]
     lines = [line for line in page.splitlines() if line.strip()]
     first = next(index for index, line in enumerate(lines) if re.match(r'#+ .*PARSE-D\d', line))
     assert '12 done' in page

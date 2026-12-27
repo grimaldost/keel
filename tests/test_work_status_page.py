@@ -105,6 +105,11 @@ def _lines(text: str, start: str) -> list[str]:
     return [line for line in text.splitlines() if line.startswith(start)]
 
 
+def _part(text: str, heading: str) -> str:
+    """One part of a page, from its heading to the next of its level."""
+    return text.split(f'## {heading}', 1)[1].split('\n## ', 1)[0]
+
+
 def test_the_fixture_renders_to_the_expected_page() -> None:
     page = StatusPage(fold(FIXTURE / 'PARSE', CLOCK), _rules(full_decisions=1), CLOCK).page()
     assert page.encode('utf-8') == (FIXTURE / 'expected-status.md').read_bytes()
@@ -139,6 +144,11 @@ def _rich_register(root: Path) -> tuple[list[State], State]:
         last = full.add('answer', '2026-12-22', **fields, **text)
     own = full.decision(8)
     full.chosen(own, '2026-12-22', option='other')
+    # Two that stand answered, one of them by none of the options and with its words elsewhere.
+    aside = {'option': 'other', 'text': 'Zown.', 'words_at': 'zocs'}
+    full.add('answer', '2026-12-22', decision=full.decision(9), outcome='chosen', **aside)
+    long = {'option': 'a', 'option_text': 'Zone.', 'words': 'z z'}
+    full.add('answer', '2026-12-22', decision=full.decision(10), outcome='chosen', **long)
     # One code held twice, then a correction of each sort.
     full.decision(3, day='2026-12-22', name='Zother')
     voided = full.add('state', '2026-12-22', series='PARSE-S2', state='done', evidence='zex')
@@ -185,10 +195,14 @@ def _everything(root: Path, labels: Mapping[str, str]) -> str:
     kept = [Problem(UNOPENED, 'entries/20261221T130000000Z-series-0badf00d.json', 'z')]
     for some in ([full, given], [full, replace(given, problems=kept)]):
         found.append(legend_of_text(some, plain, CLOCK, 'Z-1 PARSE-S10').text)
+    held = len(full.series) + len(full.decisions) + len(full.terms) + len(full.unreadable)
     for rules in (
         _rules(full_decisions=1, labels=labels),
         _rules(full_decisions=9, changed_max_lines=5, stale_days=1, labels=labels),
         _rules(changed_max_lines=17, labels=labels),
+        # Each limit passed by one and by several, and words longer than the page prints.
+        _rules(decided_max_lines=1, words_max_chars=1, codes_max_lines=held - 1, labels=labels),
+        _rules(decided_max_lines=0, codes_max_lines=1, labels=labels),
     ):
         page = StatusPage(full, rules, CLOCK)
         found += [page.page(), page.long_form(), page.reference(Path('z'))]
@@ -356,7 +370,8 @@ def test_a_question_that_blocks_only_closed_series_blocks_no_work(
 
 def test_a_decision_in_one_line_carries_the_mark_of_its_age(register: _Register) -> None:
     register.decision(1, day='2026-11-20')
-    (line,) = _lines(register.page(_rules(full_decisions=0)).page(), '- PARSE-D1 ')
+    page = register.page(_rules(full_decisions=0)).page()
+    (line,) = _lines(_part(page, 'Waiting for you'), '- PARSE-D1 ')
     assert ': first asked 2026-11-20. Asked more than 30 days ago. ' in line
 
 
@@ -402,7 +417,7 @@ def test_the_line_of_a_voided_answer_or_state_says_so_at_its_end(register: _Regi
     register.series(2, day='2026-12-19')
     register.add('correction', '2026-12-24', replaces='PARSE-S2', reason='Zis.')
 
-    text = register.page().page()
+    text = _part(register.page().page(), 'Changed since')
 
     later, first = _lines(text, '- 2026-12-21 ')
     assert later.endswith('to none of the options: Zown. Voided later.')
@@ -425,7 +440,7 @@ def test_an_answer_after_a_voided_one_is_no_change_of_answer(register: _Register
     wrong = register.chosen(code, '2026-12-21')
     register.add('correction', '2026-12-22', replaces=wrong, reason='Zis.')
     register.chosen(code, '2026-12-23', option='other')
-    (line,) = _lines(register.page().page(), '- 2026-12-23 ')
+    (line,) = _lines(_part(register.page().page(), 'Changed since'), '- 2026-12-23 ')
     assert line.endswith(': answered, with none of the options: Zown.')
 
 
@@ -583,7 +598,7 @@ def test_a_sentence_after_a_text_with_no_final_period_stands_apart(register: _Re
     register.state('PARSE-S1', 'active', '2026-12-22', note='Zalf done')
     text = register.page(_rules(full_decisions=0)).page()
 
-    (short,) = _lines(text, f'- {code} ')
+    (short,) = _lines(_part(text, 'Waiting for you'), f'- {code} ')
     assert short.endswith(
         ': first asked 2026-11-20. Asked more than 30 days ago. Recommended: (a) Zeep it. '
         'Blocks PARSE-S1 — Zart. Risk while it waits: Zalls break'

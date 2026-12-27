@@ -55,8 +55,8 @@ Two cases that are easy to get wrong:
   Record the state `waiting` only when no work goes on in the series meanwhile, with the code of the
   question as its `evidence`.
 - **An answer that adds a condition or changes an option**, such as "yes, but the parser last". Its
-  option is `other`, with a `text` that says what was decided: the page prints that, and not the
-  owner's words.
+  option is `other`, with a `text` that says what was decided: the page gives that as the decision,
+  and the owner's words under it only when they are short.
 
 ## How
 

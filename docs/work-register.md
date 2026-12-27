@@ -454,20 +454,39 @@ with nothing under it:
    `page.full_decisions` are printed in full and the rest in one line each. The decisions the owner
    returned are listed apart, because they wait for a new text and not for him. A decision first
    asked more than `page.stale_days` days ago is marked in each of these forms.
-5. **Changed**: one line for each entry written in the last `page.changed_window_days` days, today
+5. **What you decided**: the decisions that stand answered, the newest answer first and at most
+   `page.decided_max_lines` of them, with a count of the others. Each has the day of the answer, the
+   option with its text, or the text of an answer with none of the options, and under it the owner's
+   words when they are one line of at most `page.words_max_chars` characters. Longer words are
+   replaced by the command that prints them, and an answer that holds `words_at` gives that place. A
+   withdrawn decision is not here: a session closed it, and the owner did not decide it.
+6. **Changed**: one line for each entry written in the last `page.changed_window_days` days, today
    included, the newest first, and a count of the others. The line of an `answer` or a `state` that
    a later correction voided says so at its end. `term` entries are neither listed nor counted. With
    a window of 0 days only the count is printed.
-6. **Next and closed**: the planned series, and how many are done and dropped.
-7. **Problems**, when there are any, each with its file, code or name and its repair.
+7. **Next and closed**: the planned series, and how many are done and dropped.
+8. **Codes and terms**: each series, decision and `term` of the program with its name and how it
+   stands in a few words, a withdrawn decision with its reason and a term with the document that
+   defines it. A code whose entry cannot be read is there with its file. At most
+   `page.codes_max_lines` are printed, with a count of the others. Closed series and settled
+   decisions are left out first, then terms, planned series, the other series, returned decisions,
+   open decisions and unreadable codes; inside each group, the one recorded first.
+9. **Problems**, when there are any, each with its file, code or name and its repair.
 
 A date on the page is the date of the entry, except in the list of changes, which goes by the day
 of writing and gives the other date after it when they differ. Dates are taken at
 `page.utc_offset`. A line break has no meaning of its own on the page, so it reads the same with or
 without a Markdown viewer.
 
+A tool may copy the page part by part. Each part after the title is one heading of the second level,
+whose text is its label, and any heading inside a part is of a lower level. The order of the parts
+does not change, and a part with nothing to say is absent. No text of an entry is escaped, so a
+`summary` that starts with `#` breaks this.
+
+The page does not say whether an answer was carried out: no entry records that.
+
 `keel status PROGRAM --all` prints a long form and writes nothing: every open decision in full,
-every change, and every series with its state. `keel status` alone prints a few lines for each
+every answered one, every change, every series with its state, and every code and term. `keel status` alone prints a few lines for each
 program: how many series are active, waiting, planned and done, how many decisions wait and, when
 there are any, how many problems there are; then the open decisions, the returned ones, and the
 series that went quiet. A program is only named, in the last line, when it has no active, waiting or
@@ -583,6 +602,9 @@ A rule the file does not set keeps its default:
 | `page.changed_window_days` | `7` | how many days, today included, the change list covers |
 | `page.changed_max_lines` | `15` | the most lines the change list prints before it gives a count |
 | `page.full_decisions` | `3` | how many open decisions the page prints in full; the rest take one line each |
+| `page.decided_max_lines` | `10` | the most answered decisions the page prints before it gives a count |
+| `page.words_max_chars` | `200` | the longest words of the owner the page prints under an answer; with `0` it says nothing about them |
+| `page.codes_max_lines` | `40` | the most codes and terms the page prints before it gives a count |
 | `page.utc_offset` | `+00:00` | the offset from UTC at which the page's dates and its day boundaries are taken |
 | `page.labels` | English | every fixed string of the page and of the legend, by key |
 | `decision.request_max_chars` | `900` | the most characters a decision's text may hold, its `terms` included |
@@ -677,12 +699,16 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `asked_as` | `first asked {date}, as {label} of {document}.` | its date and its `cites` |
 | `returned_on` | `returned {date}.` | a returned decision |
 | `how_to_answer` | `` In full: `keel legend <code>`. To answer, give a session the code and the option; it records your words. `` | the paragraph under the decisions |
-| `change` | `{date} · {subject}: {what}` | a line of the change list |
+| `heading_decided` | `What you decided` | the heading of the answered decisions |
+| `more_decided_one` | `{count} more that you decided` | the answered decisions that `page.decided_max_lines` leaves out |
+| `more_decided_many` | `{count} more that you decided` | the same |
+| `your_words_long` | `` Your words are longer than fits here: `keel legend {code}`. `` | under an answer, in the place of words that are too long or take several lines |
+| `change` | `{date} · {subject}: {what}` | a line of the change list, and one of the answered decisions |
 | `change_program` | `program opened.` | what happened, for each kind of entry; a note or a reason follows |
 | `change_series` | `series opened.` | the same |
 | `change_decision` | `asked.` | the same |
 | `change_state` | `{state} ({evidence}).` | the same |
-| `state_planned` | `planned` | the state in that line |
+| `state_planned` | `planned` | the state in a line of the change list, and in the line of a series among the codes |
 | `state_active` | `active` | the same |
 | `state_waiting` | `waiting` | the same |
 | `state_done` | `done` | the same |
@@ -703,8 +729,15 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `unlisted_many` | `{count} more changes in these days` | the same |
 | `earlier_one` | `{count} earlier change` | the changes before the window |
 | `earlier_many` | `{count} earlier changes` | the same |
-| `other_changes` | `` {counts}: `{command}`. `` | the paragraph that gives both counts |
+| `other_changes` | `` {counts}: `{command}`. `` | the paragraph that counts what a list leaves out: the changes, the answered decisions, or the codes and terms |
 | `closed` | `` Done: {done}. Dropped: {dropped}. `{command}` lists them. `` | the paragraph under the planned series |
+| `heading_codes` | `Codes and terms` | the heading of the codes |
+| `code_open` | `open` | how an open decision stands |
+| `code_returned` | `returned by you, being rewritten` | how a returned one stands |
+| `code_answered` | `answered, ({option})` | how an answered one stands |
+| `code_answered_other` | `answered, with none of the options` | the same, when the owner chose none of them |
+| `more_codes_one` | `{count} more code or term` | what `page.codes_max_lines` leaves out |
+| `more_codes_many` | `{count} more codes and terms` | the same |
 | `problem` | `` `{where}`: {problem}. Repair: {repair}. `` | a line of the problems |
 | `held_by` | `Held by {ids}.` | after a code held by two entries: their ids and names; after a name held by two series or decisions: their codes, with the id of a code that is held twice |
 | `name_repeated` | `The repeated one, when they record the same thing: {codes}.` | after them, the ones to take back in that case |
@@ -720,7 +753,7 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id; a problem: a code that is held twice, with its id |
 | `stands` | `How it stands: {text}` | the legend: a series or a decision in full |
 | `stands_open` | `open, first asked {date}.` | how an open decision stands |
-| `your_words` | `Your words: {words}` | the `words` of an answer |
+| `your_words` | `Your words: {words}` | the `words` of an answer, in the legend and under a line of the answered decisions |
 | `your_words_at` | `Your words are in {place}.` | its `words_at` |
 | `spec` | `Spec: {document}.` | the `spec` of a series |
 | `defined_in` | `Defined in {document}.` | the `where` of a term |
