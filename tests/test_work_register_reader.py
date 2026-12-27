@@ -246,7 +246,7 @@ def test_the_date_of_an_entry_is_taken_at_the_offset_given(tmp_path):
         ),
         (
             json.dumps({**_late('state', 1, **WAITING), 'a\nb' * 99: 1}).encode('utf-8'),
-            work_register.BAD_FIELD,
+            work_register.UNKNOWN_FORMAT,
         ),
     ],
     ids=['a field written twice', 'nested too deep', 'half a character', 'a name of many lines'],
