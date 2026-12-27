@@ -142,6 +142,7 @@ UNKNOWN_FORMAT = 'a `schema` or a `kind` this keel does not know'
 BAD_FIELD = 'a missing, unknown, over-long or multi-line field, or a value the format does not take'
 WRONG_PLACE = 'an `id` that differs from the file name, or a `program` that differs from the folder'
 CODE_HELD_TWICE = 'a code held by two entries'
+NAME_HELD_TWICE = 'a name held by two series or decisions'
 NAMES_NOTHING = 'an entry that names a series, a decision, an option or an entry the state lacks'
 ANSWERED_REWRITTEN = (
     'a `correction` with `entry` written while the latest answer of the decision it names was '
@@ -167,6 +168,12 @@ PROBLEMS: dict[str, ProblemKind] = {
         'a `correction` voids one of them, named by its id; a series or a decision is then '
         'recorded again and takes a new code',
     ),
+    NAME_HELD_TWICE: ProblemKind(
+        'name_held_twice',
+        'when both record the same thing, a `correction` voids one, never the one that holds the '
+        "owner's answer; otherwise a `correction` with `entry` gives one that is not an answered "
+        'decision another name',
+    ),
     NAMES_NOTHING: ProblemKind(
         'names_nothing', 'a `correction` voids it, also when it is itself a `correction`'
     ),
@@ -190,11 +197,12 @@ _PROBLEM_ORDER = {kind: rank for rank, kind in enumerate(PROBLEMS)}
 class Problem:
     """One thing the reader could not place, with the file or code it is about.
 
-    `kind` is a key of `PROBLEMS`. `where` is a code, the program's folder name, or a file's path
-    under the program's folder, written with `/` on every system. `detail` says what was found.
-    `about` holds what is wrong there when that can be more than one thing: what the state lacks,
-    or the ids that hold a code. The problem is larger once the set has a new member. `corrects` is
-    the entry in place whose newest fields a listed correction holds, None for any other problem.
+    `kind` is a key of `PROBLEMS`. `where` is a code, a name that two hold, the program's folder
+    name, or a file's path under the program's folder, written with `/` on every system. `detail`
+    says what was found. `about` holds what is wrong there when that can be more than one thing:
+    what the state lacks, or the ids that hold a code or a name. The problem is larger once the set
+    has a new member. `corrects` is the entry in place whose newest fields a listed correction
+    holds, None for any other problem.
     """
 
     kind: str
@@ -869,6 +877,16 @@ class Decision(Recorded):
         return latest.text if latest.option == OTHER else latest.option_text
 
 
+def names_held(
+    series: Iterable[Series], decisions: Iterable[Decision]
+) -> dict[str, list[Series | Decision]]:
+    """Each name in use with what holds it; that of a withdrawn decision is free."""
+    found: dict[str, list[Series | Decision]] = {}
+    for item in (*series, *(item for item in decisions if item.standing != 'withdrawn')):
+        found.setdefault(item.name, []).append(item)
+    return found
+
+
 @dataclass(frozen=True, kw_only=True)
 class Term(Recorded):
     code: str
@@ -1406,6 +1424,13 @@ class _Fold:
         items = [built[kept.entry.id] for kept in placed]
         series = [item for item in items if isinstance(item, Series)]
         decisions = [item for item in items if isinstance(item, Decision)]
+        for name, held in names_held(series, decisions).items():
+            # An answered decision keeps its name: no correction rewrites it.
+            fixed = [isinstance(item, Decision) and item.standing == 'answered' for item in held]
+            if len(held) > 1 and not all(fixed):
+                detail = f'held by {" and ".join(f"`{item.code}`" for item in held)}'
+                about = frozenset(item.id for item in held)
+                problems.append(Problem(NAME_HELD_TWICE, name, detail, about))
         return State(
             prefix=self.folder.program,
             program=next((item for item in items if isinstance(item, Program)), None),

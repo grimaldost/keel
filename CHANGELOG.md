@@ -51,6 +51,10 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   answer or undoes a correction, and the page and the legend follow the id. A code that two entries
   hold is now refused with exit 1 in each field, with both ids named; `decision`, `series` and
   `blocks` take an id, as `replaces` does.
+- **A name that two series or decisions of a work register hold is a problem** (consumer-affecting).
+  Two sessions that record one name at the same moment both succeed, and nothing listed it. The page
+  now lists the name with the codes that hold it and the repair, and says which of them the owner had
+  returned. It refuses no entry by itself.
 
 ### Fixed
 

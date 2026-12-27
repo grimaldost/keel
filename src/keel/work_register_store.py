@@ -29,6 +29,7 @@ from keel.work_register import (
     COMMON_FIELDS,
     IN_PROGRESS_SECONDS,
     KINDS,
+    NAME_HELD_TWICE,
     NAMES_NOTHING,
     NO_PROGRAM,
     OTHER,
@@ -46,6 +47,7 @@ from keel.work_register import (
     make_code,
     make_id,
     name_entries,
+    names_held,
     options_answered,
     parse_code,
     read_folder,
@@ -178,6 +180,8 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         # The problems, each kind by its key
         'problem': '`{where}`: {problem}. Repair: {repair}.',
         'held_by': 'Held by {ids}.',
+        'name_of_returned': 'Returned by you: {codes}; a new name there comes together with a new '
+        'text.',
         **{f'problem_{kind.key}': text for text, kind in PROBLEMS.items()},
         **{f'repair_{kind.key}': kind.repair for kind in PROBLEMS.values()},
         # In the place of `repair_names_nothing`, which is for a correction: for a question that is
@@ -793,9 +797,8 @@ def _check_rules(
             )
             raise _refused(kind, [defect], fix)
     if kind in ('series', 'decision'):
-        for item in (*state.series, *state.decisions):
-            withdrawn = getattr(item, 'standing', None) == 'withdrawn'
-            if item.name == values['name'] and item.id != own and not withdrawn:
+        for item in names_held(state.series, state.decisions).get(values['name'], ()):
+            if item.id != own:
                 defect = f'`{item.name}` is already the name of {item.code}'
                 fix = f'choose another name, or record what is new about {item.code} itself'
                 raise _refused(kind, [defect], fix)
@@ -838,7 +841,11 @@ _FOLD_FIXES: Mapping[str, str] = MappingProxyType(
 
 
 def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: datetime) -> None:
-    """Refuse an entry that would add a problem to the program, or make one it has larger."""
+    """Refuse an entry that would add a problem to the program, or make one it has larger.
+
+    A name held twice refuses none. An entry that writes a name in use was refused before; one that
+    brings a name back in another way, as an answer to a withdrawn question does, weighs more.
+    """
     name = f'{entry["id"]}.json'
     after = fold_folder(folder.with_entry(name, _encoded(entry)), clock)
     # The words of a problem may change with an entry that leaves it there or makes it smaller.
@@ -846,7 +853,8 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
     added = [
         item
         for item in after.problems
-        if (item.kind, item.where) not in known or item.about - known[item.kind, item.where]
+        if item.kind != NAME_HELD_TWICE
+        and ((item.kind, item.where) not in known or item.about - known[item.kind, item.where])
     ]
     if not added:
         return

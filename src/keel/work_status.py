@@ -16,6 +16,7 @@ from types import MappingProxyType
 from keel.work_register import (
     CODE_HELD_TWICE,
     CODE_WITHOUT_ENTRY,
+    NAME_HELD_TWICE,
     NAMES_NOTHING,
     NO_PROGRAM,
     NONE,
@@ -36,6 +37,7 @@ from keel.work_register import (
     Term,
     Unreadable,
     Voided,
+    names_held,
     parse_code,
 )
 from keel.work_register_store import PAGE_FILE, Rules
@@ -497,7 +499,7 @@ class StatusPage:
         return self._part('heading_problems', _items(lines))
 
     def problem(self, problem: Problem) -> str:
-        """A problem in one line: its file or code, what it is, and its repair."""
+        """A problem in one line: its file, code or name, what it is, and its repair."""
         # A file that cannot be opened may hold what another problem lacks: an entry recorded to
         # repair that one would void what is sound.
         closed = any(item.kind == UNOPENED for item in self.state.problems)
@@ -509,12 +511,32 @@ class StatusPage:
             problem=self.label(f'problem_{problem.key}'),
             repair=self.label('repair_after_opening' if waits else self._repair(problem)),
         )
+        if problem.kind == NAME_HELD_TWICE:
+            return _sentences([text, *self._holders_of_name(problem.where, waits)])
         if problem.kind != CODE_HELD_TWICE:
             return text
         coded = (*self.state.series, *self.state.decisions, *self.state.terms)
         held = [item for item in coded if item.code == problem.where]
         ids = self._joined(self.named(f'`{item.id}`', item.name) for item in held)
         return f'{text} {self.label("held_by", ids=ids)}'
+
+    def _holders_of_name(self, name: str, waits: bool) -> list[str]:
+        """The codes that hold a name, and those of the questions whose new name needs a new text.
+
+        `waits` says that nothing is recorded yet, so nothing is said of a new name.
+        """
+        held = names_held(self.state.series, self.state.decisions).get(name, [])
+        codes = {
+            item.id: self.label('with_ids', text=item.code, ids=f'`{item.id}`')
+            if item.code_held_twice
+            else item.code
+            for item in held
+        }
+        returned = [codes[item.id] for item in self.returned if item.id in codes]
+        lines = [self.label('held_by', ids=self._joined(codes.values()))]
+        if returned and not waits:
+            lines.append(self.label('name_of_returned', codes=self._joined(returned)))
+        return lines
 
     def _repair(self, problem: Problem) -> str:
         """The key of the repair of a problem.
