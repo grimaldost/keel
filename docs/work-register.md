@@ -503,11 +503,13 @@ that never changes and that a Markdown viewer does not show:
 | `every-series`, `every-change` | in the long form, in the place of `now` and `changed` |
 
 Find a part by its marker: a whole line that has a line starting with `## ` right after it. The part
-goes on to the line before the next marker, or to the end. Neither a text of an entry nor a file
-name can make such a pair, so a field that looks like a marker or a heading is text of the part it
-stands in. The parts keep the order of this table, and one with nothing to say is absent. These
-names are part of the page's format: a later keel may add a part with a new name, and never renames
-or reuses one.
+goes on to the line before the next marker, or to the end of `STATUS.md`; in printed output the
+reference line, the last paragraph, is in no part. The title and its list are the lines before the
+first marker. Neither a text of an entry nor a file name can make such a pair, so a field that looks
+like a marker or a heading is text of the part it stands in. The parts keep the order of this table,
+and one with nothing to say is absent. These names are part of the page's format: a later keel may
+add a part with a new name, in lower-case letters and hyphens, and never renames or reuses one. Pass
+over a name you do not know.
 
 The page does not say whether an answer was carried out: no entry records that.
 
