@@ -472,7 +472,22 @@ def test_the_id_of_an_entry_with_another_code_names_nothing(
     assert 'voided' not in _legend(series)
 
 
-@pytest.mark.parametrize('place', ['option', 'entry of a correction'])
+def test_the_id_of_a_damaged_entry_with_another_code_hides_nothing(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    first = disk.decision('2026-12-20T09:00', 'Place of the cache')
+    second = disk.decision('2026-12-20T10:00', 'Name of the package')
+    meant = _held(register, second)
+    fields = {'replaces': first, 'reason': 'Not needed.', 'refers_to': {first: meant}}
+    void = disk.add('correction', '2026-12-21T09:00', **fields)
+    path = register.entries / f'{meant}.json'
+    path.write_bytes(path.read_bytes().replace(b'"Name of the package"', b'""'))
+
+    assert set(_problems(_render(register.root))) == {void, meant}
+
+
+@pytest.mark.parametrize('place', ['option', 'entry of a correction', 'a code it names'])
 def test_an_unknown_field_is_said_to_come_from_a_newer_keel(
     register: Register, clock: _Clock, place: str
 ) -> None:
@@ -491,6 +506,16 @@ def test_an_unknown_field_is_said_to_come_from_a_newer_keel(
             replaces=code,
             reason='Clearer.',
             entry={'name': 'Place of the cache', **asked},
+        )
+    if place == 'a code it names':
+        series = disk.series('2026-12-20T10:00', 'Tokenizer')
+        listed = disk.add(
+            'correction',
+            '2026-12-21T10:00',
+            replaces=code,
+            reason='Clearer.',
+            entry={'name': 'Place of the cache', **_question(), 'follows': series},
+            refers_to={code: _held(register, code), series: _held(register, series)},
         )
 
     repair = _problems(_render(register.root))[listed]

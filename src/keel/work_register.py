@@ -451,6 +451,10 @@ def _defects(kind: str, table: Mapping[str, Field], values: Mapping[str, Any]) -
     return found
 
 
+# Every field the `entry` of a correction can hold, of whatever kind the corrected entry is.
+_REWRITABLE = frozenset(('happened_on', *(name for table in KINDS.values() for name in table)))
+
+
 def entry_defects(entry: Mapping[str, Any]) -> list[str]:
     """Every way one whole entry of a known kind breaks the format, in words; empty when none.
 
@@ -460,12 +464,15 @@ def entry_defects(entry: Mapping[str, Any]) -> list[str]:
     kind = entry['kind']
     found = _defects(kind, {**COMMON_FIELDS, **KINDS[kind]}, entry)
     if not found:
-        named = {*_names_in(entry), *_names_in(entry.get('entry', {}))}
-        found += [
-            f'`refers_to` has a line for {_quoted(code)}, which the entry does not name'
-            for code in entry.get('refers_to', {})
-            if code not in named
-        ]
+        rewritten = entry.get('entry', {})
+        named = {*_names_in(entry), *_names_in(rewritten)}
+        # A field a later keel added to what is corrected may be what names the code.
+        if _REWRITABLE.issuperset(rewritten):
+            found += [
+                f'`refers_to` has a line for {_quoted(code)}, which the entry does not name'
+                for code in entry.get('refers_to', {})
+                if code not in named
+            ]
     entry_id, code, program = entry.get('id'), entry.get('code'), entry.get('program')
     if isinstance(entry_id, str):
         match = _ID.fullmatch(entry_id)
@@ -1348,6 +1355,9 @@ class _Fold:
         """
         took_it = meant < entry.id and '-correction-' not in meant
         if not took_it or meant in self.readable or meant in self.voided_unread:
+            return False
+        shown = {file.code for file in self.left_out if self.own_id[file.name] == meant}
+        if shown - {None, entry.fields['replaces']}:
             return False
         self.left_out = [file for file in self.left_out if self.own_id[file.name] != meant]
         self.voided_unread.add(meant)
