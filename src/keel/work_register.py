@@ -138,8 +138,8 @@ _PUT_THE_FILE_BACK = (
 
 UNOPENED = 'a file in `entries/` that cannot be opened'
 NOT_JSON = 'a file that is not UTF-8 or not valid JSON'
-UNKNOWN_FORMAT = 'a `schema` or a `kind` this keel does not know'
-BAD_FIELD = 'a missing, unknown, over-long or multi-line field, or a value the format does not take'
+UNKNOWN_FORMAT = 'a `schema`, a `kind` or a field this keel does not know'
+BAD_FIELD = 'a missing, over-long or multi-line field, or a value the format does not take'
 WRONG_PLACE = 'an `id` that differs from the file name, or a `program` that differs from the folder'
 CODE_HELD_TWICE = 'a code held by two entries'
 NAME_HELD_TWICE = 'a name held by two series or decisions'
@@ -170,9 +170,10 @@ PROBLEMS: dict[str, ProblemKind] = {
     ),
     NAME_HELD_TWICE: ProblemKind(
         'name_held_twice',
-        'when both record the same thing, a `correction` voids one, never the one that holds the '
-        "owner's answer; otherwise a `correction` with `entry` gives one that is not an answered "
-        'decision another name',
+        'when they record the same thing, the repeated one is taken back: a decision by an '
+        '`answer` with `withdrawn`, a series by a `state` with `dropped`, and a question that '
+        'blocks that series is corrected to block the other; otherwise a `correction` with '
+        '`entry` gives one that is not an answered decision another name',
     ),
     NAMES_NOTHING: ProblemKind(
         'names_nothing', 'a `correction` voids it, also when it is itself a `correction`'
@@ -195,7 +196,7 @@ _PROBLEM_ORDER = {kind: rank for rank, kind in enumerate(PROBLEMS)}
 
 @dataclass(frozen=True)
 class Problem:
-    """One thing the reader could not place, with the file or code it is about.
+    """One thing the reader could not place, with the file, code or name it is about.
 
     `kind` is a key of `PROBLEMS`. `where` is a code, a name that two hold, the program's folder
     name, or a file's path under the program's folder, written with `/` on every system. `detail`
@@ -354,12 +355,21 @@ def _value_defects(name: str, spec: Field, value: object) -> Iterator[str]:
                 yield f'`{where}` must be an object'
 
 
+_UNKNOWN_FIELD = 'is not a field the format has here'
+
+
+def _kind_of_defects(defects: Iterable[str]) -> str:
+    """The kind of problem these defects are; a field a later keel added is no damage."""
+    unknown = any(defect.endswith(_UNKNOWN_FIELD) for defect in defects)
+    return UNKNOWN_FORMAT if unknown else BAD_FIELD
+
+
 def _table_defects(
     table: Mapping[str, Field], values: Mapping[str, Any], where: str = ''
 ) -> Iterator[str]:
     for name in values:
         if name not in table:
-            yield f'{_quoted(where + name)} is not a field the format has here'
+            yield f'{_quoted(where + name)} {_UNKNOWN_FIELD}'
     for name, spec in table.items():
         if name in values:
             yield from _value_defects(where + name, spec, values[name])
@@ -621,7 +631,7 @@ def read_entry(program: str, name: str, raw: bytes) -> EntryFile:
     defects = entry_defects(found)
     written = written_at(found['id']) if not defects else None
     if written is None:
-        return left_out(BAD_FIELD, '; '.join(defects))
+        return left_out(_kind_of_defects(defects), '; '.join(defects))
     return EntryFile(
         name,
         Entry(
@@ -880,10 +890,27 @@ class Decision(Recorded):
 def names_held(
     series: Iterable[Series], decisions: Iterable[Decision]
 ) -> dict[str, list[Series | Decision]]:
-    """Each name in use with what holds it; that of a withdrawn decision is free."""
+    """Each name in use with what holds it; what was dropped or withdrawn leaves its name free."""
+    in_use = [item for item in series if item.state != 'dropped']
     found: dict[str, list[Series | Decision]] = {}
-    for item in (*series, *(item for item in decisions if item.standing != 'withdrawn')):
+    for item in (*in_use, *(item for item in decisions if item.standing != 'withdrawn')):
         found.setdefault(item.name, []).append(item)
+    return found
+
+
+def repeated(held: Iterable[Series | Decision]) -> list[Series | Decision]:
+    """Those to take back when what holds one name records one thing more than once.
+
+    A decision with the owner's choice stays, and else the one with the lowest code, so that two
+    sessions that read the same entries take back the same one. A series and a decision are never
+    one thing.
+    """
+    found: list[Series | Decision] = []
+    for sort in (Series, Decision):
+        alike = [item for item in held if isinstance(item, sort)]
+        alike.sort(key=lambda item: (_code_order(item.code), item.id))
+        chosen = [item for item in alike if isinstance(item, Decision) and item.chosen]
+        found += [item for item in alike if item not in (chosen or alike[:1])]
     return found
 
 
@@ -1076,13 +1103,21 @@ class _Fold:
         ties = self.belongs[since] = {}
         for code in codes:
             if code in refers_to:
-                kept = self.kept.get(refers_to[code])
+                kept = self._given(refers_to[code], code)
                 of_the_kind = kept if kept and kept.entry.kind == held_by else None
                 ties[code] = _Tie(of_the_kind, refers_to[code])
             else:
                 ties[code] = earlier.get(code) or _Tie(self._first(code, held_by))
 
     # What an entry names
+
+    def _given(self, entry_id: str, code: str) -> _Kept | None:
+        """The entry of the id `refers_to` gives a code; None when it does not hold that code."""
+        kept = self.kept.get(entry_id)
+        if kept is None:
+            return None
+        held = self.folder.program if kept.entry.kind == 'program' else kept.now.get('code')
+        return kept if held == code else None
 
     def _holders(self, code: str) -> list[_Kept]:
         return [kept for kept in self.by_code.get(code, ()) if not kept.voided]
@@ -1214,7 +1249,7 @@ class _Fold:
     def _correct(self, entry: Entry) -> None:
         replaces, rewritten = entry.fields['replaces'], entry.fields.get('entry')
         if replaces in entry.refers_to:
-            kept = self.kept.get(entry.refers_to[replaces])
+            kept = self._given(entry.refers_to[replaces], replaces)
             named, several = ([kept] if kept and not kept.voided else []), False
         else:
             named = self.named(replaces)
@@ -1334,7 +1369,8 @@ class _Fold:
         if not defects and kind == 'term' and fields['code'] != kept.now['code']:
             defects = [f'`code` is not {_quoted(kept.now["code"])}, the one the term has']
         if defects:
-            self._refuse(entry, BAD_FIELD, f'in `entry`: {"; ".join(defects)}')
+            detail = f'in `entry`: {"; ".join(defects)}'
+            self._refuse(entry, _kind_of_defects(defects), detail)
             return
         if kind == 'decision':
             answers = self._answers_of(kept)
@@ -1597,7 +1633,10 @@ def name_entries(folder: Folder, kind: str, fields: Mapping[str, Any], since: st
             held = ', '.join(f'`{entry_id}`{named}' for entry_id, named in ids.items())
             found.unclear.append(f'{count} entries hold {_quoted(name)}: {held}')
         elif ids and found.refers_to.setdefault(code, *ids) not in ids:
-            found.unclear.append(f'two series that hold {_quoted(code)} are named in one entry')
+            found.unclear.append(
+                f'two series that hold {_quoted(code)} are named, and an entry takes only one '
+                'of them until each has a code of its own'
+            )
         return code
 
     def code_of(name: object, held_by: str, earlier: Mapping[str, _Tie]) -> object:

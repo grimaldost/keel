@@ -53,8 +53,9 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `blocks` take an id, as `replaces` does.
 - **A name that two series or decisions of a work register hold is a problem** (consumer-affecting).
   Two sessions that record one name at the same moment both succeed, and nothing listed it. The page
-  now lists the name with the codes that hold it and the repair, and says which of them the owner had
-  returned. It refuses no entry by itself.
+  now lists the name with the codes that hold it, says which one to take back when they record the
+  same thing, and which of them the owner had returned. It refuses no entry by itself. The name of a
+  dropped series is free again, as that of a withdrawn decision was.
 - **A second skill in the plugin, `work-register`.** It tells a session who records what in the
   work register and when, and asks for nothing where the machine has no register.
   `apply-method` points at it, and `docs/work-register.md` now says that a technical choice whose

@@ -180,6 +180,7 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         # The problems, each kind by its key
         'problem': '`{where}`: {problem}. Repair: {repair}.',
         'held_by': 'Held by {ids}.',
+        'name_repeated': 'The repeated one, when they record the same thing: {codes}.',
         'name_of_returned': 'Returned by you: {codes}; a new name there comes together with a new '
         'text.',
         **{f'problem_{kind.key}': text for text, kind in PROBLEMS.items()},
@@ -195,6 +196,9 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         'with the fields of its last `correction` when it has one',
         'repair_names_nothing_correction': 'a `correction` voids it; then what it corrected is '
         'corrected again, with the same fields and what they name put right',
+        # In the place of `repair_name_held_twice`, for a series and a decision with one name
+        'repair_name_held_twice_apart': 'a `correction` with `entry` gives one that is not an '
+        'answered decision another name',
         # In the place of a repair that records something, while a file cannot be opened
         'repair_after_opening': 'the file that cannot be opened is put right first, and nothing is '
         'recorded for this until then',
@@ -881,7 +885,11 @@ def _check_fold(folder: Folder, state: State, entry: Mapping[str, Any], clock: d
                 'wait for an answer again'
             )
         else:
-            fix = 'record a `correction` of each entry listed above first, since it names this one'
+            fix = (
+                'when this one repeats another, take it back instead: a decision by an `answer` '
+                'with `withdrawn`, a series by a `state` with `dropped`; to void it, record a '
+                '`correction` of each entry listed above first, since it names this one'
+            )
             if any('-correction-' in item.where for item in added):
                 fix += (
                     '; for the file of a `correction`, a `correction` of the question it rewrote, '
