@@ -801,8 +801,10 @@ def _check_rules(
             )
             raise _refused(kind, [defect], fix)
     if kind in ('series', 'decision'):
+        # A correction that keeps the name its entry has brings no new clash.
+        mine = {item.name for item in (*state.series, *state.decisions) if item.id == own}
         for item in names_held(state.series, state.decisions).get(values['name'], ()):
-            if item.id != own:
+            if item.id != own and values['name'] not in mine:
                 defect = f'`{item.name}` is already the name of {item.code}'
                 fix = f'choose another name, or record what is new about {item.code} itself'
                 raise _refused(kind, [defect], fix)

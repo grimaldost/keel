@@ -187,7 +187,8 @@ checked only here:
   terms, options, the reason of its recommendation, its risk and `if_it_waits`, added up.
 - The name of a series or a decision is not that of another series, or of another decision of the
   program. The names of voided entries, of dropped series and of withdrawn decisions are free. A
-  name that two hold all the same is listed when the entries are read.
+  `correction` may keep the name its entry has. A name that two hold all the same is listed when the
+  entries are read.
 - A `state` entry that repeats the current state has a `note`. A series with no `state` entry is
   `planned`.
 - The code of a `term` does not have the shape of the register's own codes, and is not the prefix of
@@ -313,7 +314,7 @@ code.
 | a missing, over-long or multi-line field, or a value the format does not take | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | a code held by two entries | keeps both, marked, each with its id | a `correction` voids one of them, named by its id; a series or a decision is then recorded again and takes a new code |
-| a name held by two series or decisions | keeps each; the code tells them apart | when they record the same thing, the repeated one is taken back: a decision by an `answer` with `withdrawn`, a series by a `state` with `dropped`, and a question that blocks that series is corrected to block the other; otherwise a `correction` with `entry` gives one that is not an answered decision another name |
+| a name held by two series or decisions | keeps each; the code tells them apart | when they record the same thing, the repeated one is taken back: a decision by an `answer` with `withdrawn`, a series by a `state` with `dropped`, and an open question that blocks that series is corrected to block the other; otherwise a `correction` with `entry` gives one that is not an answered decision another name |
 | an entry that names a series, a decision, an option or an entry the state lacks | keeps it out of its place; a decision stays among the decisions, without the series it cannot block | a `correction` voids it, also when it is itself a `correction` |
 | a `correction` with `entry` written while the latest answer of the decision it names was `chosen` | keeps the decision as it was answered | a `correction` voids it |
 | a second `program` entry | keeps the first | a `correction` voids the second |
@@ -349,16 +350,17 @@ with one name are not listed, because no `correction` rewrites them.
 
 When they record the same thing, the page says which are the repeated ones: all but the decision the
 owner answered, or but the one with the lowest number when he answered none. Two sessions that read
-the page so take back the same one. A repeated question gets an `answer` with `withdrawn`, whose
-`reason` names the other, and the owner's words stay in its history. A repeated series gets a
-`state` with `dropped`, whose `note` names the other; each open question that blocks it first gets a
-`correction` with `entry` that names the other in `blocks`, and what was done in it is recorded as a
-`state` of the other. Do not void it: that asks for its answers and states to be voided too.
+the page so take back the same one. Read it again just before you do, since an answer may have come
+meanwhile. A repeated question gets an `answer` with `withdrawn`, whose `reason` names the other,
+and the owner's words stay in its history. A repeated series gets a `state` with `dropped`, whose
+`note` names the other and whose `evidence` can be its code; each open question that blocks it first
+gets a `correction` with `entry` that names the other in `blocks`, a returned one gets it together
+with its new text, and what was done in it is recorded as a `state` of the other. Do not void it:
+that asks for its answers and states to be voided too.
 
 When they are not the same thing, one takes another name. A decision the owner returned opens again
 with any new `entry`, so give it a new name only together with its new text; the page says of which
-one that holds. When the same question is in another line of the problems, for a series it blocks,
-one `correction` puts right both the name and `blocks`.
+one that holds. Any other `correction` of an entry may keep the name it has.
 
 While a file in `entries/` cannot be opened, put that right before anything else. The file may hold
 what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
