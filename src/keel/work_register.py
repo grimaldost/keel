@@ -170,9 +170,10 @@ PROBLEMS: dict[str, ProblemKind] = {
     ),
     NAME_HELD_TWICE: ProblemKind(
         'name_held_twice',
-        'when both record the same thing, a `correction` voids one, never the one that holds the '
-        "owner's answer; otherwise a `correction` with `entry` gives one that is not an answered "
-        'decision another name',
+        'when they record the same thing, the repeated one is taken back: a decision by an '
+        '`answer` with `withdrawn`, a series by a `state` with `dropped`, and a question that '
+        'blocks that series is corrected to block the other; otherwise a `correction` with '
+        '`entry` gives one that is not an answered decision another name',
     ),
     NAMES_NOTHING: ProblemKind(
         'names_nothing', 'a `correction` voids it, also when it is itself a `correction`'
@@ -195,7 +196,7 @@ _PROBLEM_ORDER = {kind: rank for rank, kind in enumerate(PROBLEMS)}
 
 @dataclass(frozen=True)
 class Problem:
-    """One thing the reader could not place, with the file or code it is about.
+    """One thing the reader could not place, with the file, code or name it is about.
 
     `kind` is a key of `PROBLEMS`. `where` is a code, a name that two hold, the program's folder
     name, or a file's path under the program's folder, written with `/` on every system. `detail`
@@ -889,10 +890,27 @@ class Decision(Recorded):
 def names_held(
     series: Iterable[Series], decisions: Iterable[Decision]
 ) -> dict[str, list[Series | Decision]]:
-    """Each name in use with what holds it; that of a withdrawn decision is free."""
+    """Each name in use with what holds it; what was dropped or withdrawn leaves its name free."""
+    in_use = [item for item in series if item.state != 'dropped']
     found: dict[str, list[Series | Decision]] = {}
-    for item in (*series, *(item for item in decisions if item.standing != 'withdrawn')):
+    for item in (*in_use, *(item for item in decisions if item.standing != 'withdrawn')):
         found.setdefault(item.name, []).append(item)
+    return found
+
+
+def repeated(held: Iterable[Series | Decision]) -> list[Series | Decision]:
+    """Those to take back when what holds one name records one thing more than once.
+
+    A decision with the owner's choice stays, and else the one with the lowest code, so that two
+    sessions that read the same entries take back the same one. A series and a decision are never
+    one thing.
+    """
+    found: list[Series | Decision] = []
+    for sort in (Series, Decision):
+        alike = [item for item in held if isinstance(item, sort)]
+        alike.sort(key=lambda item: (_code_order(item.code), item.id))
+        chosen = [item for item in alike if isinstance(item, Decision) and item.chosen]
+        found += [item for item in alike if item not in (chosen or alike[:1])]
     return found
 
 

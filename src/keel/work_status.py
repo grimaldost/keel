@@ -39,6 +39,7 @@ from keel.work_register import (
     Voided,
     names_held,
     parse_code,
+    repeated,
 )
 from keel.work_register_store import PAGE_FILE, Rules
 
@@ -521,11 +522,12 @@ class StatusPage:
         return f'{text} {self.label("held_by", ids=ids)}'
 
     def _holders_of_name(self, name: str, waits: bool) -> list[str]:
-        """The codes that hold a name, and those of the questions whose new name needs a new text.
+        """The codes that hold a name, which of them to take back when they record one thing, and
+        those of the questions whose new name needs a new text.
 
-        `waits` says that nothing is recorded yet, so nothing is said of a new name.
+        `waits` says that nothing is recorded yet, so only the codes are given.
         """
-        held = names_held(self.state.series, self.state.decisions).get(name, [])
+        held = self._held(name)
         codes = {
             item.id: self.label('with_ids', text=item.code, ids=f'`{item.id}`')
             if item.code_held_twice
@@ -534,9 +536,16 @@ class StatusPage:
         }
         returned = [codes[item.id] for item in self.returned if item.id in codes]
         lines = [self.label('held_by', ids=self._joined(codes.values()))]
-        if returned and not waits:
+        if waits:
+            return lines
+        if again := [codes[item.id] for item in repeated(held)]:
+            lines.append(self.label('name_repeated', codes=self._joined(again)))
+        if returned:
             lines.append(self.label('name_of_returned', codes=self._joined(returned)))
         return lines
+
+    def _held(self, name: str) -> list[Series | Decision]:
+        return names_held(self.state.series, self.state.decisions).get(name, [])
 
     def _repair(self, problem: Problem) -> str:
         """The key of the repair of a problem.
@@ -545,6 +554,8 @@ class StatusPage:
         would lose it, or the answer it has, and a correction may hold the newest fields of a fact.
         """
         key = f'repair_{problem.key}'
+        if problem.kind == NAME_HELD_TWICE and not repeated(self._held(problem.where)):
+            return f'{key}_apart'
         if problem.kind != NAMES_NOTHING:
             return key
         if _is_file_of('answer', problem) or _is_file_of('state', problem):
