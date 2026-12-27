@@ -223,6 +223,8 @@ def _everything(root: Path, labels: Mapping[str, str]) -> str:
     found.append(empty.page(_rules(labels=labels)).page())
     closed = replace(full, problems=[Problem(kind, 'zile', 'left out') for kind in PROBLEMS])
     found.append(StatusPage(closed, _rules(labels=labels), CLOCK).page())
+    newer = replace(closed, problems=[item for item in closed.problems if item.kind != UNOPENED])
+    found.append(StatusPage(newer, _rules(labels=labels), CLOCK).page())
     return '\n'.join(found)
 
 

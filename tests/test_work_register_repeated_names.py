@@ -209,7 +209,7 @@ def test_the_repair_keeps_the_answer_and_says_what_a_returned_question_takes(
     returned = _listed(register)
 
     assert '`withdrawn`' in plain
-    assert 'an open question that blocks' in plain
+    assert 'the open questions are corrected first' in plain
     assert 'new text' not in plain
     assert 'new text' in returned
 
@@ -294,6 +294,44 @@ def test_two_returned_questions_leave_one_and_every_word_of_the_owner(
 
     assert '## Problems' not in _render(register.root)
     assert 'Which one, 1?' in _legend(codes[1])
+
+
+@pytest.mark.parametrize('rewritten', [False, True])
+def test_the_question_the_owner_sent_back_stays_and_not_the_one_he_never_saw(
+    register: Register, clock: _Clock, rewritten: bool
+) -> None:
+    disk = _Disk(register.root)
+    first = disk.decision('2026-12-20T09:00', NAME)
+    second = disk.decision('2026-12-20T10:00', NAME)
+    disk.answer('2026-12-21T09:00', second, 'returned', words='What is it for?')
+    if rewritten:
+        entry = {'name': NAME, **_question(context='The cache is read by every run.')}
+        fields = {'replaces': second, 'reason': 'He asked what it is for.', 'entry': entry}
+        register.accept('correction', fields)
+
+    assert _repeated(register) == [first]
+
+
+def test_a_repeated_question_leaves_its_series_waiting_for_the_one_that_stays(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    series = [disk.series(f'2026-12-20T0{n}:00', f'Part {n}') for n in range(2)]
+    codes = [
+        disk.decision(f'2026-12-20T1{n}:00', NAME, blocks=[code]) for n, code in enumerate(series)
+    ]
+
+    line = _listed(register)
+    assert 'the one that stays blocks what the repeated one does' in line
+    entry = {'name': NAME, **_question(blocks=series)}
+    fields = {'replaces': codes[0], 'reason': f'{codes[1]} repeats it.', 'entry': entry}
+    register.accept('correction', fields)
+    _take_back(register, codes[1])
+
+    page = _render(register.root)
+    assert '## Problems' not in page
+    assert '1 blocks work' in page
+    assert 'Blocks PARSE-S1 — Part 0, PARSE-S2 — Part 1.' in page
 
 
 def test_a_series_recorded_twice_loses_neither_its_question_nor_its_name(

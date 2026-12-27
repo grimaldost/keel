@@ -314,7 +314,7 @@ code.
 | a missing, over-long or multi-line field, or a value the format does not take | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | an `id` that differs from the file name, or a `program` that differs from the folder | leaves it out | the file is put back from a backup; without one, a `correction` whose `replaces` is the file's name without `.json`, and then the fact is recorded again, with the fields of its last `correction` when it has one |
 | a code held by two entries | keeps both, marked, each with its id | a `correction` voids one of them, named by its id; a series or a decision is then recorded again and takes a new code |
-| a name held by two series or decisions | keeps each; the code tells them apart | when they record the same thing, the repeated one is taken back: a decision by an `answer` with `withdrawn`, a series by a `state` with `dropped`, and an open question that blocks that series is corrected to block the other; otherwise a `correction` with `entry` gives one that is not an answered decision another name |
+| a name held by two series or decisions | keeps each; the code tells them apart | when they record the same thing, the open questions are corrected first, so that the one that stays blocks what the repeated one does and none blocks a repeated series; then the repeated one is taken back, a decision by an `answer` with `withdrawn`, a series by a `state` with `dropped`; otherwise a `correction` with `entry` gives one that is not an answered decision another name |
 | an entry that names a series, a decision, an option or an entry the state lacks | keeps it out of its place; a decision stays among the decisions, without the series it cannot block | a `correction` voids it, also when it is itself a `correction` |
 | a `correction` with `entry` written while the latest answer of the decision it names was `chosen` | keeps the decision as it was answered | a `correction` voids it |
 | a second `program` entry | keeps the first | a `correction` voids the second |
@@ -349,14 +349,16 @@ name with the codes that hold it, while one of them can take another name: two a
 with one name are not listed, because no `correction` rewrites them.
 
 When they record the same thing, the page says which are the repeated ones: all but the decision the
-owner answered, or but the one with the lowest number when he answered none. Two sessions that read
-the page so take back the same one. Read it again just before you do, since an answer may have come
-meanwhile. A repeated question gets an `answer` with `withdrawn`, whose `reason` names the other,
-and the owner's words stay in its history. A repeated series gets a `state` with `dropped`, whose
-`note` names the other and whose `evidence` can be its code; each open question that blocks it first
-gets a `correction` with `entry` that names the other in `blocks`, a returned one gets it together
-with its new text, and what was done in it is recorded as a `state` of the other. Do not void it:
-that asks for its answers and states to be voided too.
+owner answered; when he answered none, all but the first one he sent back; else all but the one with
+the lowest number. Two sessions that read the page so take back the same one. Read it again just
+before you do, since an answer may have come meanwhile. First, the open question that stays gets a
+`correction` with `entry`, when the repeated one blocks a series that it does not. Then a repeated
+question gets an `answer` with `withdrawn`, whose `reason` names the other, and the owner's words
+stay in its history. A repeated series gets a `state` with `dropped`, whose `note` names the other
+and whose `evidence` can be its code; each open question that blocks it first gets a `correction`
+with `entry` that names the other in `blocks`, a returned one gets it together with its new text,
+and what was done in it is recorded as a `state` of the other. Do not void it: that asks for its
+answers and states to be voided too.
 
 When they are not the same thing, one takes another name. A decision the owner returned opens again
 with any new `entry`, so give it a new name only together with its new text; the page says of which
@@ -366,10 +368,17 @@ While a file in `entries/` cannot be opened, put that right before anything else
 what another problem lacks: a decision that seems to be missing, or the entry of a code that seems
 to have none. A `correction` recorded then would void something sound, and nothing undoes it. In
 that time the page prints, for every problem that is repaired by recording something, that the file
-comes first. A damaged file that does not show its code needs the same care, and there the page does
-not say so: its code is listed as one with no entry. Put the file back first. A `correction` that
-names the code would also void the entry once its file is back, and an answer to it would be left
-with no question.
+comes first.
+
+The same holds while the page lists a file that a newer keel may have written. An answer to a
+question in that file is listed too, since this keel cannot read the question. A `correction` would
+void what the owner answered, and it would stay void once the file can be read. So the page prints
+that the file comes first for every problem that another file can cause. Update keel; only when no
+newer one wrote the file is it repaired as a damaged one.
+
+A damaged file that does not show its code needs the same care, but there the page does not say so:
+its code is listed as one with no entry. Put the file back first. A `correction` that names the code
+would also void the entry once its file is back, and an answer to it would be left with no question.
 
 A temporary file is any file whose name starts with a dot, in `entries/` or in the program's
 folder. A code file or a temporary file younger than one minute belongs to a write in progress and
@@ -706,6 +715,8 @@ the count is 1, and the one that ends in `_many` for any other count.
 | `repair_names_nothing_correction` | `` a `correction` voids it; then what it corrected is corrected again, with the same fields and what they name put right `` | the same, for a `correction` that holds the newest fields of an `answer` or a `state` |
 | `repair_name_held_twice_apart` | `` a `correction` with `entry` gives one that is not an answered decision another name `` | in place of `repair_name_held_twice`, for a name that only a series and a decision hold |
 | `repair_after_opening` | `the file that cannot be opened is put right first, and nothing is recorded for this until then` | in place of a repair that records an entry, while a file cannot be opened |
+| `repair_after_newer_keel` | `the file that a newer keel may have written is put right first, and nothing is recorded for this until then` | the same, while a file is listed that a newer keel may have written |
+| `repair_no_program_newer_keel` | `` a newer keel, which may have written its first file; or the program is recorded; when its first file is among the problems, a `correction` then voids that file `` | the same, for a program with no `program` entry the reader accepts |
 | `with_ids` | `{text} ({ids})` | the legend: what an entry recorded, with its id; a problem: a code that is held twice, with its id |
 | `stands` | `How it stands: {text}` | the legend: a series or a decision in full |
 | `stands_open` | `open, first asked {date}.` | how an open decision stands |
