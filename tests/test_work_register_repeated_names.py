@@ -1,5 +1,6 @@
 """A name that two series or decisions of a work register hold is a problem, with its repair."""
 
+import re
 import subprocess
 import sys
 import time
@@ -18,7 +19,7 @@ from tests.test_work_record import (
     _decision,
     _under_way,
 )
-from tests.test_work_register_first_reading import KEEP, _problems
+from tests.test_work_register_first_reading import KEEP, _legend, _problems
 from tests.test_work_status import _Clock, _Disk, _question, _render, _section
 
 # The system clock of the process, set by the test and starting at `NOW`.
@@ -42,6 +43,23 @@ def _listed(register: Register) -> str:
     found = [line for line in _section(page, '## Problems') if line.startswith(f'- `{NAME}`: ')]
     assert len(found) == 1, page
     return found[0]
+
+
+def _repeated(register: Register) -> list[str]:
+    """The codes the line says to take back when they record the same thing."""
+    said = re.search(r'when they record the same thing: ([^.]*)\.', _listed(register))
+    return said[1].split(', ') if said else []
+
+
+def _take_back(register: Register, code: str) -> None:
+    """What the repair says for something recorded twice."""
+    if '-S' in code:
+        fields = {'series': code, 'state': 'dropped', 'evidence': 'docs/plan.md', 'note': 'Twice.'}
+        register.accept('state', fields)
+    else:
+        register.accept(
+            'answer', {'decision': code, 'outcome': 'withdrawn', 'reason': 'Asked twice.'}
+        )
 
 
 def _rename(code: str, name: str = 'Where the cache sits', **fields: object) -> dict:
@@ -190,8 +208,9 @@ def test_the_repair_keeps_the_answer_and_says_what_a_returned_question_takes(
 
     returned = _listed(register)
 
-    assert "never the one that holds the owner's answer" in plain
-    assert 'text' not in plain.split('Repair:', 1)[1]
+    assert '`withdrawn`' in plain
+    assert 'an open question that blocks' in plain
+    assert 'new text' not in plain
     assert 'new text' in returned
 
 
@@ -217,3 +236,151 @@ def test_the_listed_name_stops_no_other_entry(register: Register, clock: _Clock)
 
     assert _listed(register)
     assert set(_problems(_render(register.root))) == {NAME}
+
+
+# Something recorded twice
+
+
+def test_two_sessions_that_follow_one_line_leave_one_question(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    first = disk.decision('2026-12-20T09:00', NAME)
+    second = disk.decision('2026-12-20T10:00', NAME)
+
+    seen = _repeated(register)
+    assert seen == [second]
+    # Both had read the page before either wrote.
+    _take_back(register, *seen)
+    _take_back(register, *seen)
+
+    page = _render(register.root)
+    assert '## Problems' not in page
+    waiting = '\n'.join(_section(page, '## Waiting for you'))
+    assert f'{first} — {NAME}' in waiting
+    assert second not in waiting
+
+
+@pytest.mark.parametrize('answered', [0, 1])
+def test_a_question_with_the_choice_of_the_owner_is_never_the_repeated_one(
+    register: Register, clock: _Clock, answered: int
+) -> None:
+    disk = _Disk(register.root)
+    codes = [disk.decision(f'2026-12-20T1{number}:00', NAME) for number in range(3)]
+    kept = codes[answered]
+    disk.answer('2026-12-21T09:00', kept, 'chosen', **KEEP)
+    disk.answer('2026-12-21T10:00', codes[2], 'returned', words='What is it for?')
+
+    others = [code for code in codes if code != kept]
+    assert _repeated(register) == others
+    for code in others:
+        _take_back(register, code)
+
+    page = _render(register.root)
+    assert '## Problems' not in page
+    assert f'{kept} — {NAME}: answered' in page
+
+
+def test_two_returned_questions_leave_one_and_every_word_of_the_owner(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    codes = [disk.decision(f'2026-12-20T1{number}:00', NAME) for number in range(2)]
+    for number, code in enumerate(codes):
+        disk.answer(f'2026-12-21T1{number}:00', code, 'returned', words=f'Which one, {number}?')
+
+    assert _repeated(register) == codes[1:]
+    _take_back(register, codes[1])
+
+    assert '## Problems' not in _render(register.root)
+    assert 'Which one, 1?' in _legend(codes[1])
+
+
+def test_a_series_recorded_twice_loses_neither_its_question_nor_its_name(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    first = disk.series('2026-12-20T09:00', NAME)
+    second = disk.series('2026-12-20T10:00', NAME)
+    disk.state('2026-12-20T11:00', second, 'active')
+    question = disk.decision('2026-12-20T12:00', 'Which grammar', blocks=[second])
+
+    assert _repeated(register) == [second]
+    _take_back(register, second)
+    entry = {'name': 'Which grammar', **_question(blocks=[first])}
+    fields = {'replaces': question, 'reason': f'{second} repeats {first}.', 'entry': entry}
+    register.accept('correction', fields)
+
+    page = _render(register.root)
+    assert '## Problems' not in page
+    assert f'{question} — Which grammar' in '\n'.join(_section(page, '## Waiting for you'))
+    assert '1 blocks work' in page
+    # What is left goes on under its name.
+    entry = {'name': NAME, 'summary': 'the cache part.'}
+    register.accept('correction', {'replaces': first, 'reason': 'Clearer.', 'entry': entry})
+    # The dropped one that starts again brings the clash back.
+    register.accept('state', {'series': second, 'state': 'active', 'evidence': 'example/parser#2'})
+    assert _repeated(register) == [second]
+
+
+def test_a_series_and_its_question_recorded_twice_leave_one_of_each(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    series = [disk.series(f'2026-12-20T1{number}:00', 'Cache') for number in range(2)]
+    asked = [
+        disk.decision(f'2026-12-20T1{number + 2}:00', NAME, blocks=[code])
+        for number, code in enumerate(series)
+    ]
+
+    # The series is listed first: what blocks it is corrected before the question is taken back.
+    entry = {'name': NAME, **_question(blocks=[series[0]])}
+    fields = {'replaces': asked[1], 'reason': 'One series.', 'entry': entry}
+    register.accept('correction', fields)
+    _take_back(register, series[1])
+    assert _repeated(register) == [asked[1]]
+    _take_back(register, asked[1])
+
+    page = _render(register.root)
+    assert '## Problems' not in page
+    waiting = '\n'.join(_section(page, '## Waiting for you'))
+    assert asked[0] in waiting
+    assert asked[1] not in waiting
+
+
+def test_a_correction_keeps_the_name_its_entry_has(register: Register, clock: _Clock) -> None:
+    disk = _Disk(register.root)
+    dropped = disk.series('2026-12-20T09:00', NAME)
+    disk.state('2026-12-20T10:00', dropped, 'dropped', note='Not needed.')
+    disk.series('2026-12-20T11:00', NAME)
+
+    entry = {'name': NAME, 'summary': 'the old cache part.'}
+    register.accept('correction', {'replaces': dropped, 'reason': 'Clearer.', 'entry': entry})
+
+    assert '## Problems' not in _render(register.root)
+
+
+def test_a_series_and_a_decision_are_not_one_thing_recorded_twice(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    disk.series('2026-12-20T09:00', NAME)
+    disk.decision('2026-12-20T10:00', NAME)
+
+    line = _listed(register)
+
+    assert _repeated(register) == []
+    assert 'withdrawn' not in line
+    assert 'another name' in line
+
+
+def test_who_voids_a_question_with_an_answer_is_told_how_to_take_back_a_repeated_one(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    codes = [disk.decision(f'2026-12-20T1{number}:00', NAME) for number in range(2)]
+    disk.answer('2026-12-21T09:00', codes[0], 'chosen', **KEEP)
+
+    message = register.refuse('correction', {'replaces': codes[0], 'reason': 'Asked twice.'})
+
+    assert '`withdrawn`' in message

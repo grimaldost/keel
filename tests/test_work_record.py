@@ -1216,11 +1216,11 @@ def test_a_field_the_command_gives_is_refused_in_the_input(
     assert re.search(rf'\b{field}\b', message)
 
 
-def test_the_name_of_a_dropped_series_stays_taken(register: Register) -> None:
+def test_the_name_of_a_dropped_series_is_free(register: Register) -> None:
     _under_way(register)
     register.accept('state', {**ACTIVE, 'state': 'dropped', 'note': 'It is not needed.'})
 
-    register.refuse('series', {**EMITTER, 'name': 'Tokenizer'})
+    register.accept('series', {**EMITTER, 'name': 'Tokenizer'})
 
 
 def test_the_name_of_a_voided_series_is_free_and_its_code_is_not(register: Register) -> None:

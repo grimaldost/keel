@@ -87,8 +87,8 @@ def test_two_writers_that_record_one_name_at_once_both_succeed_and_it_is_listed(
     assert [item.code for item in register.state().decisions] == ['PARSE-D1', 'PARSE-D2']
     assert others[0].code == 'PARSE-D1'
     (line,) = _lines(register)
-    assert line.startswith(f'- `{NAME}`: a name held by two series or decisions. Repair: when both')
-    assert line.endswith(' Held by PARSE-D1, PARSE-D2.')
+    assert line.startswith(f'- `{NAME}`: a name held by two series or decisions. Repair: when they')
+    assert ' Held by PARSE-D1, PARSE-D2. ' in line
 
     register.write('correction', _corrects('PARSE-D2', entry=_question('Size of the cache')))
 
@@ -120,12 +120,12 @@ def test_a_name_is_listed_while_one_that_holds_it_can_take_another(
     assert register.state().problems == []
 
 
-def test_one_of_two_records_of_one_thing_is_voided(register: Register):
+def test_one_of_two_records_of_one_thing_is_taken_back(register: Register):
     _held_by(register, 'answered', 'open')
-    register.write('correction', _corrects('PARSE-D2'))
+    register.write('answer', _answer('PARSE-D2', 'withdrawn'))
     state = register.state()
     assert state.problems == []
-    assert [item.standing for item in state.decisions] == ['answered']
+    assert [item.standing for item in state.decisions] == ['answered', 'withdrawn']
 
 
 def test_a_name_that_three_hold_is_listed_once_with_every_code(register: Register):
@@ -138,7 +138,8 @@ def test_the_line_says_that_a_returned_question_takes_its_name_with_its_text(reg
     _held_by(register, 'open', 'returned')
     (line,) = _lines(register)
     said = 'Returned by you: PARSE-D2; a new name there comes together with a new text.'
-    assert line.endswith(f' Held by PARSE-D1, PARSE-D2. {said}')
+    assert ' Held by PARSE-D1, PARSE-D2. ' in line
+    assert line.endswith(f' {said}')
     register.write('correction', _corrects('PARSE-D1', entry=_question('Size of the cache')))
     assert _lines(register) == []
 
@@ -164,12 +165,10 @@ def test_a_name_that_was_free_comes_back_with_the_answer_of_the_owner(register: 
     # The clash is there and refuses nothing else, one more holder of the name included.
     register.write('correction', _corrects(withdrawn))
     register.write('answer', _answer('PARSE-D2', 'returned'))
-    for kind, fields in (
-        ('series', _series(NAME)),
-        ('decision', _question(NAME)),
-        ('correction', _corrects('PARSE-D2', entry=_question(NAME, risk='Two names.'))),
-    ):
+    for kind, fields in (('series', _series(NAME)), ('decision', _question(NAME))):
         assert f'`{NAME}` is already the name of' in register.refused(kind, fields)
+    register.write('correction', _corrects('PARSE-D2', entry=_question(NAME, risk='Two names.')))
+    assert _listed(register.state()) == [NAME]
     register.write('answer', _chosen('PARSE-D2'))
     assert register.state().problems == []
 
@@ -186,7 +185,8 @@ def test_an_entry_that_brings_a_name_back_is_still_refused_for_another_problem(r
 def test_two_that_hold_a_code_and_a_name_are_told_apart_by_their_ids(register: Register):
     ids = [register.put('decision', code='PARSE-D1', **_question(NAME)) for _ in range(2)]
     (line,) = _lines(register)
-    assert line.endswith(f' Held by PARSE-D1 (`{ids[0]}`), PARSE-D1 (`{ids[1]}`).')
+    assert f' Held by PARSE-D1 (`{ids[0]}`), PARSE-D1 (`{ids[1]}`). ' in line
+    assert line.endswith(f'the same thing: PARSE-D1 (`{ids[1]}`).')
 
 
 @pytest.mark.parametrize(
@@ -197,7 +197,7 @@ def test_a_name_of_any_text_stays_on_one_line_as_it_is(register: Register, name:
         register.put('decision', code=f'PARSE-D{number}', **{**_question('x'), 'name': name})
     (line,) = _lines(register)
     assert line.startswith(f'- `{name}`: a name held by')
-    assert line.endswith(' Held by PARSE-D1, PARSE-D2.')
+    assert ' Held by PARSE-D1, PARSE-D2. ' in line
     questions = register.state().decisions
     assert all(isinstance(item, Decision) and item.standing == 'open' for item in questions)
 

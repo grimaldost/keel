@@ -49,10 +49,21 @@ there is no answer, would say that the recommended option already applies. For e
 refuses input it cannot follow; say so if you object" is a choice that is made. "Should I publish
 the package under your name?" is a question: nothing is published until they answer.
 
+Two cases that are easy to get wrong:
+
+- **A series that waits for an answer.** The `blocks` of the question already shows it on the page.
+  Record the state `waiting` only when no work goes on in the series meanwhile, with the code of the
+  question as its `evidence`.
+- **An answer that adds a condition or changes an option**, such as "yes, but the parser last". Its
+  option is `other`, with a `text` that says what was decided: the page prints that, and not the
+  owner's words.
+
 ## How
 
 1. Read `keel status PROGRAM` first. When the fact is there, another session recorded it: stop.
-2. Write the fields as a JSON object in a file outside the repository, with a file tool, and run
+2. Take the fields of the kind from the section "The kinds" of the contract, which has an example of
+   a question; the rest is for reading a refusal or a problem. Write them as a JSON object in a file
+   outside the repository, with a file tool, and run
    `keel record PROGRAM KIND --from FILE --by "<short name for the work, such as tokenizer session>"`.
    For a merge:
 
