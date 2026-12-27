@@ -661,7 +661,7 @@ def test_a_question_keeps_the_text_it_was_given_when_a_series_it_blocks_is_lost(
     assert _wheres(state) == [series, rewrite]
     (question,) = state.decisions
     (asked,) = before.decisions
-    assert question == replace(asked, blocks=())
+    assert question == replace(asked, blocks=(), blocked=())
     assert question.standing == ('answered' if answered else 'open')
     assert [item.label for item in question.options] == ['a', 'b', 'c']
 

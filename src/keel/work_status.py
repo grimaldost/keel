@@ -103,10 +103,8 @@ class StatusPage:
         self.zone = _zone(rules.page.utc_offset)
         self.now = clock.astimezone(self.zone)
         self.today = self.now.date()
-        self._series: dict[str, Series] = {}
-        for item in state.series:
-            # Of two entries that hold one code, the first is the one the code stands for.
-            self._series.setdefault(item.code, item)
+        # By their ids: two entries may hold one code.
+        self._series = {item.id: item for item in state.series}
         self.waiting = self._waiting()
         self.returned = [item for item in state.decisions if item.standing == 'returned']
         self.running = [item for item in state.series if item.state in _RUNNING]
@@ -124,7 +122,7 @@ class StatusPage:
 
     def _blocks_work(self, decision: Decision) -> bool:
         """Whether a series the decision blocks is neither done nor dropped."""
-        return any(self._series[code].state not in _CLOSED for code in decision.blocks)
+        return any(self._series[item].state not in _CLOSED for item in decision.blocked)
 
     # Words
 
@@ -273,15 +271,11 @@ class StatusPage:
         if quiet := self._quiet(series):
             lines.append(quiet)
         for decision in self.state.decisions if series.state not in _CLOSED else ():
-            if decision.standing in ('open', 'returned') and self._is_blocked(series, decision):
+            if decision.standing in ('open', 'returned') and series.id in decision.blocked:
                 returned = decision.standing == 'returned'
                 key = 'waits_on_returned' if returned else 'waits_on'
                 lines.append(self.label(key, decision=self._subject(decision)))
         return _with_nested(self._item(self._subject(series), series.summary), lines)
-
-    def _is_blocked(self, series: Series, decision: Decision) -> bool:
-        """Whether a decision blocks this series, and not another one that holds its code."""
-        return series.code in decision.blocks and self._series[series.code] is series
 
     def series_standing(self, series: Series) -> str:
         """The state of a series, since when, and the evidence and note of the entry it began with.
@@ -301,7 +295,7 @@ class StatusPage:
         if series.state != 'active':
             return None
         naming: list[Recorded] = [series, *series.states]
-        naming += [item for item in self.state.decisions if self._is_blocked(series, item)]
+        naming += [item for item in self.state.decisions if series.id in item.blocked]
         latest = max(entry.day(self.zone) for entry in naming)
         if (self.today - latest).days <= self.rules.quiet_days:
             return None
@@ -374,9 +368,9 @@ class StatusPage:
         return self._item(self._subject(decision), _sentences(parts))
 
     def _blocks(self, decision: Decision) -> list[str]:
-        if not decision.blocks:
+        if not decision.blocked:
             return []
-        series = self._joined(self._subject(self._series[code]) for code in decision.blocks)
+        series = self._joined(self._subject(self._series[item]) for item in decision.blocked)
         return [self.label('blocks', series=series)]
 
     def _risk(self, decision: Decision) -> list[str]:
@@ -468,7 +462,7 @@ class StatusPage:
         return any(
             earlier.outcome == 'chosen' and earlier.id < answer.id
             for decision in self.state.decisions
-            if decision.code == answer.decision
+            if decision.id == answer.question
             for earlier in decision.answers
         )
 

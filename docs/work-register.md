@@ -49,9 +49,22 @@ Every entry carries these fields:
 | `program` | the prefix of the program |
 | `by` | who wrote it, up to 80 characters: a session's name or a person's |
 | `happened_on` | optional: the day the fact happened, written `YYYY-MM-DD`, when that is not the day of writing |
+| `refers_to` | for each code the entry names, the id of the entry it means; the command adds it, and an entry that names no other has none |
 
 The date of an entry is its `happened_on` when it has one, and the day of writing otherwise. It
 changes only the date that is shown, never the order of the entries.
+
+An entry names others by a code in four fields: `replaces` of a `correction`, `decision` of an
+`answer`, `series` of a `state` and `blocks` of a `decision`, the last three also inside the `entry`
+of a `correction`. The code is what is printed, and `refers_to` decides which entry is meant:
+
+```json
+{"decision": "PARSE-D3", "refers_to": {"PARSE-D3": "20261220T141530482Z-decision-3f9a1c2e"}}
+```
+
+This answer stays with that question whatever other file shows `PARSE-D3` later. In a `correction`
+the one `refers_to` also has the codes of its `entry`. A code that has no entry has no line there,
+nor has an id or the name of a file in `replaces`.
 
 ### The kinds
 
@@ -133,8 +146,8 @@ holds four fields:
 keel record PARSE answer --from answer.json --by "tokenizer session"
 ```
 
-The command adds `schema`, `id`, `kind`, `program`, the code of a series or a decision, and the
-`option_text` of a chosen answer; an input that holds one of them is refused. `by` comes from
+The command adds `schema`, `id`, `kind`, `program`, the code of a series or a decision, `refers_to`,
+and the `option_text` of a chosen answer; an input that holds one of them is refused. `by` comes from
 `--by` or from the input. `--from -` reads standard input. The command prints the entry's id, its
 code and its path, and for a chosen answer the text of the option, so that a wrong label shows.
 
@@ -142,6 +155,13 @@ Before it prints anything, it renders [the status page](#the-status-page) of the
 the page holds the entry even when the output is cut short. For a decision, and for a correction
 that gives one a new text, it also prints the decision as the page prints it in full: the session
 pastes that into its message to the owner. The last line is the reference line of the page.
+
+A code that two entries hold is refused in each field that takes one, also when one of the two
+cannot be read. The message has the id and the name of each. To say which one is meant, give its id
+in the place of the code: `replaces`, `decision`, `series` and `blocks` all take one. The entry then
+holds the code, and the id in `refers_to`. A question cannot block two series that hold one code.
+Inside the `entry` of a correction, a code that the corrected entry already names is not refused: it
+goes on meaning the same entry.
 
 An entry that breaks the format is refused, and so is one that would add a problem to the program
 or make a listed one larger, such as a third entry under a code that two already hold. Six rules are
@@ -223,18 +243,21 @@ series, its decisions, its terms, and a list of problems. It changes nothing in 
   decision. For example, `PARSE-D1` is answered and blocks `PARSE-S1`, which is then voided. When
   the owner sends the question back, `keel record` refuses the `returned` answer, and the session
   records the question again as a new `decision`, such as `PARSE-D2`.
-- **A code that two entries hold** stands for the first of them until one is voided. A correction
-  then has to name the id. The same goes when one of the two, or each of them, cannot be read.
-- **What an entry names by a code** (the decision of an answer, the series of a `state` entry, the
-  series a decision blocks) is the entry that held the code when it was written. It never passes to
-  another one with the same code: an answer to one question never becomes the answer to another.
-  The exception is two folders merged by hand. When two entries already held the code, the first
-  one gets what names it, even if that was written for the second and every file can be read.
-  When the entry that held the code cannot be read, or none held it yet, it names something the
-  state lacks, whatever is recorded later. A correction with `entry` keeps this for a code it
-  repeats.
-- **What a correction names by a code** is also the one entry that held it when the correction was
-  written. An entry recorded later under the same code changes nothing in it.
+- **What an entry names by a code** is the entry that `refers_to` gives for it, and no other. It
+  never passes to another one with the same code: an answer to one question never becomes the answer
+  to another. When that entry was voided, cannot be read, is of a kind the field does not take or
+  was written later, the code names something the state lacks.
+- **When the file of that entry is gone**, its code still counts. It stays given. A `correction` that
+  voided the entry stays in effect. Once the code is voided, a question that is answered or withdrawn
+  is not listed for blocking it.
+- **A code that two entries hold** is printed with the id of each. What names one of the two stays
+  with that one, on the page and in the legend too.
+- **A code with no line in `refers_to`** is read by the rules for what held it when the entry was
+  written. That is the first entry that held it, and for a `correction` the only one: when two held
+  it, the `correction` is a problem. When the entry that held it cannot be read, or none held it yet,
+  it names something the state lacks, whatever is recorded later. A correction with `entry` keeps
+  what the corrected entry meant by a code it repeats. This matters for a file written by hand, and
+  for a `correction` that clears a code with no entry.
 
 A limit that belongs to the rules of a register, such as the length of a decision's text, is
 checked when an entry is written and never when it is read. The same goes for the note of a
@@ -315,36 +338,34 @@ all its files. A damaged `program` entry holds the prefix in the same way.
 A file that does not show which entry it was holds no code. Only a correction that names the file
 clears it.
 
-There is a limit when two entries were recorded with one code, as when two sessions record one label
-at the same moment, when two folders are merged by hand, or when a voided label is recorded again.
-Some file then says which of the two was meant: that of one of them, of a correction that voided
-one, or of a correction that rewrote an entry that names one. If that file cannot be read or hides
-the code, what named one entry may be taken as naming the other. After two folders were merged by
-hand this happens even when every file can be read: an answer, a `state` or a `blocks` that names
-the code goes to the first entry that holds it. A `correction` has to name the id.
+Two entries hold one code when two sessions record one label at the same moment, or when two folders
+are merged by hand. What `keel record` wrote for one of them stays with it, also when a file of
+either is damaged. An `answer`, a `state` or a `blocks` in a file written by hand, with no
+`refers_to`, goes to the first entry that holds the code, even if it was written for the second; and
+when a damaged file hides which of the two held the code, it may be taken as naming the other.
 
-In the same way, a correction may take effect that was refused only because of what a damaged entry
-said, such as the rewrite of a question already answered. That holds also when the damaged entry
-stood behind another one that is now listed, and when the correction was voided meanwhile.
-
-A damaged file is listed in each case. Put that file back from a backup, or without one void it and
-record its fact again, before you go on.
+A correction may take effect that was refused only because of what a damaged entry said, such as the
+rewrite of a question already answered. That holds also when the damaged entry stood behind another
+one that is now listed, and when the correction was voided meanwhile. The damaged file is listed.
+Put it back from a backup, or without one void it and record its fact again, before you go on.
 
 **When not to follow a printed repair.** The repairs are for a file that was damaged or that a
 stopped writer left. keel cannot tell when a whole file was put in the wrong place by hand, and
 there the printed repair can lose a fact. Before you void anything, look for these files:
 
-- **A file from another program**, or from another register with the same prefix. While it is in the
-  folder, an earlier correction that names a label or the prefix may be listed as a problem although
-  nothing is wrong with it. Take the file out; the correction then takes effect again. Do not void
-  the correction: that would undo it and leave nothing on the list.
+- **Files from another program**, or from another register with the same prefix. They change no
+  answer, `state`, `blocks` or `correction` that has `refers_to`, but each code that two entries then
+  hold is listed. So is the program's own `program` entry when the other one is earlier: the page
+  then has the name and the summary of the other program. Take the files that came from elsewhere out
+  of the folder. Do not void an entry of the program for them: that would lose it, and a second
+  `program` entry that was voided is not in force again once the other file is gone.
 - **A whole entry under another name**, such as `<id>.json.bak`, or in another program's folder.
   Give the file back its name, `<id>.json`, in the folder of its own program. Do not delete or void
   it: the fact is only in that file. The program that lost the file does not list it, since nothing
   in its folder says that the file existed.
-- **A file moved over the file of another entry.** The entry that was there is gone. When the file
-  moved in belongs to an entry that a correction had voided by its code, nothing is listed. Put both
-  files back from a backup.
+- **A file moved over the file of another entry.** The entry that was there is gone, and the file is
+  listed because its `id` is not its name. Put both files back from a backup. Do not void the file
+  before that: the backup of the entry that was there would then come back voided.
 
 Do not copy, rename or move files in `entries/` by hand.
 

@@ -41,7 +41,8 @@ _REOPEN_PAUSE = 0.05
 class Field:
     """One field of an entry: what it holds and what is checked of it alone."""
 
-    # `text`, `date`, `texts` (a list of texts), `object`, `objects` or `entry`.
+    # `text`, `date`, `texts` (a list of texts), `object`, `objects`, `entry` or `ids` (an id by
+    # code).
     shape: str = 'text'
     required: bool = True
     max_chars: int | None = None
@@ -60,6 +61,7 @@ COMMON_FIELDS: dict[str, Field] = {
     'program': Field(given=True),
     'by': Field(max_chars=80),
     'happened_on': Field('date', required=False),
+    'refers_to': Field('ids', required=False, given=True),
 }
 
 # `required` is False for a field that only some entries of the kind need; `_CONDITIONS` says which.
@@ -310,15 +312,25 @@ def _is_date(value: object) -> bool:
     return True
 
 
+def _ids_defects(name: str, value: Mapping[str, object]) -> Iterator[str]:
+    if not value:
+        yield f'`{name}` is empty'
+    for code, entry_id in value.items():
+        if not isinstance(entry_id, str) or written_at(entry_id) is None:
+            yield f'`{name}` gives {_quoted(code)} {_quoted(entry_id)}, which is no id of an entry'
+
+
 def _value_defects(name: str, spec: Field, value: object) -> Iterator[str]:
     if spec.shape == 'text':
         yield from _text_defects(name, spec, value)
     elif spec.shape == 'date':
         if not _is_date(value):
             yield f'`{name}` is not a date written YYYY-MM-DD'
-    elif spec.shape in ('object', 'entry'):
+    elif spec.shape in ('object', 'entry', 'ids'):
         if not isinstance(value, dict):
             yield f'`{name}` must be an object'
+        elif spec.shape == 'ids':
+            yield from _ids_defects(name, value)
         elif spec.shape == 'object':
             yield from _table_defects(spec.fields, value, f'{name}.')
     elif not isinstance(value, list):
@@ -397,6 +409,15 @@ def _codes_named(kind: str, fields: Mapping[str, Any]) -> tuple[str, tuple[str, 
     return '', ()
 
 
+def _names_in(fields: Mapping[str, Any]) -> Iterator[str]:
+    """Every text in a field that names an entry, whatever the kind; `fields` may be malformed."""
+    blocks = fields.get('blocks')
+    named = [fields.get(name) for name in ('replaces', 'decision', 'series')]
+    for name in (*named, *(blocks if isinstance(blocks, list) else ())):
+        if isinstance(name, str):
+            yield name
+
+
 # What one field alone cannot say. Each function gets fields that have passed the tables above.
 _CONDITIONS: dict[str, Callable[[Mapping[str, Any]], Iterator[str]]] = {
     'decision': _decision_defects,
@@ -420,6 +441,13 @@ def entry_defects(entry: Mapping[str, Any]) -> list[str]:
     """
     kind = entry['kind']
     found = _defects(kind, {**COMMON_FIELDS, **KINDS[kind]}, entry)
+    if not found:
+        named = {*_names_in(entry), *_names_in(entry.get('entry', {}))}
+        found += [
+            f'`refers_to` has a line for {_quoted(code)}, which the entry does not name'
+            for code in entry.get('refers_to', {})
+            if code not in named
+        ]
     entry_id, code, program = entry.get('id'), entry.get('code'), entry.get('program')
     if isinstance(entry_id, str):
         match = _ID.fullmatch(entry_id)
@@ -451,7 +479,11 @@ def corrected_defects(kind: str, fields: Mapping[str, Any]) -> list[str]:
 
 @dataclass(frozen=True)
 class Entry:
-    """One entry as its file holds it: the common fields, and the kind's own in `fields`."""
+    """One entry as its file holds it: the common fields, and the kind's own in `fields`.
+
+    `refers_to` gives the id of the entry meant by a code the fields name. A code without one is
+    read by the rules for what held it when the entry was written.
+    """
 
     id: str
     kind: str
@@ -459,6 +491,7 @@ class Entry:
     written: datetime
     happened_on: date | None
     fields: Mapping[str, Any]
+    refers_to: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -590,6 +623,7 @@ def read_entry(program: str, name: str, raw: bytes) -> EntryFile:
             written=written,
             happened_on=_happened_on(found),
             fields={key: value for key, value in found.items() if key not in COMMON_FIELDS},
+            refers_to=found.get('refers_to', {}),
         ),
     )
 
@@ -789,6 +823,8 @@ class Citation:
 
 @dataclass(frozen=True, kw_only=True)
 class Answer(Recorded):
+    """`decision` is a code, and `question` the id of the decision it means, None when lacking."""
+
     decision: str
     outcome: str
     option: str | None = None
@@ -797,6 +833,7 @@ class Answer(Recorded):
     words_at: str | None = None
     option_text: str | None = None
     reason: str | None = None
+    question: str | None = None
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -804,7 +841,7 @@ class Decision(Recorded):
     """A question to the owner with its answers, oldest first.
 
     `standing` is `open`, `answered`, `returned` or `withdrawn`. `blocks` holds only codes of
-    series the state has.
+    series the state has, and `blocked` the ids of those series in the same order.
     """
 
     code: str
@@ -816,6 +853,7 @@ class Decision(Recorded):
     recommendation: Recommendation
     if_it_waits: str
     blocks: tuple[str, ...] = ()
+    blocked: tuple[str, ...] = ()
     risk: str | None = None
     cites: Citation | None = None
     answers: tuple[Answer, ...] = ()
@@ -941,6 +979,20 @@ class _Kept:
         return [fields for version, fields in self.versions if version <= entry_id][-1]
 
 
+@dataclass(frozen=True)
+class _Tie:
+    """What a code stands for in the fields of one entry."""
+
+    # The entry meant; None when no entry that could be read was it as the fields were written.
+    kept: _Kept | None = None
+    # The id `refers_to` gives; None for a code with no line there.
+    line: str | None = None
+
+    @property
+    def id(self) -> str | None:
+        return self.kept.entry.id if self.kept else self.line
+
+
 class _Fold:
     """One pass over the entries in the order of their ids, then the state it left.
 
@@ -953,8 +1005,8 @@ class _Fold:
         self.kept: dict[str, _Kept] = {}
         self.by_code: dict[str, list[_Kept]] = {}
         self.answers: list[_Kept] = []
-        # For the id that gave an entry its fields, the entry behind each code those fields name.
-        self.belongs: dict[str, dict[str, _Kept | None]] = {}
+        # For the id that gave an entry its fields, what each code those fields name stands for.
+        self.belongs: dict[str, dict[str, _Tie]] = {}
         self.left_out = [file for file in folder.files if file.problem is not None]
         self.readable = {file.entry.id for file in folder.files if file.entry is not None}
         # Which entry each file left out was: one that can be read when it shows its id (a copy),
@@ -968,6 +1020,8 @@ class _Fold:
         # For each correction refused because its new fields name nothing, the entry they are for.
         self.unplaced: dict[str, _Kept] = {}
         self.voided: dict[str, Voided] = {}
+        # The ids of the entries voided without being read.
+        self.voided_unread: set[str] = set()
         # The code of each correction that voided a file left out or a code with no entry.
         self.cleared: dict[str, str] = {}
         entries = [file.entry for file in folder.files if file.entry is not None]
@@ -984,20 +1038,31 @@ class _Fold:
             self.by_code.setdefault(entry.fields['code'], []).append(kept)
         if entry.kind == 'answer':
             self.answers.append(kept)
-        self._bind(entry.id, entry.kind, entry.fields, {})
+        self._bind(entry.id, entry.kind, entry.fields, entry.refers_to, {})
 
     def _bind(
-        self, since: str, kind: str, fields: Mapping[str, Any], earlier: Mapping[str, _Kept | None]
+        self,
+        since: str,
+        kind: str,
+        fields: Mapping[str, Any],
+        refers_to: Mapping[str, str],
+        earlier: Mapping[str, _Tie],
     ) -> None:
-        """Tie each code these fields name to the entry that holds it now, as they are written.
+        """Tie each code these fields name to one entry, as they are written.
 
-        A code with no readable entry behind it is tied to None, and no later entry changes that.
-        `earlier` is what the fields they replace were tied to: a code they keep stays as it was.
+        That is the entry `refers_to` gives the code. For a code with no line there, it is what the
+        fields they replace meant by it, which `earlier` holds, else the entry that holds it now.
+        No later entry changes a tie, also when no readable entry is behind it.
         """
         held_by, codes = _codes_named(kind, fields)
-        self.belongs[since] = {
-            code: earlier[code] if code in earlier else self._first(code, held_by) for code in codes
-        }
+        ties = self.belongs[since] = {}
+        for code in codes:
+            if code in refers_to:
+                kept = self.kept.get(refers_to[code])
+                of_the_kind = kept if kept and kept.entry.kind == held_by else None
+                ties[code] = _Tie(of_the_kind, refers_to[code])
+            else:
+                ties[code] = earlier.get(code) or _Tie(self._first(code, held_by))
 
     # What an entry names
 
@@ -1049,8 +1114,11 @@ class _Fold:
         It is the entry that held the code when those fields were written, and never another that
         holds the same code: what the owner answered to one question says nothing of another.
         """
-        bound = self.belongs[since].get(code)
-        return None if bound is None or bound.voided else bound
+        kept = self._tie(since, code).kept
+        return None if kept is None or kept.voided else kept
+
+    def _tie(self, since: str, code: str) -> _Tie:
+        return self.belongs[since].get(code, _Tie())
 
     def asked(self, answer: _Kept, code: str, since: str) -> Mapping[str, Any] | None:
         """The fields of the question an answer is about, as they stood when it was answered.
@@ -1063,7 +1131,7 @@ class _Fold:
         if question is None:
             return None
         for version, fields in answer.versions:
-            if self.belongs[version].get(fields['decision']) is question:
+            if self._tie(version, fields['decision']).kept is question:
                 return question.fields_at(version)
         return question.fields_at(since)
 
@@ -1079,7 +1147,7 @@ class _Fold:
             if self._target(since, code) is None:
                 lacking = f'the {held_by} {_quoted(code)}'
                 if other := self._holder(code, held_by):
-                    bound = self.belongs[since].get(code)
+                    bound = self._tie(since, code).kept
                     lacking += (
                         f' that `{bound.entry.id}` held'
                         if bound
@@ -1112,19 +1180,28 @@ class _Fold:
         """Whether what a code stood for in the fields given by `since` was voided, and not lost.
 
         While an entry of that time that held the code cannot be read, it is taken as lost: another
-        one with the same code, voided, says nothing of it.
+        one with the same code, voided, says nothing of it. The same goes for an entry given by its
+        id, until its files are gone: then only the code is left to say what became of it.
         """
-        bound = self.belongs[since].get(code)
-        if bound is not None:
-            return bound.voided
-        return code in self.voided and not self._unread(code, since)
+        tie = self._tie(since, code)
+        if tie.kept is not None:
+            return tie.kept.voided
+        if tie.line is None:
+            return code in self.voided and not self._unread(code, since)
+        has_a_file = tie.line in self.readable or tie.line in self.own_id.values()
+        return tie.line in self.voided_unread or (code in self.voided and not has_a_file)
 
     # Corrections
 
     def _correct(self, entry: Entry) -> None:
         replaces, rewritten = entry.fields['replaces'], entry.fields.get('entry')
-        named = self.named(replaces)
-        if len(named) + len(self._unread(replaces, entry.id)) > 1:
+        if replaces in entry.refers_to:
+            kept = self.kept.get(entry.refers_to[replaces])
+            named, several = ([kept] if kept and not kept.voided else []), False
+        else:
+            named = self.named(replaces)
+            several = len(named) + len(self._unread(replaces, entry.id)) > 1
+        if several:
             detail = f'two entries hold {_quoted(replaces)}: name an id'
             self._refuse(entry, NAMES_NOTHING, detail, [replaces])
         elif named:
@@ -1181,6 +1258,8 @@ class _Fold:
         of an entry that can be read names that entry alone, and none of its copies.
         """
         replaces = entry.fields['replaces']
+        if replaces in entry.refers_to:
+            return self._clear_meant(entry, entry.refers_to[replaces])
         if replaces in self.refused:
             del self.refused[replaces]
             self._accept(entry, replaces)
@@ -1200,16 +1279,36 @@ class _Fold:
             # An entry with another file left is not voided yet, and neither is its code.
             rest = {self.own_id[file.name] for file in self.left_out}
             code = next((code for code, own_id in held.items() if own_id not in rest), None)
+            cleared = {own_id for file in files if (own_id := self.own_id[file.name])}
+            self.voided_unread |= cleared - rest - self.readable
         elif replaces in self.folder.codes and replaces not in self.voided:
             code = replaces
         else:
             return False
+        self._accept_clear(entry, code)
+        return True
+
+    def _clear_meant(self, entry: Entry, meant: str) -> bool:
+        """Void the entry of the id a correction gives its code, when that cannot be read.
+
+        Its files may be gone: the correction named it when it was written, so it stays in effect.
+        """
+        took_it = meant < entry.id and '-correction-' not in meant
+        if not took_it or meant in self.readable or meant in self.voided_unread:
+            return False
+        self.left_out = [file for file in self.left_out if self.own_id[file.name] != meant]
+        self.voided_unread.add(meant)
+        code = entry.fields['replaces']
+        # The prefix is no code of an entry: a program that was voided leaves none behind.
+        self._accept_clear(entry, None if code == self.folder.program else code)
+        return True
+
+    def _accept_clear(self, entry: Entry, code: str | None) -> None:
         correction = self._accept(entry, None)
         if code is not None:
             self.cleared[entry.id] = code
             # A readable entry voided under this code says more than a file left out.
             self.voided.setdefault(code, Voided(code, correction))
-        return True
 
     def _rewrite(self, kept: _Kept, entry: Entry, fields: Mapping[str, Any]) -> None:
         kind = kept.entry.kind
@@ -1225,7 +1324,7 @@ class _Fold:
                 code = kept.entry.fields['code']
                 self._refuse(entry, ANSWERED_REWRITTEN, f'rewrites `{code}`, already answered')
                 return
-        self._bind(entry.id, kind, fields, self.belongs[kept.since])
+        self._bind(entry.id, kind, fields, entry.refers_to, self.belongs[kept.since])
         # A question takes its new text although a series it blocks is lacking, as when it is asked.
         if kind != 'decision' and (lacking := self._lacks(kept, fields, entry.id)):
             detail = f'names {", ".join(lacking.values())}, not in the state'
@@ -1361,8 +1460,11 @@ class _Fold:
                 'corrected_by': tuple(version for version, _ in kept.versions[1:]),
             }
             if kind in ('state', 'answer'):
-                item = StateEntry(**fields) if kind == 'state' else Answer(**fields)
                 target = self._target(kept.since, kept.now[_ABOUT[kind]])
+                if kind == 'state':
+                    item = StateEntry(**fields)
+                else:
+                    item = Answer(**fields, question=target.entry.id if target else None)
                 if not kept.voided and target is not None:
                     about.setdefault(target.entry.id, []).append(item)
             elif kind == 'program':
@@ -1388,13 +1490,17 @@ class _Fold:
             if standing == 'returned' and kept.since > latest.id:
                 standing = 'open'
         cites = fields.get('cites')
-        _, blocks = _codes_named('decision', fields)
+        _, codes = _codes_named('decision', fields)
+        blocks = {
+            code: target.entry.id for code in codes if (target := self._target(kept.since, code))
+        }
         fields |= {
             'terms': tuple(Word(**word) for word in fields['terms']),
             'options': tuple(Option(**option) for option in fields['options']),
             'recommendation': Recommendation(**fields['recommendation']),
             'cites': Citation(**cites) if cites else None,
-            'blocks': tuple(code for code in blocks if self._target(kept.since, code)),
+            'blocks': tuple(blocks),
+            'blocked': tuple(blocks.values()),
         }
         return Decision(**fields, answers=tuple(answers), standing=standing)
 
@@ -1417,7 +1523,7 @@ class _Fold:
         if 'code' in fields:
             return fields['code'], fields['name']
         code = fields[_ABOUT[kind]]
-        bound = self.belongs[kept.since].get(code)
+        bound = self._tie(kept.since, code).kept
         return code, bound.now['name'] if bound else None
 
 
@@ -1434,16 +1540,90 @@ def entries_named(folder: Folder, name: str) -> list[Entry]:
     return [kept.entry for kept in _Fold(folder).named(name)]
 
 
-def options_answered(folder: Folder, answer: str, code: str, since: str) -> dict[str, str]:
+@dataclass(frozen=True)
+class Named:
+    """The fields of a new entry as its file will hold them, with the entries they name.
+
+    A series or a decision that the input named by its id is named by its code in `fields`.
+    `refers_to` has the id of the entry meant by each code that has one. `unclear` says of each code
+    why no single entry is meant by it.
+    """
+
+    fields: dict[str, Any]
+    refers_to: dict[str, str]
+    unclear: list[str]
+
+
+def name_entries(folder: Folder, kind: str, fields: Mapping[str, Any], since: str) -> Named:
+    """Find the entries that a new entry of `kind` names; `since` is its id.
+
+    `fields` are those of the input and may be malformed: what is no text is left as it is. A name
+    that stands for nothing stays too, without an id: folding the program with the entry refuses it.
+    """
+    fold = _Fold(folder)
+    found = Named(dict(fields), {}, [])
+
+    def tell(name: str, code: str, kept: list[_Kept], unread: Iterable[str] = ()) -> str:
+        """Note the one entry that `code` means, and return the code."""
+        ids = {item.entry.id: f' ({item.now["name"]})' for item in kept}
+        ids |= dict.fromkeys(sorted(unread), ' (its file cannot be read)')
+        if len(ids) > 1:
+            count = 'two' if len(ids) == 2 else len(ids)
+            held = ', '.join(f'`{entry_id}`{named}' for entry_id, named in ids.items())
+            found.unclear.append(f'{count} entries hold {_quoted(name)}: {held}')
+        elif ids and found.refers_to.setdefault(code, *ids) not in ids:
+            found.unclear.append(f'two series that hold {_quoted(code)} are named in one entry')
+        return code
+
+    def code_of(name: object, held_by: str, earlier: Mapping[str, _Tie]) -> object:
+        if not isinstance(name, str):
+            return name
+        if name in earlier:
+            meant = earlier[name]
+            unread = [meant.line] if meant.line and not meant.kept else []
+            return tell(name, name, [meant.kept] if meant.kept else [], unread)
+        by_id = fold.kept.get(name)
+        if by_id and not by_id.voided and by_id.entry.kind == held_by:
+            return tell(name, by_id.entry.fields['code'], [by_id])
+        holders = [kept for kept in fold._holders(name) if kept.entry.kind == held_by]
+        return tell(name, name, holders, fold._unread(name, since))
+
+    def with_codes(
+        kind: str, fields: Mapping[str, Any], earlier: Mapping[str, _Tie]
+    ) -> dict[str, Any]:
+        told = dict(fields)
+        if (about := _ABOUT.get(kind, '')) in fields:
+            told[about] = code_of(fields[about], about, earlier)
+        if kind == 'decision' and isinstance(blocks := fields.get('blocks'), list):
+            told['blocks'] = [code_of(name, 'series', earlier) for name in blocks]
+        return told
+
+    found.fields.update(with_codes(kind, fields, {}))
+    replaces, rewritten = fields.get('replaces'), fields.get('entry')
+    if kind == 'correction' and isinstance(replaces, str):
+        named = fold.named(replaces)
+        # An id is stored as it is given, and so is the name of a file, which no entry holds.
+        if replaces not in fold.kept:
+            tell(replaces, replaces, named, fold._unread(replaces, since))
+        if len(named) == 1 and isinstance(rewritten, dict):
+            target = named[0]
+            ties = fold.belongs[target.since]
+            found.fields['entry'] = with_codes(target.entry.kind, rewritten, ties)
+    return found
+
+
+def options_answered(
+    folder: Folder, answer: str, code: str, refers_to: Mapping[str, str], since: str
+) -> dict[str, str]:
     """The texts, by label, of the options a corrected answer has to choose from.
 
     `answer` is the id of an answer in force, `code` the decision its new fields name, and `since`
-    the id of the correction that gives them, not written yet. They are the options the decision
-    had when it was answered; empty when the state lacks it.
+    the id of the correction that gives them with `refers_to`, not written yet. They are the options
+    the decision had when it was answered; empty when the state lacks it.
     """
     fold = _Fold(folder)
     kept = fold.kept[answer]
-    fold._bind(since, 'answer', {'decision': code}, fold.belongs[kept.since])
+    fold._bind(since, 'answer', {'decision': code}, refers_to, fold.belongs[kept.since])
     asked = fold.asked(kept, code, since)
     return {option['label']: option['text'] for option in asked['options']} if asked else {}
 
