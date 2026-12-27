@@ -56,6 +56,10 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   now lists the name with the codes that hold it, says which one to take back when they record the
   same thing, and which of them the owner had returned. It refuses no entry by itself. The name of a
   dropped series is free again, as that of a withdrawn decision was.
+- **A second skill in the plugin, `work-register`.** It tells a session who records what in the
+  work register and when, and asks for nothing where the machine has no register.
+  `apply-method` points at it, and `docs/work-register.md` now says that a technical choice whose
+  recommended option already applies takes no `decision`.
 
 ### Fixed
 

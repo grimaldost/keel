@@ -1,7 +1,7 @@
 {
   "name": "keel",
   "version": "0.28.0",
-  "description": "The method as a Claude Code plugin: the apply-method skill, the pre-mortem-review agent, a /keel-check-ready command, and the portable template kit. Deterministic gates run from the bundled keel CLI via uvx.",
+  "description": "The method as a Claude Code plugin: the apply-method and work-register skills, the pre-mortem-review agent, a /keel-check-ready command, and the portable template kit. Deterministic gates run from the bundled keel CLI via uvx.",
   "author": {
     "name": "Grimaldo Stanzani",
     "email": "grimaldosj93@gmail.com"

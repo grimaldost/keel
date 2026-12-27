@@ -1,6 +1,6 @@
 # Harness portability
 
-keel ships for Claude Code, which runs its plugin natively. Other harnesses get keel's skill,
+keel ships for Claude Code, which runs its plugin natively. Other harnesses get keel's skills,
 command and agent from the same Claude Code plugin folder through toolframe's adapter
 (<https://github.com/grimaldost/toolframe>), installed once per harness, which delivers a plugin's
 content when the harness loads it. keel ships no per-harness manifest, no translated agent and no
@@ -113,16 +113,18 @@ table. The adapter also expands positional tokens by Claude Code's rules (`$0`, 
 `$ARGUMENTS[0]` and so on, counted from 0), but keel's command uses none; admitting one, such as
 `$1`, is a deliberate edit of that test and of this paragraph.
 
-## The skill
+## The skills
 
-`skills/apply-method/SKILL.md`, the method playbook.
+`skills/apply-method/SKILL.md`, the method playbook, and `skills/work-register/SKILL.md`, the rule
+by which sessions record in the work register. The rows hold for both. The probe loaded a test
+plugin's skill, not either of these.
 
 | Field | On opencode 2.2.5 through toolframe's adapter | Status | Source |
 |---|---|---|---|
-| Delivery | Registered when the harness loads the plugin, from the plugin folder, with the id `keel:apply-method`, the name Claude Code gives it too; nothing is written to opencode's configuration folders. | kept | adapter contract; content probe; Claude Code docs |
-| The listing | Its description appears in the model's list of available skills. | kept | content probe |
-| The base directory | opencode's `skill` tool loads it with a "Base directory" line naming the skill's folder in the plugin. | kept | content probe |
-| Its `${CLAUDE_PLUGIN_ROOT}` paths | opencode itself leaves the variable unexpanded, as literal text, in a skill. The adapter expands the skill's eight references to the plugin folder at registration, so the doctrine, the templates and the `uvx --from ${CLAUDE_PLUGIN_ROOT} keel ...` lines resolve as in Claude Code (see Plugin variables). | changed | adapter contract; content probe |
+| Delivery | Registered when the harness loads the plugin, from the plugin folder, each with the id Claude Code gives it too, `keel:apply-method` and `keel:work-register`; nothing is written to opencode's configuration folders. | kept | adapter contract; content probe; Claude Code docs |
+| The listing | Each description appears in the model's list of available skills. | kept | content probe |
+| The base directory | opencode's `skill` tool loads each with a "Base directory" line naming the skill's folder in the plugin. | kept | content probe |
+| Their `${CLAUDE_PLUGIN_ROOT}` paths | opencode itself leaves the variable unexpanded, as literal text, in a skill. The adapter expands the skills' ten references to the plugin folder at registration, so the doctrine, the templates, the work register page and the `uvx --from ${CLAUDE_PLUGIN_ROOT} keel ...` lines resolve as in Claude Code (see Plugin variables). | changed | adapter contract; content probe |
 
 ## Plugin variables
 
@@ -130,17 +132,17 @@ The one plugin variable keel's surfaces use, exactly.
 
 | Variable | Where keel uses it | On opencode 2.2.5 through toolframe's adapter | Status | Source |
 |---|---|---|---|---|
-| `CLAUDE_PLUGIN_ROOT` | Ten references in plugin bodies (one in the agent, one in the command, eight in the skill) and two in the method-bindings template | Claude Code substitutes it anywhere in a skill's, command's or agent's body, and opencode leaves it unexpanded in skill text. The adapter expands it in skill, command and agent bodies at registration, so the ten body references resolve to the plugin folder unchanged. The template's two references are different: they sit in the in-session command line a consumer records in its binding file, which a shell runs, so they depend on the shell variable, and the adapter sets that variable in a model-run shell only when exactly one plugin root is loaded. The template says so beside that form, and its tag-pinned form, `uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`, needs no plugin at all. | changed | adapter contract; content probe; Claude Code docs |
+| `CLAUDE_PLUGIN_ROOT` | Twelve references in plugin bodies (one in the agent, one in the command, eight in `apply-method`, two in `work-register`) and two in the method-bindings template | Claude Code substitutes it anywhere in a skill's, command's or agent's body, and opencode leaves it unexpanded in skill text. The adapter expands it in skill, command and agent bodies at registration, so the twelve body references resolve to the plugin folder unchanged. The template's two references are different: they sit in the in-session command line a consumer records in its binding file, which a shell runs, so they depend on the shell variable, and the adapter sets that variable in a model-run shell only when exactly one plugin root is loaded. The template says so beside that form, and its tag-pinned form, `uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`, needs no plugin at all. | changed | adapter contract; content probe; Claude Code docs |
 
 Under the adapter, no use of the variable in keel's surfaces depends on the shell's environment:
-every one sits in body text, which the adapter expands. Without that expansion, the skill's and the
+every one sits in body text, which the adapter expands. Without that expansion, the skills' and the
 agent's file paths would not resolve (the agent would fall back to globbing for its template, as its
-body says), and the command's and the skill's shell lines would run only in a POSIX shell, where the
+body says), and the command's and the skills' shell lines would run only in a POSIX shell, where the
 adapter's environment variable expands; PowerShell reads an environment variable as
 `$env:CLAUDE_PLUGIN_ROOT` (inferred, not measured).
 
 The adapter also expands `${CLAUDE_PLUGIN_DATA}`, the plugin's data folder, but keel uses no other
-variable. A new one, such as a `${CLAUDE_PLUGIN_DATA}` path in the skill, fails
+variable. A new one, such as a `${CLAUDE_PLUGIN_DATA}` path in a skill, fails
 `tests/test_surface_portability.py` until this table gives it a row.
 
 ## The CLI and the template kit
@@ -148,10 +150,10 @@ variable. A new one, such as a `${CLAUDE_PLUGIN_DATA}` path in the skill, fails
 The `keel` CLI and the templates it serves are harness-free: nothing in them reads a harness.
 Outside a session, run the CLI from a tag, `uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`,
 or from a persistent `keel` installed from that tag (`docs/installation.md`); inside one, run it from
-the plugin root, `uvx --from ${CLAUDE_PLUGIN_ROOT} keel <command>`, the line the skill and the
+the plugin root, `uvx --from ${CLAUDE_PLUGIN_ROOT} keel <command>`, the line the skills and the
 command carry and the adapter expands. `keel show <name>` prints a template from whichever copy
 runs. `docs/doctrine.md` is not in the built package, so only the plugin folder or a checkout
-carries it; under the adapter the skill's doctrine path points into the plugin folder.
+carries it; under the adapter the `apply-method` skill's doctrine path points into the plugin folder.
 
 ## How the tables are checked
 

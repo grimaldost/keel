@@ -9,8 +9,8 @@ Reading ladder:
 5. [phases-reference](phases-reference.md) — the 8 phases and their gates
 6. [templates-reference](templates-reference.md) — the portable kit
 7. [cli-reference](cli-reference.md) — the `keel` commands
-8. [plugin-reference](plugin-reference.md) — the command, the skill, the agent
-9. [harness portability](harness-portability.md) — what the command, the skill and the agent keep, change and lose on opencode
+8. [plugin-reference](plugin-reference.md) — the command, the skills, the agent
+9. [harness portability](harness-portability.md) — what the command, the skills and the agent keep, change and lose on opencode
 10. [installation](installation.md) — plugin + CLI install
 11. [extension-points](extension-points.md) — how to add a gate / template / entry point / ADR
 12. [work register](work-register.md) — the record of a program's state: its format, its commands and its operation
