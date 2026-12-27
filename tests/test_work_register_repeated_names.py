@@ -1,0 +1,219 @@
+"""A name that two series or decisions of a work register hold is a problem, with its repair."""
+
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from tests import test_work_status
+from tests.test_work_record import (
+    GRAMMAR,
+    PATIENCE,
+    PROGRAM,
+    WRITER,
+    Register,
+    _chosen,
+    _decision,
+    _under_way,
+)
+from tests.test_work_register_first_reading import KEEP, _problems
+from tests.test_work_status import _Clock, _Disk, _question, _render, _section
+
+# The system clock of the process, set by the test and starting at `NOW`.
+clock = test_work_status.clock
+
+NAME = 'Place of the cache'
+
+
+@pytest.fixture
+def register(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Register:
+    made = Register(tmp_path)
+    monkeypatch.setenv('KEEL_WORK_REGISTER', str(made.root))
+    return made
+
+
+def _listed(register: Register) -> str:
+    """The one line of the problems that is about the name; '' when there is none."""
+    page = _render(register.root)
+    if '## Problems' not in page:
+        return ''
+    found = [line for line in _section(page, '## Problems') if line.startswith(f'- `{NAME}`: ')]
+    assert len(found) == 1, page
+    return found[0]
+
+
+def _rename(code: str, name: str = 'Where the cache sits', **fields: object) -> dict:
+    entry = {'name': name, **_question(**fields)}
+    return {'replaces': code, 'reason': 'Another one has that name.', 'entry': entry}
+
+
+def test_two_writers_released_together_leave_the_name_listed_once(
+    register: Register, tmp_path: Path
+) -> None:
+    register.accept('program', PROGRAM)
+    # Released together, two writers seldom miss each other for sure, so a few pairs are run.
+    for turn in range(6):
+        ready, barrier = tmp_path / f'ready{turn}', tmp_path / f'barrier{turn}'
+        ready.mkdir()
+        writers = [
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    '-c',
+                    WRITER,
+                    str(ready / str(number)),
+                    str(barrier),
+                    str(PATIENCE),
+                    *register.arguments('decision', _decision(name=f'Question {turn}')),
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            for number in range(2)
+        ]
+        patience = time.monotonic() + PATIENCE
+        while len(list(ready.iterdir())) < 2 and time.monotonic() < patience:
+            time.sleep(0.01)
+        barrier.touch()
+        codes = [writer.wait(timeout=PATIENCE) for writer in writers]
+        assert sorted(codes) in ([0, 0], [0, 1])
+        held = [
+            entry['code']
+            for entry in map(register.read, register.names())
+            if entry.get('name') == f'Question {turn}'
+        ]
+        assert len(held) == codes.count(0)
+        page = _render(register.root)
+        lines = [line for line in page.splitlines() if line.startswith(f'- `Question {turn}`: ')]
+        assert len(lines) == (1 if len(held) == 2 else 0)
+        assert all(code in lines[0] for code in held if lines)
+
+
+def test_the_line_names_both_and_its_repair_clears_it(register: Register, clock: _Clock) -> None:
+    disk = _Disk(register.root)
+    first = disk.decision('2026-12-20T09:00', NAME)
+    second = disk.decision('2026-12-20T09:00', NAME)
+
+    line = _listed(register)
+
+    assert first in line
+    assert second in line
+    assert '`correction`' in line
+    assert '`entry`' in line
+    register.accept('correction', _rename(second))
+    assert _listed(register) == ''
+    page = _render(register.root)
+    assert f'{first} — {NAME}' in page
+    assert f'{second} — Where the cache sits' in page
+
+
+def test_three_that_hold_a_name_are_cleared_one_by_one(register: Register, clock: _Clock) -> None:
+    disk = _Disk(register.root)
+    codes = [disk.decision(f'2026-12-20T1{number}:00', NAME) for number in range(3)]
+
+    register.accept('correction', _rename(codes[0], 'One'))
+    line = _listed(register)
+    assert codes[0] not in line
+    assert all(code in line for code in codes[1:])
+    register.accept('correction', _rename(codes[2], 'Two'))
+
+    assert _listed(register) == ''
+
+
+def test_a_series_and_a_decision_with_one_name_are_listed(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    series = disk.series('2026-12-20T09:00', NAME)
+    question = disk.decision('2026-12-20T10:00', NAME)
+    disk.answer('2026-12-21T09:00', question, 'chosen', **KEEP)
+
+    line = _listed(register)
+
+    assert series in line
+    assert question in line
+    fields = {'name': 'Cache', 'summary': 'the cache part.'}
+    register.accept('correction', {'replaces': series, 'reason': 'Clearer.', 'entry': fields})
+    assert _listed(register) == ''
+
+
+@pytest.mark.parametrize('gone', ['voided', 'withdrawn'])
+def test_the_name_of_what_left_is_free(register: Register, clock: _Clock, gone: str) -> None:
+    disk = _Disk(register.root)
+    first = disk.decision('2026-12-20T09:00', NAME)
+    disk.decision('2026-12-20T10:00', NAME)
+    if gone == 'voided':
+        disk.add('correction', '2026-12-21T09:00', replaces=first, reason='Asked twice.')
+    else:
+        disk.answer('2026-12-21T09:00', first, 'withdrawn', reason='Asked twice.')
+
+    assert '## Problems' not in _render(register.root)
+
+
+def test_a_pair_none_of_which_can_be_renamed_is_not_listed(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    first = disk.decision('2026-12-20T09:00', NAME)
+    second = disk.decision('2026-12-20T10:00', NAME)
+    disk.answer('2026-12-21T09:00', first, 'chosen', **KEEP)
+    assert _listed(register)
+
+    register.accept('answer', _chosen(decision=second))
+
+    assert '## Problems' not in _render(register.root)
+
+
+def test_the_name_refuses_no_answer(register: Register, clock: _Clock) -> None:
+    disk = _Disk(register.root)
+    first = disk.decision('2026-12-20T09:00', NAME)
+    disk.answer('2026-12-20T10:00', first, 'withdrawn', reason='Not needed.')
+    disk.decision('2026-12-20T11:00', NAME)
+
+    register.accept('answer', _chosen(decision=first))
+
+    assert f'{first} — {NAME}: answered' in _render(register.root)
+    assert first in _listed(register)
+
+
+def test_the_repair_keeps_the_answer_and_says_what_a_returned_question_takes(
+    register: Register, clock: _Clock
+) -> None:
+    disk = _Disk(register.root)
+    disk.decision('2026-12-20T09:00', NAME)
+    second = disk.decision('2026-12-20T10:00', NAME)
+    plain = _listed(register)
+    disk.answer('2026-12-21T09:00', second, 'returned', words='What is it for?')
+
+    returned = _listed(register)
+
+    assert "never the one that holds the owner's answer" in plain
+    assert 'text' not in plain.split('Repair:', 1)[1]
+    assert 'new text' in returned
+
+
+def test_a_name_in_use_is_still_refused_when_it_is_written(register: Register) -> None:
+    _under_way(register)
+
+    message = register.refuse('series', {**GRAMMAR, 'summary': 'another.'})
+    renamed = {'replaces': 'PARSE-S2', 'reason': 'Clearer.', 'entry': GRAMMAR}
+    register.refuse('correction', renamed)
+
+    assert 'PARSE-S1' in message
+
+
+def test_the_listed_name_stops_no_other_entry(register: Register, clock: _Clock) -> None:
+    disk = _Disk(register.root)
+    disk.series('2026-12-20T08:00', 'Tokenizer')
+    disk.decision('2026-12-20T09:00', NAME)
+    disk.decision('2026-12-20T10:00', NAME)
+
+    state = {'series': 'PARSE-S1', 'state': 'active', 'evidence': 'example/parser#1'}
+    register.accept('state', state)
+    register.accept('answer', _chosen(decision='PARSE-D1'))
+
+    assert _listed(register)
+    assert set(_problems(_render(register.root))) == {NAME}
