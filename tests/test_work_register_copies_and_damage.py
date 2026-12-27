@@ -954,6 +954,8 @@ def _same_question(question: Decision) -> dict[str, Any]:
 # The repairs that start with a backup, by their keys.
 OF_A_FILE = {f'repair_{key}' for key in ('not_json', 'unknown_format', 'bad_field', 'wrong_place')}
 
+OF_NO_PROGRAM = ('repair_no_program', 'repair_no_program_newer_keel')
+
 
 @dataclass
 class Step:
@@ -1013,7 +1015,7 @@ class Operator:
         """
         page = StatusPage(state, KEYS_OF_REPAIRS, LATE)
         printed = [(page.problem(problem).strip(), problem) for problem in state.problems]
-        printed.sort(key=lambda item: (not self._has_backup(*item), item[0] != 'repair_no_program'))
+        printed.sort(key=lambda item: (not self._has_backup(*item), item[0] not in OF_NO_PROGRAM))
         first: list[str] = []
         tried: set[str] = set()
         for repair, problem in printed:
@@ -1037,7 +1039,7 @@ class Operator:
             file = f'{name}.json'
             (self.root / 'PARSE' / 'entries' / file).write_bytes(self.program.files[file])
             return Step(name, self.read(), set(), {}, restored=True)
-        if repair == 'repair_no_program':
+        if repair in OF_NO_PROGRAM:
             written, after = self.write('program', PROGRAM)
             return Step(written, after, set(), {})
         if repair == 'repair_code_held_twice':
@@ -1045,8 +1047,8 @@ class Operator:
             return next((s for name in names if (s := self._voided(name, first, tried))), None)
         if repair == 'repair_names_nothing_question':
             return self._given_again(name, state)
-        if repair == 'repair_names_nothing_settled':
-            # What it names is listed as well, and its own repair is followed.
+        if repair in ('repair_names_nothing_settled', 'repair_after_newer_keel'):
+            # What it names, or the file that comes first, is listed as well and has its own repair.
             return None
         step = self._voided(name, first, tried)
         again = ('repair_names_nothing_fact', 'repair_names_nothing_correction')

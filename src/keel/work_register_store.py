@@ -202,6 +202,12 @@ DEFAULT_LABELS: Mapping[str, str] = MappingProxyType(
         # In the place of a repair that records something, while a file cannot be opened
         'repair_after_opening': 'the file that cannot be opened is put right first, and nothing is '
         'recorded for this until then',
+        # The same, while a file is listed that a newer keel may have written
+        'repair_after_newer_keel': 'the file that a newer keel may have written is put right '
+        'first, and nothing is recorded for this until then',
+        # And for the program itself: nothing can void that file before the program is open
+        'repair_no_program_newer_keel': 'a newer keel, which may have written its first file; or '
+        + PROBLEMS[NO_PROGRAM].repair,
         # The legend
         'with_ids': '{text} ({ids})',
         'stands': 'How it stands: {text}',

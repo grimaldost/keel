@@ -170,10 +170,11 @@ PROBLEMS: dict[str, ProblemKind] = {
     ),
     NAME_HELD_TWICE: ProblemKind(
         'name_held_twice',
-        'when they record the same thing, the repeated one is taken back: a decision by an '
-        '`answer` with `withdrawn`, a series by a `state` with `dropped`, and an open question '
-        'that blocks that series is corrected to block the other; otherwise a `correction` with '
-        '`entry` gives one that is not an answered decision another name',
+        'when they record the same thing, the open questions are corrected first, so that the one '
+        'that stays blocks what the repeated one does and none blocks a repeated series; then the '
+        'repeated one is taken back, a decision by an `answer` with `withdrawn`, a series by a '
+        '`state` with `dropped`; otherwise a `correction` with `entry` gives one that is not an '
+        'answered decision another name',
     ),
     NAMES_NOTHING: ProblemKind(
         'names_nothing', 'a `correction` voids it, also when it is itself a `correction`'
@@ -908,16 +909,17 @@ def names_held(
 def repeated(held: Iterable[Series | Decision]) -> list[Series | Decision]:
     """Those to take back when what holds one name records one thing more than once.
 
-    A decision with the owner's choice stays, and else the one with the lowest code, so that two
-    sessions that read the same entries take back the same one. A series and a decision are never
-    one thing.
+    A decision with the owner's choice stays, else the first one he sent back, else the one with
+    the lowest code, so that sessions that read the same entries take back the same one. A series
+    and a decision are never one thing.
     """
     found: list[Series | Decision] = []
     for sort in (Series, Decision):
         alike = [item for item in held if isinstance(item, sort)]
         alike.sort(key=lambda item: (_code_order(item.code), item.id))
-        chosen = [item for item in alike if isinstance(item, Decision) and item.chosen]
-        found += [item for item in alike if item not in (chosen or alike[:1])]
+        seen = [item for item in alike if isinstance(item, Decision) and item.answers]
+        chosen = [item for item in seen if item.chosen]
+        found += [item for item in alike if item not in (chosen or seen[:1] or alike[:1])]
     return found
 
 
