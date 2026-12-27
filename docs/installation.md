@@ -7,8 +7,8 @@
 /plugin install keel
 ```
 
-Installs the `apply-method` skill, the `/keel-check-ready` command, the `pre-mortem-review`
-agent, and the template kit. Each entry point, its argument and what it does:
+Installs the `apply-method` and `work-register` skills, the `/keel-check-ready` command, the
+`pre-mortem-review` agent, and the template kit. Each entry point, its argument and what it does:
 `docs/plugin-reference.md`.
 
 ## CLI
@@ -66,7 +66,7 @@ uv tool install "git+https://github.com/grimaldost/keel@v<version>"
 ```
 
 The plugin-cache form in that file works only where the Claude Code plugin is installed. The
-plugin's skill, command and agent reach another harness only through
+plugin's skills, command and agent reach another harness only through
 [toolframe](https://github.com/grimaldost/toolframe)'s adapter, which loads Claude Code plugins
 under other harnesses and delivers them from the plugin folder; keel ships no copy of them for any
 other harness.

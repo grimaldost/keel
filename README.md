@@ -13,10 +13,10 @@ machines (gates, hooks). **Enforced discipline beats intended discipline** — t
 wager, designed to and so far observed to, never measured to beat a disciplined baseline
 (see [`docs/evidence.md`](docs/evidence.md)).
 
-keel ships that method two ways: a **Claude Code plugin** (the `apply-method` skill, the
-`pre-mortem-review` subagent, a `/keel-check-ready` command for a person to run the gate, and the
-template kit — see [`docs/plugin-reference.md`](docs/plugin-reference.md)) and a **`keel` CLI**
-(the deterministic gates — see [`docs/cli-reference.md`](docs/cli-reference.md)).
+keel ships that method two ways: a **Claude Code plugin** (the `apply-method` and `work-register`
+skills, the `pre-mortem-review` subagent, a `/keel-check-ready` command for a person to run the
+gate, and the template kit — see [`docs/plugin-reference.md`](docs/plugin-reference.md)) and a
+**`keel` CLI** (the deterministic gates — see [`docs/cli-reference.md`](docs/cli-reference.md)).
 
 ## Install
 

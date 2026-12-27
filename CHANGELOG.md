@@ -55,6 +55,10 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   Two sessions that record one name at the same moment both succeed, and nothing listed it. The page
   now lists the name with the codes that hold it and the repair, and says which of them the owner had
   returned. It refuses no entry by itself.
+- **A second skill in the plugin, `work-register`.** It tells a session who records what in the
+  work register and when, and asks for nothing where the machine has no register.
+  `apply-method` points at it, and `docs/work-register.md` now says that a technical choice whose
+  recommended option already applies takes no `decision`.
 
 ### Fixed
 

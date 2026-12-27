@@ -49,6 +49,9 @@ established format IS the binding: locate a prior spec (glob for it, e.g. `docs/
 the slots from what you find, and write the missing `method-bindings.md` so the next round reads a
 record instead of re-globbing. Run `keel init` only when the kit itself is absent.
 
+Where the machine has a work register, the `work-register` skill says what to record at each of
+these steps.
+
 Follow the phases; the gates are the load-bearing part:
 
 - **Specify → DoR gate.** Iterate the spec's shape with

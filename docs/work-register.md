@@ -78,6 +78,9 @@ nor has an id or the name of a file in `replaces`.
 | `term` | a name for a label that another document defines | `code`: the label exactly as the document writes it (up to 40), one per program; `name` (up to 60); `where`: the document that defines it | none given: the label belongs to its document | the session that first uses the label in a message to the owner |
 | `correction` | an earlier entry was wrong, or cannot be read | `replaces`: the id of an entry, the name of a file without `.json`, or a code; `reason` (up to 160); optional `entry`: the whole fields of the corrected entry | none | any session that finds the mistake; after a `returned` answer, the session that recorded it, before the question is asked again |
 
+The plugin's `work-register` skill carries the rule of who records what, and when, to
+sessions. This table is its source.
+
 Every text field is a single line that is not blank. Only `words` may have several lines. The
 lengths are counted in characters. An optional field with nothing to say is left out.
 
@@ -88,7 +91,9 @@ character in a field is written to the page as given.
 
 A question needs a `decision` entry when it blocks a series, when it leaves something exposed
 while it waits, or when the session may end before the answer comes. A go-ahead asked and answered
-in one exchange needs none. The owner's words live in one place: where a document of the program
+in one exchange needs none. Only what is the owner's to decide, and is being put to him, takes
+one. A technical choice whose recommended option already applies takes none, also when he may
+veto it. The owner's words live in one place: where a document of the program
 already holds them, the answer carries `words_at`; otherwise it carries `words`. keel does not check
 that an answer's words are the owner's; `by` says who recorded them.
 
