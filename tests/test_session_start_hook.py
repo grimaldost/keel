@@ -2,13 +2,15 @@
 
 Every case runs `hooks/session_start.py` as a child process, in a folder and with an environment
 this module builds, so that neither the machine's `KEEL_SESSION_START` nor its working folder
-decides a result.
+decides a result. The command that `hooks/hooks.json` declares is also run as it stands, through
+`uv`, in folders that pin what is not installed.
 """
 
 import ast
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -312,6 +314,7 @@ def test_the_hook_runs_in_the_exec_form_with_its_timeout():
     assert hook['args'] == [
         'run',
         '--no-project',
+        '--no-config',
         '--',
         'python',
         '${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py',
@@ -319,6 +322,54 @@ def test_the_hook_runs_in_the_exec_form_with_its_timeout():
     assert 'shell' not in hook
     assert hook['timeout'] == 10
     assert Path(hook['args'][-1].replace('${CLAUDE_PLUGIN_ROOT}', str(ROOT))).is_file()
+
+
+def run_declared_command(folder: Path) -> subprocess.CompletedProcess[bytes]:
+    """Run the command of `hooks/hooks.json`, as declared, for a session that starts in `folder`.
+
+    `uv` keeps the machine's environment, since it finds its cache and its Pythons there, without
+    the variables that would choose a Python or a configuration in the folder's place. It never
+    downloads a Python here, so one that is not installed is not found.
+    """
+    uv = shutil.which('uv')
+    if uv is None:
+        pytest.skip('uv is not on PATH')
+    hook = declared_entry()['hooks'][0]
+    assert hook['command'] == 'uv'
+    kept = ('UV_CACHE_DIR', 'UV_PYTHON_INSTALL_DIR')
+    env = {
+        name: value
+        for name, value in os.environ.items()
+        if name in kept or not (name.startswith('UV_') or name in (SWITCH, 'VIRTUAL_ENV'))
+    }
+    env |= {'UV_PYTHON_DOWNLOADS': 'never', 'PYTHONDONTWRITEBYTECODE': '1'}
+    # The Python that runs the tests is one that uv can find.
+    env['PATH'] = os.pathsep.join([str(Path(sys.executable).parent), os.environ['PATH']])
+    return subprocess.run(
+        [uv, *(arg.replace('${CLAUDE_PLUGIN_ROOT}', str(ROOT)) for arg in hook['args'])],
+        input=json.dumps(main_session()).encode(),
+        capture_output=True,
+        cwd=folder,
+        env=env,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_the_declared_command_gives_the_text(tmp_path):
+    assert_gives_the_text(run_declared_command(tmp_path))
+
+
+@pytest.mark.parametrize(
+    ('name', 'content'),
+    [
+        pytest.param('.python-version', '3.99\n', id='python'),
+        pytest.param('uv.toml', 'required-version = ">=999"\n', id='uv'),
+    ],
+)
+def test_a_folder_that_pins_what_is_not_installed_does_not_stop_the_hook(tmp_path, name, content):
+    (tmp_path / name).write_text(content, encoding='utf-8')
+    assert_gives_the_text(run_declared_command(tmp_path))
 
 
 # The documents that said there was no hook, and the decision's row
@@ -342,3 +393,42 @@ def test_the_decision_is_accepted_and_in_the_index():
     assert rows[0].rstrip().endswith('| Accepted |')
     decision = (ROOT / 'docs' / 'adr' / ADR_FILE).read_text(encoding='utf-8')
     assert '- **Status:** Accepted' in decision.splitlines()
+
+
+@pytest.mark.parametrize('page', ['hooks/session_start.py', 'docs/plugin-reference.md'])
+def test_a_page_that_gives_the_command_gives_the_whole_of_it(page):
+    given = re.findall(
+        r'uv run --no-project(?: --no-config)?',
+        one_line((ROOT / page).read_text(encoding='utf-8')),
+    )
+    assert given, f'{page} no longer gives the command'
+    assert set(given) == {'uv run --no-project --no-config'}
+
+
+# What is claimed of the hook and of its evidence
+
+
+@pytest.mark.parametrize('page', ['docs/plugin-reference.md', f'docs/adr/{ADR_FILE}'])
+def test_the_text_is_said_to_be_meant_for_main_sessions(page):
+    # The event of a compacted subagent was constructed here, not captured, so no page may promise
+    # that a subagent never gets the text.
+    text = one_line((ROOT / page).read_text(encoding='utf-8'))
+    assert 'meant for main sessions' in text
+    for promise in ('never gets it', 'reaches main sessions only'):
+        assert promise not in text, f'{page} still promises: {promise}'
+
+
+def decision_part(heading: str) -> str:
+    """One section of ADR-0022, as one line."""
+    decision = (ROOT / 'docs' / 'adr' / ADR_FILE).read_text(encoding='utf-8')
+    return one_line(decision.partition(f'\n## {heading}\n')[2].partition('\n## ')[0])
+
+
+def test_the_decision_on_sizes_uses_the_words_of_the_sizes_table():
+    fourth = decision_part('Decision').partition(' 4. ')[2]
+    assert 'leaves a choice open or changes what someone sees or uses today' in fourth
+
+
+def test_the_counts_of_the_decision_are_labelled_as_unpublished():
+    # The label of ADR-0012 for a source that a reader cannot open.
+    assert '(maintainer-local, unpublished)' in decision_part('Context')
