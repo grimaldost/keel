@@ -13,8 +13,8 @@ use. `tests/test_surface_portability.py` reads those four tables and fails when 
 name its table lacks, so a surface edit that opencode may drop cannot land without a row here
 saying what happens to it.
 
-keel ships no hooks, no MCP server and no output style, so the adapter's handling of those does
-not concern it.
+keel ships one hook, at the start of a session (see The session-start hook). It ships no MCP server
+and no output style, so the adapter's handling of those does not concern it.
 
 ## Sources and statuses
 
@@ -126,16 +126,27 @@ plugin's skill, not either of these.
 | The base directory | opencode's `skill` tool loads each with a "Base directory" line naming the skill's folder in the plugin. | kept | content probe |
 | Their `${CLAUDE_PLUGIN_ROOT}` paths | opencode itself leaves the variable unexpanded, as literal text, in a skill. The adapter expands the skills' ten references to the plugin folder at registration, so the doctrine, the templates, the work register page and the `uvx --from ${CLAUDE_PLUGIN_ROOT} keel ...` lines resolve as in Claude Code (see Plugin variables). | changed | adapter contract; content probe |
 
+## The session-start hook
+
+`hooks/hooks.json` declares one `SessionStart` hook, which runs `hooks/session_start.py` at
+`startup`, `clear` and `compact` and adds three sentences to the context, meant for main sessions
+(ADR-0022).
+
+| Field | On opencode 2.2.5 through toolframe's adapter | Status | Source |
+|---|---|---|---|
+| Delivery | Whether the adapter runs a plugin's session-start hook and adds its text to the session's context is not measured. If it does not, an opencode session is not told to start with `apply-method`. | not measured | none |
+| `${CLAUDE_PLUGIN_ROOT}` in its arguments | The adapter's expansion was measured in bodies, not in a hook's arguments. | not measured | none |
+
 ## Plugin variables
 
 The one plugin variable keel's surfaces use, exactly.
 
 | Variable | Where keel uses it | On opencode 2.2.5 through toolframe's adapter | Status | Source |
 |---|---|---|---|---|
-| `CLAUDE_PLUGIN_ROOT` | Twelve references in plugin bodies (one in the agent, one in the command, eight in `apply-method`, two in `work-register`) and two in the method-bindings template | Claude Code substitutes it anywhere in a skill's, command's or agent's body, and opencode leaves it unexpanded in skill text. The adapter expands it in skill, command and agent bodies at registration, so the twelve body references resolve to the plugin folder unchanged. The template's two references are different: they sit in the in-session command line a consumer records in its binding file, which a shell runs, so they depend on the shell variable, and the adapter sets that variable in a model-run shell only when exactly one plugin root is loaded. The template says so beside that form, and its tag-pinned form, `uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`, needs no plugin at all. | changed | adapter contract; content probe; Claude Code docs |
+| `CLAUDE_PLUGIN_ROOT` | Twelve references in plugin bodies (one in the agent, one in the command, eight in `apply-method`, two in `work-register`), one in the arguments of the session-start hook and two in the method-bindings template | Claude Code substitutes it anywhere in a skill's, command's or agent's body, and opencode leaves it unexpanded in skill text. The adapter expands it in skill, command and agent bodies at registration, so the twelve body references resolve to the plugin folder unchanged. The hook's reference sits in an argument of its command, not in body text, and what opencode does with it is not measured (see The session-start hook). The template's two references are different: they sit in the in-session command line a consumer records in its binding file, which a shell runs, so they depend on the shell variable, and the adapter sets that variable in a model-run shell only when exactly one plugin root is loaded. The template says so beside that form, and its tag-pinned form, `uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`, needs no plugin at all. | changed | adapter contract; content probe; Claude Code docs |
 
-Under the adapter, no use of the variable in keel's surfaces depends on the shell's environment:
-every one sits in body text, which the adapter expands. Without that expansion, the skills' and the
+Under the adapter, no body reference depends on the shell's environment: each sits in body text,
+which the adapter expands. Without that expansion, the skills' and the
 agent's file paths would not resolve (the agent would fall back to globbing for its template, as its
 body says), and the command's and the skills' shell lines would run only in a POSIX shell, where the
 adapter's environment variable expands; PowerShell reads an environment variable as
@@ -165,8 +176,8 @@ table under each and nothing else on this page, and fails when:
   keeps a row for a key no surface uses;
 - the agent's `tools` names a tool the Agent tools table lacks, or the table keeps a tool the agent
   no longer names;
-- a `${...}` variable in `agents/`, `commands/` or `skills/` is one the Plugin variables table
-  lacks, or the table keeps a variable no surface uses;
+- a `${...}` variable in `agents/`, `commands/`, `hooks/` or `skills/` is one the Plugin variables
+  table lacks, or the table keeps a variable no surface uses;
 - a command uses a `$` token other than `$ARGUMENTS`.
 
 A name mentioned only in this page's prose, as `color`, `Write` and `CLAUDE_PLUGIN_DATA` are above,

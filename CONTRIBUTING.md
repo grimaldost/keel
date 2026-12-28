@@ -14,9 +14,9 @@ keel improves by dogfooding its own "close the loop" principle on itself.
 4. **Record** in `CHANGELOG.md` under `## [Unreleased]`; the release cut **bumps SemVer**
    ("Release discipline" below). *Machine-enforced:* railform's changelog gate, in CI's
    `railform` job, charges every commit of a PR that touches a shipped-kit path
-   (`src/keel/templates/**`, `docs/doctrine.md`, `agents/**`, `skills/**`, `commands/**`; the
-   rows are `changelog.records` in `railform.toml`) to `CHANGELOG.md`: the commit adds an entry line
-   there, or carries the trailer `Changelog: none (<reason>)`. The version-site check proves the
+   (`src/keel/templates/**`, `docs/doctrine.md`, `agents/**`, `skills/**`, `commands/**`,
+   `hooks/**`; the rows are `changelog.records` in `railform.toml`) to `CHANGELOG.md`: the commit
+   adds an entry line there, or carries the trailer `Changelog: none (<reason>)`. The version-site check proves the
    eight sites agree, never that any of them moved — this is the complement, and an unrecorded
    promotion is uncountable. The check is per commit, so a PR that records its promotion in one
    commit but ships it in another needs the trailer on the second.
@@ -231,4 +231,4 @@ is not:
 | The generated series' review is recorded before execution (`keel decompose-check`) | available, operator-run | `keel decompose-check` (D1-D3), tested in `tests/test_decompose_check.py` with its own positive-control corpus — the Decompose phase's exit gate, run at the 3→4 boundary by the operator or the orchestrator, not by this repo's CI (which has no series to review) |
 | All method-binding slots filled (`keel bind-check`) | available, operator-run | `keel bind-check` (ADR-0018), tested in `tests/test_bindings.py` — a CLI gate run at phase start, not wired into this repo's CI |
 | Wave cost drift (`keel budget-drift`) | absent | a documented stub that exits 2; its disposition is removal, sequenced behind a bound orchestrator's live measurement window (backlog KEEL-B30) |
-| An edit-time invariant hook | absent | consciously unbound (`docs/method-bindings.md`); the empty `hooks.json` placeholder that claimed the slot was deleted (KEEL-B29) |
+| An edit-time invariant hook | absent | consciously unbound (`docs/method-bindings.md`); the plugin's one hook runs at session start and checks no edit |

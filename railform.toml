@@ -23,7 +23,7 @@ released version's tag and skips in a tagless checkout, and tests/test_check_bud
 against the merge-base with origin/main"""
 
 # The shipped kit, each path recorded in CHANGELOG.md: what a consumer receives when keel
-# ships is the template kit, the doctrine and the three plugin entry-point directories.
+# ships is the template kit, the doctrine, the three plugin entry-point directories and the hooks.
 # `src/keel/*.py` is deliberately not listed: a gate's behaviour change reaches a consumer
 # through a release, and the release's own diff carries the CHANGELOG entry.
 [changelog]
@@ -32,6 +32,7 @@ records = [
     { prefix = "agents/", file = "CHANGELOG.md" },
     { prefix = "skills/", file = "CHANGELOG.md" },
     { prefix = "commands/", file = "CHANGELOG.md" },
+    { prefix = "hooks/", file = "CHANGELOG.md" },
     { prefix = "docs/doctrine.md", file = "CHANGELOG.md" },
 ]
 # What a consuming tool parses: the gate ledger's schema (its own contract forbids reading a

@@ -8,8 +8,12 @@
 ```
 
 Installs the `apply-method` and `work-register` skills, the `/keel-check-ready` command, the
-`pre-mortem-review` agent, and the template kit. Each entry point, its argument and what it does:
-`docs/plugin-reference.md`.
+`pre-mortem-review` agent, a session-start hook and the template kit. Each entry point, its
+argument and what it does, and the hook: `docs/plugin-reference.md`.
+
+The hook adds three sentences at the start of a session, meant for main sessions, on when to start
+with `apply-method`. It needs `uv`. To turn it off, set the environment variable
+`KEEL_SESSION_START=0` where Claude Code runs.
 
 ## CLI
 
