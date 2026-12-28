@@ -46,6 +46,9 @@ Fold or refuse each finding in a row of "Reading", change the page, and check it
 keel check-design docs/design/my-feature.md
 ```
 
+If the check says that the page changed after its latest reading, have it read once more and save
+that reading too.
+
 `owner: yes` lists the questions that only the owner can answer: ask them, write the answers on the
 page and check it again. At `owner: answered` or `owner: no` the design is settled, and the table of
 sizes in `docs/doctrine.md` §6 says what comes next: the spec, for work in its last row, or the code.
@@ -57,9 +60,9 @@ What the check asserts: `docs/cli-reference.md`, "The design page".
 keel new-spec docs/design/my-feature-spec.md
 ```
 
-Stamps `spec-template.md`. Its header field `Design:` names the page of step 2. A fresh stamp is
-deliberately not Ready: the placeholders fail A3 until replaced, and the certification is empty until
-a reviewer signs.
+Stamps `spec-template.md`. Fill its header field `Design:` with the path of the page of step 2. A
+fresh stamp is deliberately not Ready: the placeholders fail A3 until replaced, and the
+certification is empty until a reviewer signs.
 
 ## 4. The author loop (structure only)
 
@@ -81,20 +84,23 @@ spec, one pass for a LOW-stakes reversible round. In Claude Code, dispatch it as
 pre-mortem on the spec. Steps 6 and 7 are the caller's protocol, and `definition-of-ready.md` Part B
 is its reference.
 
-## 6. Fold, ledger, save the artifact
+## 6. Save the pass, then fold it
 
-Fold each finding's `smallest_fix` back into the spec (re-grounding it first — it is a hypothesis),
-record one `### Fold ledger` row per folded finding (`finding · target · path:line · confirmed` —
-optionally with a verified snippet), and save the pass's returned output verbatim to
-`docs/design/my-feature-spec.premortem.md` (round N: `docs/design/my-feature-spec.premortem-r<N>.md`) after the last fold the final
-pass read (that pass re-reads the folded spec, so the hash matches what ships). The command writes
-the `Spec-hash:` header and the pass, and refuses an existing file or a pass whose first line names
-another file. `<source>` is the subagent transcript (`.jsonl`), a file holding the returned
-message, or `-` for stdin:
+Save the pass's returned output verbatim before you touch the spec. The command writes the
+`Spec-hash:` header, the hash of the text that the reviewer read, and refuses an existing file or
+a pass whose first line names another file. `<source>` is the subagent transcript (`.jsonl`), a
+file holding the returned message, or `-` for stdin:
 
 ```
 keel save-premortem docs/design/my-feature-spec.md <source> --as docs/design/my-feature-spec.premortem.md
 ```
+
+Then fold each finding's `smallest_fix` back into the spec (re-grounding it first — it is a
+hypothesis), and record one `### Fold ledger` row per folded finding (`finding · target ·
+path:line · confirmed` — optionally with a verified snippet). When the fold changed the body,
+`keel check-ready` warns that the artifact was certified against an earlier revision: run another
+pass on the folded spec, saved as `docs/design/my-feature-spec.premortem-r<N>.md`, or accept the
+warning knowingly.
 
 ## 7. Certify and gate
 

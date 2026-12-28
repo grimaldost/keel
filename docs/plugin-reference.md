@@ -8,7 +8,7 @@ bundled engine with `uvx --from ${CLAUDE_PLUGIN_ROOT} keel …`.
 | Entry point | Kind | Argument | What it does |
 |---|---|---|---|
 | `/keel-check-ready <path-to-spec.md>` | command | `<path-to-spec.md>` | Runs the Definition-of-Ready gate from the bundled engine; reports the verdict and violations. Exit 0 Ready, 1 violations, 2 not-runnable. A person types it; the model does not run it on its own (`disable-model-invocation: true`) and calls `keel check-ready` directly instead. |
-| `apply-method` | skill | — | The method playbook an agent reads: how much of the method a piece of work gets, the design page and its reader, setup in a new project, the entry-read-the-bindings rule, and the phase-by-phase gates. It loads when a request matches its description, whether or not it names a method: one that leaves a choice open, changes what someone sees or uses, or needs more than one pull request, and also "apply the method here"; no command is needed to start it. |
+| `apply-method` | skill | — | The method playbook an agent reads: how much of the method a piece of work gets, the design page and its reader, setup in a new project, the entry-read-the-bindings rule, and the phase-by-phase gates. It loads when a request matches its description, whether or not it names a method: one that leaves a choice open, changes what someone sees or uses, or needs more than one pull request, and also "apply my method"; no command is needed to start it. |
 | `work-register` | skill | — | The rule by which a session records in the work register (`docs/work-register.md`): who records what and when, what to check first, and what a message to the owner takes from it. It loads when a request or a moment of the work matches its description, and asks for nothing on a machine with no register. |
 | `pre-mortem-review` | agent | — | Read-only fresh reviewer (Read/Grep/Glob). Reads `src/keel/templates/pre-mortem-prompt.md` at run start for its directives (ADR-0017) and returns findings ending in a machine-greppable `PREMORTEM-VERDICT:` line; it never edits the spec. Its front matter fixes `model: opus`, `effort: high` and `omitClaudeMd: true`, so the pass runs on the same tier whatever session dispatches it, and without the user, project and local CLAUDE.md files (managed policy files still load). A model passed on the dispatch itself still wins over `model`. |
 | `design-reader` | agent | — | Read-only fresh reader (Read/Grep/Glob) of a one-page design (`design-page.md`), before anyone specifies or builds it. Dispatched with the page's path and the paths of what the design changes; it changes nothing and returns findings that end in a `DESIGN-READING:` line. Its directives are the agent file's body and are kept nowhere else. Its front matter fixes `model: opus`, `effort: high`, `omitClaudeMd: true` and `maxTurns: 15`. What it finds and what it does not: `docs/evidence.md`. |
@@ -44,13 +44,13 @@ Whether it reaches another harness is not measured (`docs/harness-portability.md
 field window. Each one's work already had a home in the skill, the agent, or Claude Code's own
 mechanisms:
 
-- **`/keel-apply`** — ask for the method in plain words and the `apply-method` skill loads. To see
+- **`/keel-apply`** — say "apply my method" and the `apply-method` skill loads. To see
   the phases laid out before anything is edited, start in Claude Code's plan mode.
 - **`/keel-premortem`** — dispatch the `pre-mortem-review` agent as a native subagent:
   `@agent-keel:pre-mortem-review <path-to-spec.md>`, or ask Claude to run the pre-mortem on the
-  spec and it delegates through the Agent tool. What the caller does with the result — fold, save
-  the artifact (B2), record the certification — is `docs/getting-started.md` steps 5 to 7, with
-  `definition-of-ready.md` Part B as the reference. The same agent runs the SERIES pass in a
+  spec and it delegates through the Agent tool. What the caller does with the result — save
+  the artifact (B2), fold, record the certification — is `docs/getting-started.md` steps 5 to 7,
+  with `definition-of-ready.md` Part B as the reference. The same agent runs the SERIES pass in a
   separate dispatch, one that names the generated series (the PR prompts, their DAG and their
   checks) and the save path: save its
   output with `keel save-premortem <spec> <source> --as <spec-stem>.series-premortem.md`, record
