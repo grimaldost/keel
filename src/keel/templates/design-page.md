@@ -37,9 +37,9 @@ first six; the others may be settled with a line each.
 Answers: filled when the owner answers. One row per question of the page, in its words, and one row
 `Option` with the choice made, whose answer begins with the option's name as its first cell has it,
 without the mark; the owner's words may follow. A choice that is not on the page is first added to
-"Options". An answer that says no changes the page: the check sees that the owner answered, and not
-what they said. When the page changed after its latest reading, there is one more reading after the
-owner's answers.
+"Options". When an answer is a no, change the page to match it: the check sees that the owner
+answered, and not what they said. When the page changed after its latest reading, there is one more
+reading after the owner's answers.
 -->
 
 # <name>: design

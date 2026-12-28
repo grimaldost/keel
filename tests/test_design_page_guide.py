@@ -57,7 +57,7 @@ def paragraph(label: str) -> str:
         ('Cells', 'a pipe inside a cell is written `\\|`, in code too'),
         ('Cells', '`not published` is the answer in a project that publishes nothing'),
         ('Cells', 'a part that stays out of what is published is a `no`'),
-        ('Answers', 'An answer that says no changes the page'),
+        ('Answers', 'When an answer is a no, change the page to match it'),
     ],
 )
 def test_the_guide_says_it_where_the_cell_is_filled(label, clause):
