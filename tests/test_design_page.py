@@ -163,6 +163,8 @@ def cell(page: Page, field: str, row: int, column: int, value: str) -> Page:
 
 
 SETTLED = Page()
+# The same page before "Reading" has a row: what a reader reads, and what a report is saved for.
+UNREAD = replace(SETTLED, reading=())
 
 QUESTION_1 = 'May the old file go before the new one is there?'
 QUESTION_2 = 'Who tells the readers that the address changes?'
@@ -220,6 +222,11 @@ class Outcome:
         """The ids of the page's rules, wherever a line names them."""
         return set(re.findall(r'\bP[1-6]\b', self.output))
 
+    def faults(self, rule: str) -> list[str]:
+        """The violations of one rule: a line for each."""
+        named = [line for line in self.lines if re.search(rf'\b{rule}\b', line)]
+        return [line for line in named if line not in self.warnings]
+
     @property
     def prose(self) -> str:
         return one_line(self.output)
@@ -258,6 +265,18 @@ def keel(*args: object, given: bytes | None = None, ledger: Path | None = None) 
     return Outcome(result.exit_code, result.output)
 
 
+def before_its_rows(raw: bytes, number: int) -> bytes:
+    """The page as it was before "Reading" got the rows of this reading, or of a later one."""
+    above, heading, rest = raw.partition(b'## Reading')
+    section, following, below = rest.partition(b'\n## ')
+    kept = [
+        line
+        for line in section.split(b'\n')
+        if (row := re.match(rb'\s*\|?\s*(\d+)\s*\|', line)) is None or int(row[1]) < number
+    ]
+    return above + heading + b'\n'.join(kept) + following + below
+
+
 @dataclass(frozen=True)
 class Desk:
     """A folder with a page and the readings saved beside it."""
@@ -275,14 +294,35 @@ class Desk:
         self.page.write_bytes(text if isinstance(text, bytes) else text.encode('utf-8'))
         return self
 
-    def save(self, text: str) -> Outcome:
+    @property
+    def next_reading(self) -> int:
+        """The number that the next report gets: one more than the highest one saved."""
+        name = re.compile(rf'{re.escape(self.stem)}\.reading(?:-r(\d+))?\.md')
+        saved = [match for file in self.folder.iterdir() if (match := name.fullmatch(file.name))]
+        return 1 + max((int(match[1] or 1) for match in saved), default=0)
+
+    def save_as_it_stands(self, text: str) -> Outcome:
         """Save a report whose file is outside the page's folder."""
         source = self.folder.parent / f'{self.folder.name}-report.txt'
         source.write_bytes(text.encode('utf-8'))
         return keel('save-reading', self.page, source)
 
+    def save(self, text: str) -> Outcome:
+        """Save a report in the order the guide gives: first the save, then its rows.
+
+        A page is written here with the rows that answer the report, so they are taken out for the
+        save and put back after it. The command leaves the page as it found it.
+        """
+        written = self.page.read_bytes()
+        unanswered = before_its_rows(written, self.next_reading)
+        self.page.write_bytes(unanswered)
+        outcome = self.save_as_it_stands(text)
+        assert self.page.read_bytes() == unanswered
+        self.page.write_bytes(written)
+        return outcome
+
     def read(self, findings: int = 2, note: str = 'first') -> 'Desk':
-        """A reading of the page as it stands, saved."""
+        """A reading of the page as it stands but for the rows that answer it, saved."""
         outcome = self.save(report(findings, note))
         assert outcome.code == 0, outcome.output
         return self
@@ -331,6 +371,12 @@ def assert_passes(
     for line, question in zip(after, expected, strict=True):
         assert one_line(question) in one_line(line), outcome.output
     assert bool(outcome.reading_warnings) is warns, outcome.output
+
+
+def assert_says(text: str, *words: str) -> None:
+    """Each of these words is in `text`, in any case."""
+    missing = [word for word in words if word.lower() not in text.lower()]
+    assert not missing, (missing, text)
 
 
 def assert_asks_both(outcome: Outcome) -> None:
@@ -460,6 +506,34 @@ def test_a_heading_in_other_words_fires_p1(desk, heading):
     assert_fires(desk.write(text).read().check(), 'P1')
 
 
+@pytest.mark.parametrize(
+    ('line', 'written'),
+    [
+        pytest.param(
+            "## What else is the owner's",
+            '## What else is the owner\u2019s',
+            id='curly-apostrophe-in-a-heading',
+        ),
+        pytest.param(
+            table_line(ANSWERS_HEADER),
+            table_line(ANSWERS_HEADER).replace("'", '\u2019'),
+            id='curly-apostrophe-in-a-column-header',
+        ),
+        pytest.param('## Options', ' ## Options', id='one-space-before'),
+        pytest.param('## Options', '   ## Options', id='three-spaces-before'),
+        pytest.param('## Options', '## Options ##', id='closing-marks'),
+    ],
+)
+def test_a_heading_in_another_usual_form_is_the_same_heading(desk, line, written):
+    text = edited(ANSWERED.text(), f'\n{line}\n', f'\n{written}\n')
+    assert_passes(desk.write(text).read().check(), 'answered')
+
+
+def test_four_spaces_before_it_leave_no_heading(desk):
+    text = edited(SETTLED.text(), '## How we will know\n', '    ## How we will know\n')
+    assert_fires(desk.write(text).read().check(), 'P1')
+
+
 PROBLEM_PLACEHOLDER = '<What is wrong today, for whom, with the evidence. No solution here.>'
 
 
@@ -530,6 +604,273 @@ def test_reading_may_not_be_empty_when_a_reading_has_findings(desk, body):
     assert outcome.code == 1, outcome.output
     assert 'P6' in outcome.ids, outcome.output
     assert outcome.ids <= {'P1', 'P6'}, outcome.output
+
+
+# --- no line of a table is lost ------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Owned:
+    """A section that holds a table: the rule that owns it, and one more good row for it."""
+
+    heading: str
+    field: str
+    header: Row
+    rule: str
+    row: Row
+
+
+OWNED = (
+    Owned(
+        'How it works',
+        'parts',
+        PARTS_HEADER,
+        'P2',
+        ('Sender', 'mails it', '`src/send.py`', 'the report', 'the builder', 'yes'),
+    ),
+    Owned(
+        'What changes or goes away',
+        'changes',
+        CHANGES_HEADER,
+        'P3',
+        ('CSV export', 'nothing', 'no', 'Do you accept losing the export?'),
+    ),
+    Owned(
+        "What else is the owner's",
+        'owners',
+        OWNERS_HEADER,
+        'P4',
+        ('Money', 'May the service be paid for?'),
+    ),
+    Owned('Options', 'options', OPTIONS_HEADER, 'P5', ('A script', 'two steps', 'a file to keep')),
+    Owned('Reading', 'reading', READING_HEADER, 'P6', ('1', 'R2', 'folded after all')),
+    Owned('Answers', 'answers', ANSWERS_HEADER, 'P5', ('Who mails it?', 'I do.', '2026-03-02')),
+)
+every_table = pytest.mark.parametrize('owned', OWNED, ids=lambda owned: owned.field)
+
+
+def under_the_table(page: Page, owned: Owned, lines: str) -> str:
+    """The page with these lines put directly under the last row of one table."""
+    last = f'{table_line(getattr(page, owned.field)[-1])}\n'
+    return edited(page.text(), last, f'{last}{lines}\n')
+
+
+def line_of(text: str, start: str) -> int:
+    """The number, in the file, of the one line that begins so."""
+    found = [n for n, line in enumerate(text.split('\n'), 1) if line.startswith(start)]
+    assert len(found) == 1, (start, found)
+    return found[0]
+
+
+def numbers(line: str) -> set[int]:
+    return {int(number) for number in re.findall(r'(?<![\w.])\d+(?!\w)', line)}
+
+
+def assert_stray(outcome: Outcome, rule: str, *lines: int) -> None:
+    """One violation of the rule for each run, which gives the number of its first line."""
+    assert_fires(outcome, rule)
+    faults = outcome.faults(rule)
+    assert len(faults) == len(lines), outcome.output
+    for fault, line in zip(faults, lines, strict=True):
+        assert line in numbers(fault), (line, outcome.output)
+
+
+@every_table
+@pytest.mark.parametrize(
+    ('lines', 'start'),
+    [
+        pytest.param('\nROW', 'ROW', id='after-a-blank-line'),
+        pytest.param('<!-- one more -->\nROW', 'ROW', id='after-a-comment'),
+        pytest.param('BARE', 'BARE', id='no-pipe-at-its-start'),
+        pytest.param('\n    ROW', '    ROW', id='indented'),
+        pytest.param('And one more, by mail.', 'And one', id='no-pipe-at-all'),
+        pytest.param('\n<TABLE><tr><td>one more</td></tr></TABLE>', '<TABLE>', id='html'),
+    ],
+)
+def test_a_line_outside_the_table_of_its_section_is_a_violation(desk, owned, lines, start):
+    # The rest of the page passes, so the line is all that is wrong with it.
+    row = table_line(owned.row)
+    shown = [part.replace('ROW', row).replace('BARE', row[2:]) for part in (lines, start)]
+    text = under_the_table(ANSWERED, owned, shown[0])
+    outcome = desk.write(text).read().check()
+    assert_stray(outcome, owned.rule, line_of(text, shown[1]))
+
+
+LOSSES = OWNED[1]
+LOSS = table_line(LOSSES.row)
+OTHER_LOSS = table_line(('the archive', 'nothing', 'no', 'Do you accept losing the archive?'))
+
+
+def test_a_run_of_stray_lines_is_one_violation_and_two_runs_are_two(desk):
+    one = under_the_table(SETTLED, LOSSES, f'\n{LOSS}\n{OTHER_LOSS}')
+    assert_stray(desk.write(one).read().check(), 'P3', line_of(one, LOSS))
+    two = under_the_table(SETTLED, LOSSES, f'\n{LOSS}\n\n{OTHER_LOSS}')
+    outcome = desk.write(two).read(0, 'second').check()
+    assert_stray(outcome, 'P3', line_of(two, LOSS), line_of(two, OTHER_LOSS))
+
+
+def test_the_line_number_is_that_of_the_file_whatever_its_form(desk):
+    text = under_the_table(SETTLED, LOSSES, f'\n{LOSS}')
+    raw = b'\xef\xbb\xbf' + text.encode().replace(b'\n', b'\r\n')
+    assert_stray(desk.write(raw).read().check(), 'P3', line_of(text, LOSS))
+
+
+@pytest.mark.parametrize(
+    ('lines', 'words'),
+    [
+        pytest.param(f'\n{LOSS}', ('join', 'blank line'), id='row'),
+        pytest.param('\nIt prints old | new.', (r'\|', 'code'), id='pipe-that-is-text'),
+        pytest.param(
+            '\n| Week | Old numbers |\n|---|---|\n| ten | two |',
+            ('Problem', 'How we will know', 'Values shipped'),
+            id='table-of-another-kind',
+        ),
+        pytest.param('The export goes too.', ('row', 'blank line'), id='line-with-no-pipe'),
+    ],
+)
+def test_the_message_on_a_stray_line_says_what_to_do_with_it(desk, lines, words):
+    outcome = desk.write(under_the_table(SETTLED, LOSSES, lines)).read().check()
+    assert_fires(outcome, 'P3')
+    (fault,) = outcome.faults('P3')
+    assert_says(fault, *words)
+
+
+def test_a_pipe_in_the_prose_of_a_section_with_a_table_is_a_violation(desk):
+    text = replace(SETTLED, steps=f'{SETTLED.steps}\n3. It prints old | new.').text()
+    assert_stray(desk.write(text).read().check(), 'P2', line_of(text, '3. It prints'))
+
+
+@pytest.mark.parametrize(
+    'lines',
+    [
+        pytest.param('\nIt prints `old | new`, and `<table>`.', id='code-span'),
+        pytest.param('\n' + r'It prints old \| new.', id='escaped-pipe'),
+        pytest.param(f'\n```\n{LOSS}\n```', id='code-block'),
+        pytest.param(f'```\n{LOSS}\n```', id='code-block-directly-under'),
+        pytest.param(f'~~~\n{LOSS}\n~~~', id='code-block-of-tildes'),
+        pytest.param(f'<!--\n{LOSS}\n-->', id='comment'),
+        pytest.param('\nA note on the table.', id='text-after-a-blank-line'),
+        pytest.param('### Notes', id='heading'),
+        pytest.param('- a note', id='list-item'),
+        pytest.param('1. a note', id='numbered-item'),
+    ],
+)
+def test_a_line_that_is_no_row_is_left_alone(desk, lines):
+    # Under each of the six tables at once.
+    text = ANSWERED.text()
+    for owned in OWNED:
+        last = f'{table_line(getattr(ANSWERED, owned.field)[-1])}\n'
+        text = edited(text, last, f'{last}{lines}\n')
+    assert_passes(desk.write(text).read().check(), 'answered')
+
+
+def test_the_labels_and_the_fixed_sentence_may_stand_directly_under_a_table(desk):
+    lists = under_the_table(SETTLED, OWNED[0], '- **Values shipped:** none')
+    kept = edited(lists, f'\n- **Values shipped:** {SETTLED.values}\n', '\n')
+    assert_passes(desk.write(kept).read().check(), 'no')
+    label = f'Current version read: {SETTLED.current}'
+    moved = edited(under_the_table(SETTLED, LOSSES, label), f'\n{label}\n\n|', '\n|')
+    assert_passes(desk.write(moved).read(0, 'second').check(), 'no')
+    nothing = replace(SETTLED, changes=(), under_changes=f'{NOTHING_CHANGES}\n')
+    assert_passes(desk.write(nothing).read(0, 'third').check(), 'no')
+
+
+@pytest.mark.parametrize('field', ['problem', 'known'])
+def test_a_table_of_another_kind_may_stand_where_no_table_is_owed(desk, field):
+    week = table(('Week', 'Old numbers'), (('first', 'two'), ('second', 'none')))
+    page = replace(SETTLED, **{field: f'{getattr(SETTLED, field)}\n\n{week}'})
+    assert_passes(desk.write(page).read().check(), 'no')
+
+
+@pytest.mark.parametrize('owned', OWNED[:4], ids=lambda owned: owned.field)
+@pytest.mark.parametrize('form', ['other-words', 'no-pipe-at-its-start', 'in-code'])
+def test_a_section_with_no_table_of_its_own_is_one_violation(desk, owned, form):
+    # And none for the lines that would be stray. P6 may fire too, for a page with no hash.
+    header, rows = owned.header, getattr(SETTLED, owned.field)
+    written = table(header, rows)
+    if form == 'other-words':
+        shown = f'{table(("Outra", *header[1:]), rows)}\n{table_line(owned.row)}\n'
+    elif form == 'no-pipe-at-its-start':
+        shown = ''.join(f'{line[2:]}\n' for line in written.splitlines())
+    else:
+        shown = f'```\n{written}```\n'
+    outcome = desk.write(SETTLED).read().write(edited(SETTLED.text(), written, shown)).check()
+    assert outcome.code == 1, outcome.output
+    assert outcome.ids - {'P6'} == {owned.rule}, outcome.output
+    assert len(outcome.faults(owned.rule)) == 1, outcome.output
+    assert 'header' in outcome.faults(owned.rule)[0]
+
+
+@pytest.mark.parametrize('owned', OWNED[4:], ids=lambda owned: owned.field)
+@pytest.mark.parametrize(
+    'body',
+    [
+        pytest.param('ROW\n', id='row-with-no-pipe-at-its-start'),
+        pytest.param('ROW\n\nROW\n', id='two-runs'),
+        pytest.param('<table><tr><td>one</td></tr></table>\n', id='html'),
+    ],
+)
+def test_a_section_that_may_be_empty_owes_its_table_once_a_line_is_stray(desk, owned, body):
+    body = body.replace('ROW', table_line(owned.row)[2:])
+    outcome = desk.write(with_section(SETTLED, owned.heading, body)).read(0).check()
+    assert_fires(outcome, owned.rule)
+    assert len(outcome.faults(owned.rule)) == 1, outcome.output
+    assert 'header' in outcome.faults(owned.rule)[0]
+
+
+@pytest.mark.parametrize('heading', ['Reading', 'Answers'])
+@pytest.mark.parametrize(
+    'body', ['Nothing yet.\n', 'Nothing yet: `a | b` is code.\n'], ids=['text', 'code']
+)
+def test_a_section_that_may_be_empty_may_hold_a_sentence(desk, heading, body):
+    assert_passes(desk.write(with_section(SETTLED, heading, body)).read(0).check(), 'no')
+
+
+@every_table
+@pytest.mark.parametrize(
+    'place',
+    ['above-the-headings', 'problem', 'third-level-heading', 'how-we-will-know', 'appendix'],
+)
+def test_a_table_where_none_is_owed_is_a_violation_of_its_own_rule(desk, owned, place):
+    lost = table(owned.header, (owned.row,))
+    if place == 'third-level-heading':
+        lost = f'### Losses\n\n{lost}'
+    if place == 'appendix':
+        text = f'{SETTLED.text()}\n## Appendix\n\n{lost}'
+    else:
+        # At the end of the section above this heading.
+        following = {'above-the-headings': 'Problem', 'how-we-will-know': 'Reading'}
+        mark = f'\n## {following.get(place, "How it works")}\n'
+        text = edited(SETTLED.text(), mark, f'\n{lost}{mark}')
+    outcome = desk.write(text).read().check()
+    assert_fires(outcome, owned.rule)
+    assert len(outcome.faults(owned.rule)) == 1, outcome.output
+
+
+@every_table
+def test_a_table_in_the_section_of_another_is_a_violation_of_its_own_rule(desk, owned):
+    # At the end of "Options", or of the section above it for the table of options itself.
+    mark = f'\n## {"Options" if owned.field == "options" else "How we will know"}\n'
+    lost = table(owned.header, (owned.row,))
+    outcome = desk.write(edited(SETTLED.text(), mark, f'\n{lost}{mark}')).read().check()
+    assert_fires(outcome, owned.rule)
+    assert len(outcome.faults(owned.rule)) == 1, outcome.output
+
+
+@pytest.mark.parametrize('field', ['values', 'decisions'])
+@pytest.mark.parametrize('owned', OWNED[1:], ids=lambda owned: owned.field)
+def test_the_table_of_another_section_in_a_list_is_a_violation_of_its_own_rule(desk, owned, field):
+    lost = table(owned.header, (owned.row,))
+    page = replace(SETTLED, **{field: f'{getattr(SETTLED, field)}\n\n{lost}'})
+    outcome = desk.write(page).read().check()
+    assert_fires(outcome, owned.rule)
+    assert len(outcome.faults(owned.rule)) == 1, outcome.output
+
+
+def test_a_second_table_under_a_third_level_heading_of_its_section_is_read(desk):
+    more = f'\n### Losses\n\n{table(CHANGES_HEADER, (LOSSES.row,))}'
+    page = replace(SETTLED, under_changes=more, answers=ANSWER_ROWS[2:])
+    assert_passes(desk.write(page).read().check(), 'yes', [LOSSES.row[-1]])
 
 
 # --- P2 ---------------------------------------------------------------------------
@@ -629,6 +970,135 @@ def test_the_version_read_may_name_its_paths_in_any_usual_form(desk, current):
     assert_passes(desk.write(replace(SETTLED, current=current)).read().check(), 'no')
 
 
+@pytest.mark.parametrize(
+    'under',
+    [
+        'I cannot write "Nothing in use changes." since the export goes.',
+        'Nothing in use changes. The export goes too.',
+    ],
+    ids=['quoted', 'more-words'],
+)
+def test_the_sentence_of_no_change_counts_only_alone_on_its_line(desk, under):
+    page = replace(SETTLED, changes=(), under_changes=f'\n{under}\n')
+    assert_fires(desk.write(page).read().check(), 'P3')
+
+
+@pytest.mark.parametrize('mark', ['**', '_', '*'], ids=['strong', 'underscore', 'star'])
+def test_the_sentence_of_no_change_may_carry_emphasis(desk, mark):
+    page = replace(SETTLED, changes=(), under_changes=f'\n{mark}{NOTHING_CHANGES}{mark}\n')
+    assert_passes(desk.write(page).read().check(), 'no')
+
+
+NEW_PROJECT = replace(SETTLED, changes=(), under_changes=f'\n{NOTHING_CHANGES}\n')
+
+
+def test_a_page_that_changes_nothing_may_say_why_no_version_was_read(desk):
+    page = replace(NEW_PROJECT, current='none: the project is new')
+    assert_passes(desk.write(page).read().check(), 'no')
+
+
+@pytest.mark.parametrize(
+    'page',
+    [
+        pytest.param(replace(NEW_PROJECT, current='none: too new'), id='a-reason-of-two-words'),
+        pytest.param(replace(SETTLED, current='none: the project is new'), id='a-table-with-rows'),
+    ],
+)
+def test_no_version_read_needs_its_reason_and_a_table_with_no_row(desk, page):
+    assert_fires(desk.write(page).read().check(), 'P3')
+
+
+@pytest.mark.parametrize(
+    'below', ['See src/build.py.', '```\nsrc/build.py\n```'], ids=['paragraph', 'code-block']
+)
+def test_the_line_of_the_version_read_ends_where_it_ended(desk, below):
+    page = replace(SETTLED, current=f'nothing yet\n\n{below}')
+    assert_fires(desk.write(page).read().check(), 'P3')
+
+
+@pytest.mark.parametrize(
+    ('page', 'rule'),
+    [
+        pytest.param(
+            replace(
+                SETTLED,
+                changes=(
+                    ('CSV export', 'nothing', 'no', 'Can it go?'),
+                    ('five years of history', 'nothing', 'no', 'Can it go?'),
+                ),
+                answers=(('Can it go?', 'Yes, nobody uses the export.', '2026-03-02'),),
+            ),
+            'P3',
+            id='changes',
+        ),
+        pytest.param(
+            cell(cell(SETTLED, 'owners', 0, 1, 'May it go on?'), 'owners', 2, 1, 'May it go on?'),
+            'P4',
+            id='owners',
+        ),
+    ],
+)
+def test_the_same_question_in_two_rows_of_a_table_is_a_violation(desk, page, rule):
+    # One answer would settle both.
+    outcome = desk.write(page).read().check()
+    assert_fires(outcome, rule)
+    assert len(outcome.faults(rule)) == 1, outcome.output
+    assert re.search(r'\b(?:lost|about)\b', outcome.faults(rule)[0]), outcome.output
+
+
+def test_the_same_question_once_in_each_table_is_one_question(desk):
+    page = replace(cell(ASKING, 'owners', 2, 1, QUESTION_1), answers=ANSWER_ROWS[2:])
+    assert_passes(desk.write(page).read().check(), 'yes', [QUESTION_1])
+
+
+@pytest.mark.parametrize(('field', 'column'), [('changes', 3), ('owners', 1)])
+def test_the_same_reason_may_stand_in_two_rows(desk, field, column):
+    page = cell(SETTLED, field, 0, column, 'none: nobody uses it')
+    page = cell(page, field, 1, column, 'none: nobody uses it')
+    assert_passes(desk.write(page).read().check(), 'no')
+
+
+@pytest.mark.parametrize('mark', ['\uff1f', '\u061f'], ids=['full-width', 'arabic'])
+def test_the_question_marks_of_other_scripts_count(desk, mark):
+    first, second = (question.replace('?', mark) for question in (QUESTION_1, QUESTION_2))
+    page = cell(cell(ASKING, 'changes', 0, 3, first), 'owners', 2, 1, second)
+    page = replace(page, answers=ANSWER_ROWS[2:])
+    assert_passes(desk.write(page).read().check(), 'yes', [first, second])
+
+
+@pytest.mark.parametrize(('field', 'column'), [('changes', 3), ('owners', 1)])
+@pytest.mark.parametrize(
+    'reason',
+    [
+        pytest.param('\u6ca1\u4eba\u7528', id='han'),
+        pytest.param('\u3044\u306a\u3044', id='hiragana'),
+        pytest.param('\u30ca\u30b7\u30c0', id='katakana'),
+        pytest.param('\u0e21\u0e14\u0e01', id='thai'),
+        pytest.param('\u0ea1\u0e94\u0e81', id='lao'),
+        pytest.param('\u1780\u1781\u1782', id='khmer'),
+        pytest.param('\u1000\u1001\u1002', id='myanmar'),
+    ],
+)
+def test_each_letter_of_a_script_with_no_spaces_is_a_word_of_the_reason(
+    desk, field, column, reason
+):
+    page = cell(SETTLED, field, 1, column, f'none: {reason}')
+    assert_passes(desk.write(page).read().check(), 'no')
+
+
+@pytest.mark.parametrize(
+    'reason',
+    [
+        pytest.param('\u6ca1\u6709', id='two-letters'),
+        # Korean writes spaces, so this is one word.
+        pytest.param('\uc544\ubb34\ub3c4\uc548\uc368', id='korean'),
+    ],
+)
+def test_a_reason_in_another_script_may_still_be_too_short(desk, reason):
+    page = cell(SETTLED, 'changes', 1, 3, f'none: {reason}')
+    assert_fires(desk.write(page).read().check(), 'P3')
+
+
 # --- P4 ---------------------------------------------------------------------------
 
 
@@ -726,6 +1196,46 @@ def test_an_answer_that_names_the_recommended_option_passes(desk, page):
     assert_passes(desk.write(page).read().check(), 'answered')
 
 
+@pytest.mark.parametrize(
+    'row',
+    [
+        pytest.param(('A script', 'two steps'), id='cell-missing'),
+        pytest.param(('A script', 'two steps', 'a file', 'a day'), id='cell-extra'),
+        pytest.param(('A script', '', 'a file'), id='gain-empty'),
+        pytest.param(('A script', 'two steps', ''), id='loss-empty'),
+        pytest.param(('', 'two steps', 'a file'), id='name-empty'),
+    ],
+)
+def test_a_row_of_the_options_with_a_cell_missing_extra_or_empty_fires_p5(desk, row):
+    # The other two rows are a choice by themselves.
+    page = replace(SETTLED, options=(*SETTLED.options, row))
+    assert_fires(desk.write(page).read().check(), 'P5')
+
+
+@pytest.mark.parametrize(
+    'page',
+    [
+        pytest.param(choosing('ONE command, and soon'), id='case'),
+        pytest.param(
+            choosing("The team's script", recommended='The team\u2019s script'),
+            id='curly-in-the-table',
+        ),
+        pytest.param(
+            choosing('The team\u2019s script', recommended="The team's script"),
+            id='curly-in-the-answer',
+        ),
+    ],
+)
+def test_the_name_of_an_option_is_compared_without_case_or_form_of_apostrophe(desk, page):
+    assert_passes(desk.write(page).read().check(), 'answered')
+
+
+def test_another_option_named_in_another_case_is_that_option(desk):
+    outcome = desk.write(choosing('a checklist')).read().check()
+    assert_fires(outcome, 'P5')
+    assert 'mark' in outcome.prose, outcome.output
+
+
 def test_a_choice_on_a_page_with_no_question_is_held_to_the_options(desk):
     page = replace(SETTLED, answers=(('Option', 'A checklist', '2026-03-02'),))
     assert_fires(desk.write(page).read().check(), 'P5')
@@ -757,6 +1267,13 @@ def test_one_row_does_not_answer_two_findings(desk):
 @pytest.mark.parametrize('value', ['', 'done', 'refused', 'refused:'])
 def test_a_row_that_neither_folds_nor_refuses_with_a_reason_fires_p6(desk, value):
     assert_fires(desk.write(cell(SETTLED, 'reading', 1, 2, value)).read().check(), 'P6')
+
+
+def test_the_message_on_a_finding_with_no_row_says_what_its_cell_holds(desk):
+    page = cell(SETTLED, 'reading', 0, 1, 'R1. The part has no file')
+    outcome = desk.write(page).read().check()
+    assert_fires(outcome, 'P6')
+    assert_says(outcome.prose, 'number alone')
 
 
 def test_a_second_reading_owes_rows_of_its_own(desk):
@@ -879,6 +1396,64 @@ def test_the_tenth_reading_is_later_than_the_ninth(desk):
     assert_passes(desk.read(0, 'number 10').check(), 'no')
 
 
+# --- P6: a saved reading that is gone or damaged ---------------------------------------
+
+
+def assert_names_a_reading_that_is_gone(warnings: list[str], number: int) -> None:
+    """One warning, which gives the number, and says to restore the file or remove its rows."""
+    named = [line for line in warnings if re.search(rf'(?<!\d){number}(?!\d)', line)]
+    assert len(named) == 1, warnings
+    assert_says(named[0], 'restore', 'rows')
+
+
+@pytest.mark.parametrize('number', [1, 2])
+def test_a_number_below_the_highest_with_no_file_is_a_warning(desk, number):
+    desk.write(UNREAD).read(0).read(0, 'second').read(0, 'third')
+    (desk.folder / reading_name(number)).unlink()
+    outcome = desk.check()
+    assert_passes(outcome, 'no', warns=True)
+    assert len(outcome.reading_warnings) == 1, outcome.output
+    assert_names_a_reading_that_is_gone(outcome.reading_warnings, number)
+
+
+def test_rows_of_a_reading_with_no_file_are_a_warning(desk):
+    rows = (*SETTLED.reading, ('3', 'R1', 'folded into the options'))
+    outcome = desk.write(replace(SETTLED, reading=rows)).read().check()
+    assert_passes(outcome, 'no', warns=True)
+    assert_names_a_reading_that_is_gone(outcome.reading_warnings, 3)
+
+
+def test_a_reading_that_is_gone_and_has_rows_is_one_warning(desk):
+    desk.write(SETTLED).read().read(0, 'second')
+    (desk.folder / reading_name(1)).unlink()
+    outcome = desk.check()
+    assert_passes(outcome, 'no', warns=True)
+    assert len(outcome.reading_warnings) == 1, outcome.output
+    assert_names_a_reading_that_is_gone(outcome.reading_warnings, 1)
+
+
+def test_the_way_out_counts_the_readings_that_are_there(desk):
+    desk.write(UNREAD).read(0).read(0, 'second').read(0, 'third')
+    desk.write(with_part(UNREAD, 'Collector'))
+    # Two are left, the second and the third.
+    (desk.folder / reading_name(1)).unlink()
+    assert_passes(desk.check(), 'no', warns=True)
+    # The third is the only one left.
+    (desk.folder / reading_name(2)).unlink()
+    assert_fires(desk.check(), 'P6')
+
+
+def test_the_message_on_a_damaged_reading_does_not_ask_to_save_it_again(desk):
+    desk.write(SETTLED).read()
+    saved = desk.folder / 'page.reading.md'
+    saved.write_text(report(), encoding='utf-8')
+    outcome = desk.check()
+    assert_fires(outcome, 'P6')
+    assert 'save the report again' not in outcome.prose, outcome.output
+    # Restore the file, or delete it with its rows and send the page to a fresh reader.
+    assert_says(outcome.prose, 'restore', 'delete', 'rows', 'fresh reader')
+
+
 # --- the hash -----------------------------------------------------------------------
 
 
@@ -938,6 +1513,67 @@ def test_both_lists_under_the_parts_table_move_the_hash(hash_of, field):
     )
     seen = {hash_of(SETTLED), *(hash_of(replace(SETTLED, **{field: new})) for new in changed)}
     assert len(seen) == 4
+
+
+# Ways to write a value in a list, each with the value as LIMIT.
+VALUE_FORMS = {
+    'code-block': 'below\n\n  ```toml\n  limit = LIMIT\n  ```',
+    'code-block-not-indented': 'below\n\n```toml\nlimit = LIMIT\n```',
+    'code-with-a-line-like-a-heading': 'below\n\n```toml\n# the limit\nlimit = LIMIT\n```',
+    'code-with-a-line-like-a-label': (
+        'below\n\n```markdown\nCurrent version read: none\nlimit LIMIT\n```'
+    ),
+    'table': 'below\n\n  | Value | Default |\n  |---|---|\n  | limit | LIMIT |',
+    'table-not-indented': 'below\n\n| Value | Default |\n|---|---|\n| limit | LIMIT |',
+    'paragraph': 'below\n\nThe limit is LIMIT, chosen by the project.',
+    'line-that-begins-with-a-number-sign': 'kept by\n  #123, which holds LIMIT',
+}
+
+
+@pytest.mark.parametrize('field', ['values', 'decisions'])
+@pytest.mark.parametrize('form', VALUE_FORMS)
+def test_a_value_written_anywhere_in_a_list_moves_the_hash(hash_of, field, form):
+    one, other = (
+        replace(SETTLED, **{field: VALUE_FORMS[form].replace('LIMIT', limit)})
+        for limit in ('thirty', 'ninety')
+    )
+    assert hash_of(one) != hash_of(other)
+
+
+@pytest.mark.parametrize('form', VALUE_FORMS)
+def test_both_lists_may_hold_paragraphs_code_and_tables(desk, form):
+    shown = VALUE_FORMS[form].replace('LIMIT', 'thirty')
+    page = replace(SETTLED, values=shown, decisions=shown)
+    assert_passes(desk.write(page).read().check(), 'no')
+
+
+def test_a_list_may_hold_a_code_block_and_nothing_else(desk):
+    page = replace(SETTLED, values='\n\n  ```toml\n  limit = 30\n  ```')
+    assert_passes(desk.write(page).read().check(), 'no')
+
+
+@pytest.mark.parametrize('marks', ['###', '######'])
+def test_a_heading_ends_a_list(hash_of, marks):
+    below = f'{SETTLED.decisions}\n\n{marks} Notes\n\nThe limit is'
+    one, other = (replace(SETTLED, decisions=f'{below} {limit}.') for limit in ('ten', 'nine'))
+    assert hash_of(one) == hash_of(other)
+
+
+@pytest.mark.parametrize('field', ['values', 'decisions'])
+@pytest.mark.parametrize(
+    ('lines', 'start'),
+    [
+        pytest.param('  | limit | thirty |', '  | limit', id='no-line-of-dashes'),
+        pytest.param('TABLE\n\n| rate | two |', '| rate', id='row-after-a-blank-line'),
+        pytest.param('TABLE\nrate | two', 'rate |', id='row-with-no-pipe-at-its-start'),
+        pytest.param('TABLE\nand no more', 'and no', id='line-with-no-pipe'),
+    ],
+)
+def test_a_line_outside_a_table_of_values_is_a_violation(desk, field, lines, start):
+    values = table(('Value', 'Default'), (('limit', 'thirty'),)).rstrip('\n')
+    shown = f'below\n\n{lines.replace("TABLE", values)}'
+    text = replace(SETTLED, **{field: shown}).text()
+    assert_stray(desk.write(text).read().check(), 'P2', line_of(text, start))
 
 
 def test_the_recommended_option_moves_the_hash(hash_of):
@@ -1188,26 +1824,59 @@ def test_the_second_line_is_the_hash_of_the_answered_rows(desk):
     assert len({empty, hashes[2], hashes[4]}) == 3
 
 
-def test_the_readings_are_numbered_by_the_first_free_name(desk):
+def test_a_reading_gets_the_number_after_the_highest_one_saved(desk):
     desk.write(SETTLED)
     for number in range(1, 11):
         desk.read(0, f'number {number}')
         assert set(desk.files()) == {'page.md', *(reading_name(n) for n in range(1, number + 1))}
         assert f'(number {number})' in desk.saved(reading_name(number))
-    # The first name that is free, and not the one after the last.
+    # The number after the last, and not the first name that is free.
     (desk.folder / reading_name(4)).unlink()
     desk.read(0, 'another')
-    assert '(another)' in desk.saved(reading_name(4))
-    assert not (desk.folder / reading_name(11)).exists()
+    assert not (desk.folder / reading_name(4)).exists()
+    assert '(another)' in desk.saved(reading_name(11))
+
+
+@pytest.mark.parametrize('number', [1, 2])
+def test_a_report_is_refused_when_the_page_already_has_its_rows(desk, number):
+    # The page was edited before the report was saved, so its hash would call the edit read.
+    if number == 2:
+        desk.write(SETTLED).read()
+    rows = (*SETTLED.reading, ('2', 'R1', 'folded into the options'))
+    before = desk.write(replace(SETTLED, reading=rows[: number + 1])).files()
+    outcome = desk.save_as_it_stands(report(note='another'))
+    assert outcome.code == 1, outcome.output
+    assert desk.files() == before
+    # Take the page back to what was read, or remove the rows and send it to a fresh reader.
+    assert_says(outcome.prose, 'rows', 'fresh reader')
+
+
+def test_the_rows_of_an_earlier_reading_do_not_stop_a_save(desk):
+    desk.write(SETTLED).read()
+    outcome = desk.save_as_it_stands(report(0, 'second'))
+    assert outcome.code == 0, outcome.output
+    assert_passes(desk.check(), 'no')
+
+
+def test_a_report_that_cannot_be_written_as_utf_8_is_refused(desk):
+    before = desk.write(UNREAD).files()
+    transcript = desk.folder.parent / 'agent.jsonl'
+    # Half of a pair of code units, which a transcript can carry as an escape.
+    line = json.dumps(json.loads(handback(report(0, 'half \ud83d'))))
+    transcript.write_text(f'{line}\n', encoding='ascii')
+    outcome = keel('save-reading', desk.page, transcript)
+    assert outcome.code == 1, outcome.output
+    assert desk.files() == before
 
 
 def test_a_page_named_without_its_folder_is_saved_beside_and_checked(desk, monkeypatch):
-    desk.write(SETTLED)
+    desk.write(UNREAD)
     (desk.folder.parent / 'report.txt').write_text(report(), encoding='utf-8')
     monkeypatch.chdir(desk.folder)
     saved = keel('save-reading', 'page.md', '../report.txt')
     assert saved.code == 0, saved.output
     assert set(desk.files()) == {'page.md', 'page.reading.md'}
+    desk.write(SETTLED)
     assert_passes(keel('check-design', 'page.md'), 'no')
 
 
@@ -1218,7 +1887,7 @@ def handback(text: str) -> str:
 
 
 def test_a_transcript_and_the_standard_input_work_as_a_file_does(desk):
-    desk.write(SETTLED)
+    desk.write(UNREAD)
     transcript = desk.folder.parent / 'agent.jsonl'
     lines = (handback(report(1, 'superseded')), handback(report(2, 'the last, ação')))
     transcript.write_text('\n'.join(lines) + '\n', encoding='utf-8')
@@ -1329,7 +1998,7 @@ def test_a_save_with_a_file_that_cannot_be_read_cannot_run(desk, which, kind):
     bad = desk.folder.parent / 'other.md'
     if kind == 'folder':
         bad.mkdir()
-    desk.write(SETTLED)
+    desk.write(UNREAD)
     before = desk.files()
     outcome = keel('save-reading', *((bad, good) if which == 'page' else (desk.page, bad)))
     assert outcome.code == 2, outcome.output
@@ -1420,9 +2089,11 @@ def test_a_spec_whose_page_passes_is_ready(desk, page):
         pytest.param('none, the choice was made in the issue', id='none-and-words'),
         pytest.param('none | docs/design/absent.md', id='none-before-a-path'),
         pytest.param('', id='empty'),
-        pytest.param('see absent.md', id='a-path-that-is-not-the-first-word'),
+        pytest.param('none, see absent.md', id='none-before-a-sentence'),
         pytest.param('https://example.org/design', id='link'),
+        pytest.param('https://example.org/design.md', id='link-to-a-markdown-file'),
         pytest.param('absent.txt', id='another-suffix'),
+        pytest.param('absent.mdx', id='a-suffix-that-only-begins-so'),
         pytest.param('agreed in the meeting of March', id='words'),
     ],
 )
@@ -1444,6 +2115,49 @@ def test_the_field_reads_its_first_word_as_the_path(desk, value):
     assert_a15(check_ready(desk.folder, value), 'P6')
 
 
+@pytest.mark.parametrize(
+    'value',
+    [
+        'page.md#problem',
+        '`page.md#problem`',
+        'page.md:12',
+        'page.md:12-20',
+        '`page.md:12` (approved in March)',
+    ],
+)
+def test_what_points_inside_the_page_is_not_part_of_its_path(desk, value):
+    desk.write(SETTLED).read().write(with_part(SETTLED, 'Collector'))
+    assert_a15(check_ready(desk.folder, value), 'P6')
+
+
+@pytest.mark.parametrize('after', ['', '#problem', ', approved'])
+def test_a_path_in_a_code_span_may_have_spaces(desk, after):
+    spaced = Desk(desk.folder / 'my design', 'the page').write(SETTLED).read()
+    spaced.write(with_part(SETTLED, 'Collector'))
+    tail = f'{after}`' if after.startswith('#') else f'`{after}'
+    assert_a15(check_ready(desk.folder, f'`my design/the page.md{tail}'), 'P6')
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        pytest.param('see absent.md', id='a-path-that-is-not-the-first-word'),
+        pytest.param('my design/page.md', id='spaces-and-no-code-span'),
+        pytest.param('[the page](page.md)', id='link'),
+        pytest.param('"page.md"', id='quotes'),
+    ],
+)
+def test_a_value_that_holds_a_path_no_page_was_read_from_is_a_warning(desk, value):
+    # The page is there and does not pass, so a check that opened it would fail.
+    desk.write(SETTLED)
+    gate = check_ready(desk.folder, value)
+    assert (gate.outcome.code, gate.fired) == (0, {'A15'}), gate.outcome.output
+    assert gate.candidates == 1
+    assert not gate.outcome.ids, gate.outcome.output
+    assert len(gate.outcome.warnings) == 1, gate.outcome.output
+    assert_says(gate.outcome.warnings[0], 'no page', 'path')
+
+
 def test_the_path_starts_at_the_root_of_the_repository(tmp_path):
     (tmp_path / '.git').mkdir()
     Desk(tmp_path / 'docs' / 'design').write(SETTLED).read()
@@ -1454,6 +2168,40 @@ def test_a_page_that_is_missing_fires_a15(desk):
     gate = check_ready(desk.folder, 'absent.md')
     assert_a15(gate)
     assert 'absent.md' in gate.outcome.prose
+
+
+def cannot_be_read(desk: Desk, kind: str) -> str:
+    """What `check-ready` says of a page that is of this kind, with `/` in its paths."""
+    if kind == 'folder':
+        desk.page.mkdir()
+    elif kind == 'not-utf-8':
+        desk.write(SETTLED.text().replace('Weekly', 'Relatório').encode('latin-1'))
+    gate = check_ready(desk.folder, 'page.md')
+    assert_a15(gate)
+    return re.sub(r'[\\/]+', '/', gate.outcome.prose)
+
+
+@pytest.mark.parametrize('kind', ['missing', 'folder', 'not-utf-8'])
+def test_a_page_that_cannot_be_read_is_named_by_the_full_path_that_was_tried(desk, kind):
+    assert desk.page.as_posix() in cannot_be_read(desk, kind)
+
+
+def test_a_page_that_cannot_be_read_comes_with_the_reason(desk):
+    # The same path, missing and then not UTF-8: only the reason can tell the two apart.
+    assert cannot_be_read(desk, 'missing') != cannot_be_read(desk, 'not-utf-8')
+
+
+@pytest.mark.parametrize('rules', [('P2',), ('P2', 'P3')], ids=['one', 'two'])
+def test_the_last_violation_says_how_the_page_came_to_be_checked(desk, rules):
+    page = cell(SETTLED, 'parts', 1, 5, 'maybe')
+    if 'P3' in rules:
+        page = cell(page, 'changes', 1, 2, 'maybe')
+    gate = check_ready(desk.write(page).read().folder, 'page.md')
+    assert_a15(gate, *rules)
+    named = [line for line in gate.outcome.lines if re.search(r'\bP[1-6]\b', line)]
+    assert len(named) == len(rules), gate.outcome.output
+    assert 'Design:' in named[-1] and '`none`' in named[-1], gate.outcome.output
+    assert not [line for line in named[:-1] if 'Design:' in line], gate.outcome.output
 
 
 @pytest.mark.parametrize('full', [False, True], ids=['structure-only', 'full'])
@@ -1481,6 +2229,16 @@ def test_the_warning_of_the_way_out_is_passed_on(desk):
     gate = check_ready(desk.folder, 'page.md')
     assert (gate.outcome.code, gate.fired) == (0, {'A15'}), gate.outcome.output
     assert_says_the_change_was_not_read(gate.outcome.reading_warnings)
+    assert 'page.md' in gate.outcome.reading_warnings[0], gate.outcome.output
+
+
+def test_the_warning_of_a_reading_that_is_gone_is_passed_on(desk):
+    desk.write(UNREAD).read(0).read(0, 'second')
+    (desk.folder / reading_name(1)).unlink()
+    gate = check_ready(desk.folder, 'page.md')
+    assert (gate.outcome.code, gate.fired) == (0, {'A15'}), gate.outcome.output
+    assert_names_a_reading_that_is_gone(gate.outcome.reading_warnings, 1)
+    assert 'page.md' in gate.outcome.reading_warnings[0], gate.outcome.output
 
 
 def test_the_length_of_the_page_is_not_passed_on(desk):
@@ -1528,3 +2286,60 @@ def test_the_changelog_says_what_a15_asks_of_a_consumer():
 @pytest.mark.parametrize('command', ['keel save-reading', 'keel check-design'])
 def test_the_reference_describes_the_command(command):
     assert command in (ROOT / 'docs' / 'cli-reference.md').read_text(encoding='utf-8')
+
+
+def test_the_changelog_says_what_none_does_to_a_certified_spec():
+    unreleased = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split('\n## [')[1]
+    on_a15 = [entry for entry in unreleased.split('\n- ') if re.search(r'\bA15\b', entry)]
+    owed = ('`none`', 'certified', 'hash')
+    assert [entry for entry in on_a15 if all(word in one_line(entry) for word in owed)]
+
+
+@pytest.mark.parametrize('sheet', ['definition-of-ready.md', 'core/definition-of-ready.md'])
+def test_both_definition_of_ready_sheets_say_when_an_unread_change_fails(sheet):
+    lines = (TEMPLATES / sheet).read_text(encoding='utf-8').splitlines()
+    (a15,) = [line for line in lines if line.startswith('A15 ')]
+    assert len(a15.split()) <= 61
+    # After the only reading it fails; after a later one it warns, unless an answer came since.
+    for words in ('only reading', 'later', 'answer', 'warn'):
+        assert words in a15, a15
+    assert 'P id' not in a15
+    silent = a15.rpartition('. ')[2]
+    assert '`none`' in silent and 'silent' in silent, silent
+    # Text with `.md` in it is no longer silent.
+    assert 'any other text' not in silent
+
+
+def reference() -> str:
+    return one_line((ROOT / 'docs' / 'cli-reference.md').read_text(encoding='utf-8'))
+
+
+@pytest.mark.parametrize(
+    'words',
+    [
+        pytest.param((r'\bloss', r'\bprose\b', r'\bcode\b', r'\bse(?:e|en|es)\b'), id='a-loss'),
+        pytest.param((r'\bedit', r'\bno row\b', r'\bse(?:e|en|es)\b'), id='an-edit'),
+        pytest.param((r'\bproof of form\b',), id='the-version-read'),
+    ],
+)
+def test_the_reference_says_what_the_check_does_not_see(words):
+    sentences = re.split(r'(?<=[.!?])\s+', reference())
+    assert [said for said in sentences if all(re.search(word, said) for word in words)]
+
+
+@pytest.mark.parametrize(
+    'gone',
+    [
+        pytest.param('the first name that is free', id='the-number-of-a-reading'),
+        pytest.param('the only sign is the count', id='a-path-that-was-not-read'),
+    ],
+)
+def test_the_reference_no_longer_says_what_changed(gone):
+    assert gone not in reference()
+
+
+def test_the_disposition_of_a15_counts_a_value_that_names_no_page():
+    page = (ROOT / 'docs' / 'evidence.md').read_text(encoding='utf-8')
+    section = page.partition('\n### A15, pre-registered\n')[2].partition('\n### ')[0]
+    # A value with `.md` in it from which no page was read is a candidate too.
+    assert '`.md`' in section
