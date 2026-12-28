@@ -15,14 +15,13 @@ keel init docs/method
 ```
 
 Copies the template kit (the design page, spec/ADR templates, the DoR/DoD gate checklists, the
-review checklist, reflection-triage, the series skeleton, method-bindings, the requirements register, the pre-mortem
-prompt and its profiles, and the kit's own README — full per-file list:
-`docs/templates-reference.md`).
-When the project root has an `AGENTS.md`, init also appends one line to it naming the method and
-`docs/method/method-bindings.md` (`docs/cli-reference.md`).
-Then fill `docs/method/method-bindings.md`
-— bind each slot (ADR home, spec format, gates, review checklist, reflection sink) to a concrete
-mechanism in YOUR project. keel's own filled sheet is a worked example: `docs/method-bindings.md`.
+review checklist, reflection-triage, the series skeleton, method-bindings, the requirements
+register, the pre-mortem prompt and its profiles, and the kit's own README — full per-file list:
+`docs/templates-reference.md`). When the project root has an `AGENTS.md`, init also appends one line
+to it naming the method and `docs/method/method-bindings.md` (`docs/cli-reference.md`). Then fill
+`docs/method/method-bindings.md` — bind each slot (ADR home, spec format, gates, review checklist,
+reflection sink) to a concrete mechanism in YOUR project. keel's own filled sheet is a worked
+example: `docs/method-bindings.md`.
 
 ## 2. Scaffold a spec
 

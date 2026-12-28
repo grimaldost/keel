@@ -150,11 +150,11 @@ The one plugin variable keel's surfaces use, exactly.
 | `CLAUDE_PLUGIN_ROOT` | Twelve references in plugin bodies (one in `pre-mortem-review`, one in the command, eight in `apply-method`, two in `work-register`), one in the arguments of the session-start hook and two in the method-bindings template | Claude Code substitutes it anywhere in a skill's, command's or agent's body, and opencode leaves it unexpanded in skill text. The adapter expands it in skill, command and agent bodies at registration, so the twelve body references resolve to the plugin folder unchanged. The hook's reference sits in an argument of its command, not in body text, and what opencode does with it is not measured (see The session-start hook). The template's two references are different: they sit in the in-session command line a consumer records in its binding file, which a shell runs, so they depend on the shell variable, and the adapter sets that variable in a model-run shell only when exactly one plugin root is loaded. The template says so beside that form, and its tag-pinned form, `uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`, needs no plugin at all. | changed | adapter contract; content probe; Claude Code docs |
 
 Under the adapter, no body reference depends on the shell's environment: each sits in body text,
-which the adapter expands. Without that expansion, the skills' and
-`pre-mortem-review`'s file paths would not resolve (the agent would fall back to globbing for its template, as its
-body says), and the command's and the skills' shell lines would run only in a POSIX shell, where the
-adapter's environment variable expands; PowerShell reads an environment variable as
-`$env:CLAUDE_PLUGIN_ROOT` (inferred, not measured).
+which the adapter expands. Without that expansion, the skills' and `pre-mortem-review`'s file paths
+would not resolve (the agent would fall back to globbing for its template, as its body says), and
+the command's and the skills' shell lines would run only in a POSIX shell, where the adapter's
+environment variable expands; PowerShell reads an environment variable as `$env:CLAUDE_PLUGIN_ROOT`
+(inferred, not measured).
 
 The adapter also expands `${CLAUDE_PLUGIN_DATA}`, the plugin's data folder, but keel uses no other
 variable. A new one, such as a `${CLAUDE_PLUGIN_DATA}` path in a skill, fails
