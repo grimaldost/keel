@@ -18,13 +18,14 @@ from pathlib import Path
 
 from keel.check_ready import (
     _EMPTY_CELL_RE,
+    _FENCE_RE,
+    _INLINE_SPAN_RE,
+    _PLACEHOLDER_RE,
     _anchor_shaped,
     _field,
     _field_lines,
-    _mask_fenced,
     _mask_inline_spans,
     _plain_cell,
-    _split_cells,
 )
 from keel.errors import format_error
 from keel.models import Violation, Warning
@@ -76,16 +77,6 @@ VERSION_READ = 'Current version read'
 LABELS: Mapping[str, str] = {VALUES: PARTS, DECISIONS: PARTS, VERSION_READ: CHANGES}
 NOTHING_CHANGES = 'Nothing in use changes.'
 MARK_RE = re.compile(r'\(recommended\)', re.IGNORECASE)
-PATHS = '<paths>'
-PLACEHOLDERS = (
-    '<name>',
-    '<What is wrong today, for whom, with the evidence. No solution here.>',
-    '<The steps, in order, as someone using it sees them.>',
-    '<each default, and whose it is; a personal limit, path or preference is never a default>',
-    '<each by link, followed or asked to change; or none>',
-    PATHS,
-    '<The problem reproduced before and after, and the number that accepts the result.>',
-)
 
 WORD_LIMIT = 1500
 _REASON_WORDS = 3
@@ -102,9 +93,52 @@ def _one_line(text: str) -> str:
     return ' '.join(text.split())
 
 
+_STRAIGHT = str.maketrans('\u2018\u2019\u201c\u201d', '\'\'""')
+
+
 def _straight(text: str) -> str:
-    """A text on one line, with a straight apostrophe for a curly one, to be compared by."""
-    return _one_line(text).replace('\u2019', "'")
+    """A text on one line, with straight apostrophes and quotation marks, to be compared by."""
+    return _one_line(text).translate(_STRAIGHT)
+
+
+# The marker of a list item that has text on its line, and what continues no paragraph above it.
+_MARKER_RE = re.compile(r' {0,3}(?:[-*+]|\d{1,9}[.)]) {1,4}(?=\S)')
+_NO_TEXT_RE = re.compile(r' {4}| {0,3}(?:[-*+] |\d+[.)] |[#>|<]|```|~~~|[-*_= ]*$)')
+
+
+def _mask_code(text: str) -> str:
+    """Blank each block of fenced code, as `_mask_fenced` does, and follow the lists it stands in.
+
+    A fence opens and closes at the depth of the text of its list item, or up to three columns
+    deeper. A line that stands less far in ends the item and its block, unless it goes on with the
+    paragraph above it. Where the depth of an item is in doubt the line ends it, so that a fence
+    below stands too deep, opens nothing and hides nothing.
+    """
+    out: list[str] = []
+    items: list[int] = []  # the column where the text of each open item begins
+    fence = ''  # the mark that opened the block
+    in_text = False  # whether the line above is text
+    for line in text.split('\n'):
+        wide = line.expandtabs(4)
+        indent = len(wide) - len(wide.lstrip(' '))
+        in_text = in_text and _NO_TEXT_RE.match(wide.lstrip(' ')) is None
+        while wide.strip() and items and indent < items[-1] and not in_text:
+            items.pop()
+            fence = ''
+        rest = wide[min(items[-1] if items else 0, indent) :]
+        while not fence and (marker := _MARKER_RE.match(rest)):
+            items.append((items[-1] if items else 0) + marker.end())
+            rest = rest[marker.end() :]
+        match = _FENCE_RE.match(rest)
+        mark, after = match.group(2, 3) if match is not None and not match.group(1) else ('', '')
+        if fence or (mark and not (mark[0] == '`' and '`' in after)):
+            out.append('')
+            closes = fence and mark.startswith(fence) and not after.strip()
+            fence = '' if closes else fence or mark
+        else:
+            out.append(line)
+        in_text = bool(out[-1].strip()) and _NO_TEXT_RE.match(rest) is None
+    return '\n'.join(out)
 
 
 def _mask_comments(text: str) -> str:
@@ -115,7 +149,7 @@ def _mask_comments(text: str) -> str:
     to the end. After other text, one that is still open at a blank line or at a row is text.
     """
     for _ in range(text.count('<!--')):  # each turn takes one mark out
-        prose = _mask_inline_spans(_mask_fenced(text)).split('\n')
+        prose = _mask_inline_spans(_mask_code(text)).split('\n')
         number = next((i for i, line in enumerate(prose) if '<!--' in line), None)
         if number is None:
             break
@@ -130,13 +164,53 @@ def _mask_comments(text: str) -> str:
     return text
 
 
+# Text in angle brackets, or a tag: from `<` and a letter to the next `>` of its paragraph that is
+# not the end of an arrow, with no `<` between.
+_BRACKETS_RE = re.compile(r'(?<!\\)</?(?=[^\W\d_])(?:[^<>\n]|(?<=[-=])>|\n(?![ \t]*\n))*(?<![-=])>')
+# The elements of HTML: alone or followed by `/`, by `open` or by an attribute with its value.
+_TAG_RE = re.compile(
+    r'</?(a|abbr|address|area|article|aside|audio|b|base|bdi|bdo|blockquote|body|br|button|canvas|'
+    r'caption|center|cite|code|col|colgroup|data|datalist|dd|del|details|dfn|dialog|div|dl|dt|em|'
+    r'embed|fieldset|figcaption|figure|font|footer|form|h[1-6]|head|header|hgroup|hr|html|i|'
+    r'iframe|img|input|ins|kbd|label|legend|li|link|main|map|mark|menu|meta|meter|nav|noscript|'
+    r'object|ol|optgroup|option|output|p|picture|pre|progress|q|rp|rt|ruby|s|samp|script|search|'
+    r'section|select|slot|small|source|span|strike|strong|style|sub|summary|sup|table|tbody|td|'
+    r'template|textarea|tfoot|th|thead|time|title|tr|track|tt|u|ul|var|video|wbr)'
+    r'(?:\s*/|\s+open|\s[^<]*=[^<]*)?\s*>',
+    re.IGNORECASE,
+)
+_SHOWN_RE = re.compile(rf'{_INLINE_SPAN_RE.pattern}|{_BRACKETS_RE.pattern}|&nbsp;')
+
+
+def _to_fill(found: str) -> bool:
+    """Whether what `_BRACKETS_RE` found is text to be written: no tag, web or mail address."""
+    return re.match(r'</|<\S*(?:://|@)\S*>$', found) is None and _TAG_RE.fullmatch(found) is None
+
+
+def _text(line: str) -> str:
+    """What a line shows: without tags other than `<img>`, text in brackets and `&nbsp;`."""
+
+    def shown(match: re.Match[str]) -> str:
+        found = match.group()
+        tag = _TAG_RE.fullmatch(found)
+        blank = tag.group(1).lower() != 'img' if tag else found[0] != '`' and _to_fill(found)
+        return ' ' if blank else found
+
+    return _SHOWN_RE.sub(shown, line).strip()
+
+
 # One to six `#` and a space, after three spaces at most, with or without closing marks.
 _HEADING_RE = re.compile(r' {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$')
 _ITEM_RE = re.compile(r'\s*(?:[-*+]|\d+[.)])\s')
 
 
 def _cells(line: str) -> Row:
-    return tuple(_one_line(cell) for cell in _split_cells(line))
+    """The cells of a row, as GitHub ends them: at each pipe not written `\\|`, in code too.
+
+    One pipe at each end is the border of the row, and a second one makes an empty cell.
+    """
+    row = re.sub(r'^\||(?<!\\)\|$', '', line.strip())
+    return tuple(_one_line(cell) for cell in re.split(r'(?<!\\)\|', row))
 
 
 def _is_dashes(line: str) -> bool:
@@ -146,7 +220,7 @@ def _is_dashes(line: str) -> bool:
 
 def _header_cells(line: str) -> Row:
     """The cells of a line, to be compared with a header."""
-    return tuple(_straight(cell) for cell in _split_cells(line))
+    return tuple(_straight(cell) for cell in _cells(line))
 
 
 def _is_paragraph(lines: list[str], i: int) -> bool:
@@ -192,7 +266,8 @@ class Page:
     values: str
     decisions: str
     current: str
-    placeholders: tuple[str, ...]
+    asking: tuple[str, ...]  # the lists under the parts table with a question in them
+    unfinished: tuple[str, ...]  # the marks of unfinished text, and the text in angle brackets
     words: int
 
     @property
@@ -235,9 +310,16 @@ class Page:
 
     @property
     def answered(self) -> list[Row]:
-        """The rows of "Answers" whose answer and date are both filled."""
+        """The rows of "Answers" whose answer is filled and whose date has a digit."""
+        return [row for _, row, dated in self.given if dated]
+
+    @property
+    def given(self) -> list[tuple[int, Row, bool]]:
+        """The rows with an answer and a date: the number, the row, and whether a digit is there."""
         return [
-            row for row in self.answers or () if len(row) == 3 and all(_filled(c) for c in row[1:])
+            (number, row, any(char.isdigit() for char in row[2]))
+            for number, row in enumerate(self.answers or (), 1)
+            if len(row) == 3 and all(_filled(cell) for cell in row[1:])
         ]
 
     @property
@@ -258,11 +340,11 @@ class Page:
 
     def option_named(self, answer: str) -> str:
         """The option whose name the answer begins with, the longest where several do, or ''."""
-        said = _straight(_option_name(answer)).casefold()
+        said = _option_key(answer)
         named = [
             name
             for name, _ in self.options
-            if re.match(rf'{re.escape(_straight(name).casefold())}(?![\w-])', said)
+            if re.match(rf'{re.escape(_option_key(name))}(?![\w-])', said)
         ]
         return max(named, key=len, default='')
 
@@ -309,10 +391,11 @@ def parse_page(text: str) -> Page:
     In the six sections that hold a table, each line is part of a table that is read, or stray when
     a person could take it for part of one, or text. Nothing else drops a line.
     """
-    shown = _mask_comments('\n'.join(text.splitlines())).split('\n')
+    written = '\n'.join(text.splitlines())
+    shown = _mask_comments(written).split('\n')
     # Fenced text is an example: it fills a section, counts as words and is part of the list that it
     # stands in, and no heading, label or table is read from it.
-    live = _mask_fenced('\n'.join(shown)).split('\n')
+    live = _mask_code('\n'.join(shown)).split('\n')
     in_text = _mask_inline_spans('\n'.join(live)).split('\n')
     owners = {header: heading for heading, header in HEADERS.items()}
     sections: dict[str, bool] = {}
@@ -321,19 +404,30 @@ def parse_page(text: str) -> Page:
     misplaced: list[tuple[str, int]] = []
     held: dict[str, list[str]] = {name: [] for name in LABELS}
     nothing_changes = False
+    asking: list[str] = []
+    unfinished: list[str] = []
+    prose = ''  # with a blank line around each cell and heading, and above each item
     words = 0
     heading = label = ''  # the section and the label that the line is under
     under = ''  # the table directly above the line: 'read', 'misplaced', or none
     rows: list[Row] = []  # of the table being read; those of a table of values go nowhere
     dashes = last_stray = -1
-    for i, line in enumerate(live):
+    for i, (line, as_written) in enumerate(zip(live, written.split('\n'), strict=True)):
         bare = line.strip()
         title = _HEADING_RE.match(line)
         if title is not None and len(title.group(1)) == 2:
             heading = _straight(title.group(2))
             sections.setdefault(heading, False)
-        elif heading and shown[i].strip():
+        elif heading and (_text(line) if bare else shown[i].strip()):
             sections[heading] = True
+        if heading != ANSWERS:
+            marks = _PLACEHOLDER_RE.finditer(as_written)
+            unfinished += [m.group() for m in marks if in_text[i][m.start() :][:1].strip()]
+            row = bare.startswith('|')
+            said = '\n\n'.join(_cells(in_text[i])) if row else in_text[i]
+            below = '\n' if row or title is not None else ''
+            above = '\n' if below or _ITEM_RE.match(line) else ''
+            prose += f'{above}{said}{below}\n'
         if heading not in (READING, ANSWERS):
             words += len(shown[i].split())
         named = next((name for name in LABELS if _field_lines(line, name)), '')
@@ -355,7 +449,7 @@ def parse_page(text: str) -> Page:
             if owner == PARTS:
                 label = ''
         else:
-            fixed = bare.strip('*_ ') == NOTHING_CHANGES
+            fixed = _key(bare) == NOTHING_CHANGES
             nothing_changes |= fixed and heading == CHANGES and CHANGES in tables
             if not bare or title is not None or named or fixed or _ITEM_RE.match(line):
                 under = ''
@@ -370,8 +464,10 @@ def parse_page(text: str) -> Page:
         if label:
             # The version read is a claim about files, and an example in code makes none.
             source = live if label == VERSION_READ else shown
+            if label != VERSION_READ and _asks(in_text[i]) and label not in asking:
+                asking.append(label)
             held[label].append(_field(line, label) if named else source[i])
-    prose = _one_line(' '.join(in_text))
+    unfinished += [found for found in _BRACKETS_RE.findall(prose) if _to_fill(found)]
     return Page(
         sections=sections,
         tables={name: tuple(tables[name]) if name in tables else None for name in HEADERS},
@@ -381,7 +477,8 @@ def parse_page(text: str) -> Page:
         values=_one_line(' '.join(held[VALUES])),
         decisions=_one_line(' '.join(held[DECISIONS])),
         current=_one_line(' '.join(held[VERSION_READ])),
-        placeholders=tuple(found for found in PLACEHOLDERS if found in prose),
+        asking=tuple(asking),
+        unfinished=tuple(dict.fromkeys(_one_line(found) for found in unfinished)),
         words=words,
     )
 
@@ -390,24 +487,27 @@ def parse_page(text: str) -> Page:
 
 
 def _key(cell: str) -> str:
-    """The text two cells are compared by: an escaped pipe is the pipe it shows."""
-    return _one_line(cell.replace('\\|', '|'))
+    """The text two cells are compared by: an escaped pipe is the pipe it shows.
+
+    Emphasis, code marks and curly marks make no difference.
+    """
+    return _straight(re.sub(r'[*_`]', '', cell.replace('\\|', '|')))
 
 
 def _filled(cell: str) -> bool:
-    """Whether a cell says something; a dash alone does not."""
-    return _EMPTY_CELL_RE.fullmatch(cell) is None
+    """Whether a cell says something; a dash or a tag alone does not."""
+    return _EMPTY_CELL_RE.fullmatch(_text(cell)) is None
 
 
 def _begins(cell: str, *words: str) -> bool:
     """Whether a cell begins with one of the words, whole, whatever its case and emphasis."""
     either = '|'.join(re.escape(word) for word in words)
-    return re.match(rf'(?:{either})(?![\w-])', _plain_cell(cell), re.IGNORECASE) is not None
+    return re.match(rf'(?:{either})(?![\w-])', _key(cell), re.IGNORECASE) is not None
 
 
 def _reason(cell: str, word: str) -> str | None:
     """What a cell says after `none:` or `refused:`, or None when it does not begin with it."""
-    match = re.match(rf'{word}:(.*)', _plain_cell(cell), re.IGNORECASE)
+    match = re.match(rf'{word}:(.*)', _key(_text(cell)), re.IGNORECASE)
     return match.group(1) if match is not None else None
 
 
@@ -424,8 +524,22 @@ def _count_words(text: str) -> int:
     return sum(1 for word in words if any(char.isalnum() for char in word))
 
 
+def _has_mark(text: str) -> bool:
+    return any(mark in text for mark in '?\uff1f\u061f')
+
+
+def _asks(text: str) -> bool:
+    """Whether a text has a question mark outside code, and outside an address it does not end."""
+    prose = _mask_inline_spans(text)
+    ends = (
+        word.rstrip('.)]}>"\'\u2019\u201d\u00bb')[-1:] if '://' in word else word
+        for word in prose.split()
+    )
+    return any(map(_has_mark, ends))
+
+
 def _is_question(cell: str) -> bool:
-    return any(mark in cell for mark in '?\uff1f\u061f') and _reason(cell, 'none') is None
+    return _has_mark(_text(cell)) and _reason(cell, 'none') is None
 
 
 def _question_fault(cell: str) -> str:
@@ -444,12 +558,18 @@ def _question_fault(cell: str) -> str:
 
 
 def _option_name(cell: str) -> str:
-    return _key(_plain_cell(MARK_RE.sub(' ', cell)))
+    """An option's name as the hash holds it, so it keeps more marks than `_option_key`."""
+    return _one_line(_plain_cell(MARK_RE.sub(' ', cell)).replace('\\|', '|'))
+
+
+def _option_key(name: str) -> str:
+    """The text an option's name is compared by, with no quotation marks around it."""
+    return _key(MARK_RE.sub(' ', name)).strip('"\'\u00ab\u00bb ').casefold()
 
 
 def _is_option(row: Row) -> bool:
     """Whether a row of "Answers" is the one that holds the owner's choice."""
-    return _plain_cell(row[0]).lower() == 'option'
+    return _key(row[0]).lower() == 'option'
 
 
 def _names_a_path(text: str) -> bool:
@@ -541,7 +661,7 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
         (CHANGES, _check_changes),
         (OWNERS, _check_owners),
         (OPTIONS, _check_options),
-        (ANSWERS, _check_answers_header),
+        (ANSWERS, _check_answers),
     )
     found = [('P1', finding) for finding in _check_text(page)]
     for heading, rule in rules:
@@ -554,7 +674,11 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
     found += [('P6', finding) for finding in changed]
     return DesignReport(
         violations=tuple(Violation(where, message, check) for check, (where, message) in found),
-        warnings=tuple(Warning('P6', message) for message in (*_check_files(page, saved), *unread)),
+        warnings=(
+            *_check_places(page),
+            *_check_dates(page),
+            *(Warning('P6', message) for message in (*_check_files(page, saved), *unread)),
+        ),
         words=page.words,
         questions=tuple(page.questions),
         unanswered=tuple(page.unanswered),
@@ -583,12 +707,19 @@ def _row_shape(heading: str, row: Row) -> str:
     if len(row) != len(header):
         return (
             f'the row has {len(row)} cells and the table {len(header)} columns: write one cell '
-            'for each column, and a pipe inside a cell as `\\|`.'
+            'for each column, and a pipe inside a cell as `\\|`, in code too.'
         )
     empty = [name for name, cell in zip(header, row, strict=True) if not _filled(cell)]
     if empty:
         return f'nothing is written in {_quoted(empty)}: fill each cell.'
     return ''
+
+
+def _check_widths(page: Page, heading: str) -> Iterable[Finding]:
+    """A row of "Reading" or "Answers" has a cell for each column, and any may be empty."""
+    for number, row in enumerate(page.tables[heading] or (), 1):
+        if len(row) != len(HEADERS[heading]):
+            yield _row(heading, number), _row_shape(heading, row)
 
 
 def _check_repeats(heading: str, rows: Rows) -> Iterable[Finding]:
@@ -638,7 +769,7 @@ def _quoted(names: Iterable[str]) -> str:
 
 
 def _check_text(page: Page) -> Iterable[Finding]:
-    """P1: the eight headings, each with text, and no placeholder of the template."""
+    """P1: the eight headings, each with text, and nothing left to be written."""
     for heading in HEADINGS:
         if heading not in page.sections:
             yield (
@@ -647,11 +778,11 @@ def _check_text(page: Page) -> Iterable[Finding]:
             )
         elif not page.sections[heading] and heading not in (READING, ANSWERS):
             yield f'"{heading}"', 'nothing is written under the heading: write the section.'
-    for placeholder in page.placeholders:
+    for found in page.unfinished:
         yield (
             'the page',
-            f"the template's placeholder {placeholder} is still there: write what it asks for in "
-            'its place.',
+            f'`{found}` stands for something not written yet: write what is missing or, when it is '
+            'only quoted, put it in code.',
         )
 
 
@@ -683,11 +814,7 @@ def _check_changes(page: Page) -> Iterable[Finding]:
             f'`{NOTHING_CHANGES}`',
         )
     reason = '' if page.changes else _reason(page.current, 'none') or ''
-    if not (
-        _names_a_path(page.current)
-        or PATHS in page.current
-        or _count_words(reason) >= _REASON_WORDS
-    ):
+    if not (_names_a_path(page.current) or _count_words(reason) >= _REASON_WORDS):
         yield (
             f'"{CHANGES}"',
             f'the line `{VERSION_READ}:` names no path: name the files you read as they are today, '
@@ -717,7 +844,7 @@ def _check_owners(page: Page) -> Iterable[Finding]:
     if page.owners is None:
         yield _no_table(OWNERS)
         return
-    kinds = {_key(_plain_cell(row[0])) for row in page.owners}
+    kinds = {_key(row[0]) for row in page.owners}
     if missing := [kind for kind in KINDS if kind not in kinds]:
         yield f'"{OWNERS}"', f'no row for {_quoted(missing)}: add it, with its question or `none:`.'
     yield from _check_repeats(OWNERS, page.owners)
@@ -726,7 +853,7 @@ def _check_owners(page: Page) -> Iterable[Finding]:
         where = _row(OWNERS, number)
         if fault := _row_shape(OWNERS, row) or _question_fault(row[1]):
             yield where, fault
-        elif unreached and _key(_plain_cell(row[0])) == COUPLING and not _is_question(row[1]):
+        elif unreached and _key(row[0]) == COUPLING and not _is_question(row[1]):
             yield (
                 where,
                 'a part of the parts table answers `no`, so `none:` is refused: ask the owner '
@@ -772,9 +899,37 @@ def _check_options(page: Page) -> Iterable[Finding]:
             )
 
 
-def _check_answers_header(page: Page) -> Iterable[Finding]:
+def _check_answers(page: Page) -> Iterable[Finding]:
     if page.answers is None and page.strays[ANSWERS]:
         yield _no_table(ANSWERS)
+    yield from _check_widths(page, ANSWERS)
+
+
+def _check_places(page: Page) -> Iterable[Warning]:
+    """A warning for each row, and each list, with a question that the owner is not asked."""
+    found = [(PARTS, f'the list "{name}"') for name in page.asking]
+    for heading in (PARTS, CHANGES, OWNERS, OPTIONS):
+        asked = len(HEADERS[heading]) - (heading in (CHANGES, OWNERS))  # a question column is last
+        for number, row in enumerate(page.tables[heading] or (), 1):
+            if any(map(_asks, row[:asked])):
+                found.append((heading, _row(heading, number)))
+    for heading, where in found:
+        yield Warning(
+            RULES[heading],
+            f'WARN: {where}: the owner is not asked the question that stands here: move it to a '
+            'question column or, when it is only text, put it in code.',
+        )
+
+
+def _check_dates(page: Page) -> Iterable[Warning]:
+    """A warning for each answer that does not count because its date is not a date."""
+    for number, _, dated in page.given:
+        if not dated:
+            yield Warning(
+                RULES[ANSWERS],
+                f'WARN: {_row(ANSWERS, number)}: the date has no digit, so the answer does not '
+                'count: write the day the owner answered.',
+            )
 
 
 def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Finding]:
@@ -796,9 +951,10 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
     if page.reading is None and (findings or page.strays[READING]):
         yield _no_table(READING)
         return
+    yield from _check_widths(page, READING)
     said: dict[tuple[str, str], list[str]] = {}
     for row in page.reading or ():
-        reading_number, finding, done = (*(_plain_cell(cell) for cell in row), '', '')[:3]
+        reading_number, finding, done = (*(_key(cell) for cell in row), '', '')[:3]
         said.setdefault((reading_number, finding), []).append(done)
     for reading in readings:
         cells = {
@@ -826,7 +982,7 @@ def _settles(done: str) -> bool:
 
 def _reading_numbers(page: Page) -> list[int]:
     """The numbers that the rows of "Reading" give to their readings."""
-    cells = [_plain_cell(row[0]) for row in page.reading or ()]
+    cells = [_key(row[0]) for row in page.reading or ()]
     return [int(cell) for cell in cells if re.fullmatch(_NUMBER, cell)]
 
 

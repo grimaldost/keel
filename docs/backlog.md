@@ -1320,6 +1320,25 @@ recorded here explicitly. `[triage]`
 - **Status:** open
 - **Effort:** M · **Source:** the measurement of the reader (ADR-0022)
 
+### KEEL-B66 — What a bad design page still gets past `keel check-design`
+
+- **Cause / evidence:** a reader who tried to pass bad pages found these, and the check says nothing
+  of them. A finding marked `folded` with the page as it was. An answer that says no, under `owner:
+  answered`. An `Option` answer that names an option to refuse it, two answers to one question, and
+  two questions in one cell with one answer. After the reading, a change to the steps, to the number
+  that accepts the result, or to what an option loses. `Nothing in use changes.` under a row that
+  says something goes, and `yes and no` in a cell that begins with `yes`. In a spec, a second page in
+  the field `Design:`, and a field in a comment, which is read when it stands above the real one. A
+  table that GitHub does not show as one, such as four headers over three cells of dashes. And a
+  fence that nothing closes is reported as the headings it hides, "missing", though the writer sees
+  them.
+- **Change:** a warning for a `folded` of the latest reading when the hash is the one it was saved
+  with; the answers printed after `owner: answered`; a second hash, of the whole page, that only
+  warns; the two contradictions refused; every page of the field read, and its comments not; a header
+  and its dashes held to one count of cells; and a message that names the line of the open fence.
+- **Status:** open
+- **Effort:** M · **Source:** a reader set to pass bad pages, after the check was built
+
 ## Retire / fold candidates
 
 Features the audit sentenced. Each names its replacement; nothing is removed without one.

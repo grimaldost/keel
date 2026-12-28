@@ -57,7 +57,7 @@ good is for its reader and its owner.
 
 | Id | What it asserts |
 |---|---|
-| P1 | The eight headings of the template are there, each with text, and none of the template's placeholders is left. "Answers" may be empty, and so may "Reading" when every saved reading has 0 findings |
+| P1 | The eight headings of the template are there, each with text, and nothing on the page is still to be written. "Answers" may be empty, and so may "Reading" when every saved reading has 0 findings |
 | P2 | The parts table has a row, every cell is filled, and the last cell begins with `yes`, `no` or `not published` |
 | P3 | Each row of "What changes or goes away" has its four cells filled; the third begins with `yes` or `no`; the fourth holds a question or `none:` and a reason, and `none:` is refused where the third is `no`. No question stands in two rows. A table with no row has `Nothing in use changes.` under it, alone on its line, emphasis aside. `Current version read:` names a path or, when the table has no row, says `none:` and a reason of three words or more |
 | P4 | "What else is the owner's" has its four rows, each with a question or `none:` and a reason, and no question in two of them; the last may not be `none:` when a part answers `no` in the parts table |
@@ -67,8 +67,12 @@ good is for its reader and its owner.
 How a page is read:
 
 - Headings, column headers and labels are the template's, word for word; a curly apostrophe counts
-  as a straight one. A fixed word counts at the start of its cell, in any case, with or without
-  emphasis.
+  as a straight one. A fixed word counts at the start of its cell, in any case. Emphasis, code marks
+  and curly apostrophes or quotation marks make no difference to a fixed word, to a question and its
+  answer, to two questions, or to an option and its name, which may also stand in quotation marks.
+- P1 looks for what is still to be written in the title and in every section but "Answers", outside
+  code. It refuses `TBD`, `FIXME`, `???` and `TODO` where A3 refuses them in a spec, and text in
+  angle brackets that is neither an HTML tag nor a web or mail address.
 - Each line of a table begins with a pipe, with no blank line and no comment above it. In the six
   sections that hold a table, any other line with a pipe or with `<table` is a violation of the
   section's rule (P5 for "Answers"), unless the pipe is written `\|` or stands in code. So is a line
@@ -77,15 +81,21 @@ How a page is read:
 - A table of another kind goes in "Problem" or "How we will know", or in one of the two lists under
   the parts table, where it needs a header and a line of dashes. A table with the header of one of
   the six sections is a violation of that section's rule wherever else it stands.
-- A cell with nothing, a dash alone or a comment is empty, and in "What changes or goes away" an
-  empty cell in any column is a P3. A row has one cell for each column; a pipe inside a cell stands
-  in a code span or is written `\|`.
+- A cell with nothing or a dash alone is empty. A comment, an HTML tag other than `<img>`, text in
+  angle brackets and `&nbsp;` are not text: a cell, a reason or a section with nothing else is empty
+  too. In "What changes or goes away" an empty cell in any column is a P3. A row has one cell for
+  each column, also in "Reading" and "Answers", where a cell may be empty. A pipe inside a cell is
+  written `\|`, in code too: GitHub ends the cell at any other.
 - A cell of a question column that begins with `none:` is a reason, never a question, whatever
   follows. The reason has three words or more, in both tables; each letter of a script that writes
   no spaces between words counts as one. Any other cell with a question mark, `？` and `؟` included,
   is a question. The same question once in each table is one question.
+- A question mark in another cell of the parts, changes, owner's or options table, or in one of the
+  two lists under the parts table, gives a `WARN:` line, because the owner is not asked it. One in
+  code gives none, nor does one inside a web address.
 - HTML comments are not read: a section that holds only a comment is empty. Text in a code block
-  fills a section, and no heading, table or placeholder is read from it.
+  fills a section, and no heading, table or mark is read from it. In a list item, a block stands as
+  far in as the item's text, or up to three columns more, and ends with the item.
 - In "Reading", the cell "Finding" holds the finding's number alone, `R1`. `folded` needs no
   reason; `refused:` needs one, of any length.
 - What is missing is one violation, of the rule that owns it. A missing or empty section is P1, and
@@ -96,7 +106,9 @@ How a page is read:
 
 What it does not see: a loss written as prose, in code, or in a table of another form outside the
 six sections. That is for the reader and the owner to see. The path after `Current version read:` is
-a proof of form: the check does not open it.
+a proof of form: the check does not open it. Nor does it see what an answer says; a finding marked
+`folded` with nothing changed; or, after the reading, a change to the steps, to the number that
+accepts the result, or to what an option gains and loses.
 
 **The hash** covers the rows of the parts table, of "What changes or goes away" and of "What else is
 the owner's", the two lists under the parts table, and the name of the recommended option. A list
@@ -119,9 +131,9 @@ all three:
 - `owner: answered`, when every question and the `Option` row are answered;
 - `owner: no`, when the page holds no question.
 
-A row of "Answers" counts when its answer and its date are both filled, and matches its question by
-the text, so a changed question needs a new answer. An `Option` answer with no date is still
-missing, and P5 does not read it.
+A row of "Answers" counts when its answer is written and its date has a digit, and matches its
+question by the text, so a changed question needs a new answer. A date written without a digit gives
+a `WARN:` line. An `Option` answer that does not count is still missing, and P5 does not read it.
 
 **Length.** `words: <n>` counts the words of the page without its comments, "Reading" and "Answers".
 A word is a run of characters with no white space in it, so the marks of a table count: `|` and
@@ -129,13 +141,14 @@ A word is a run of characters with no white space in it, so the marks of a table
 
 **From a spec.** A spec names its page in the header, `- **Design:** <path>`, with the path from the
 root of the repository: the first word of the value or, when the value begins with a code span, the
-whole span, spaces included. What points inside the page (`#heading`, `:12`, `:12-20`) is dropped.
+whole span, spaces included. The value goes on over the indented lines right below it, up to a list
+item. What points inside the page (`#heading`, `:12`, `:12-20`) is dropped.
 `keel check-ready` then runs the same checks and reports each violation as A15, with the P id in the
 text. A15 also fires for a page that cannot be read, and for one that still says `owner: yes`. It
-passes on the warnings about readings, and says nothing of the page's length. `none`, no field, a
-web address (a first word with `://` in it) or a value with no `.md` turns it off. Any other value
-with `.md` in it, such as a Markdown link or a path in quotes, gives a warning under A15: no page
-was read.
+passes on the page's warnings, except the one about its length. `none`, no field, a web address (a
+first word with `://` in it) or a value with no `.md` turns it off. Any other value with `.md` in it,
+such as a Markdown link, a path in quotes or `none | docs/design/orders.md`, gives a warning under
+A15: no page was read.
 
 ## The gate hit-rate ledger
 

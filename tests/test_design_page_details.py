@@ -80,7 +80,7 @@ def test_the_check_reads_every_part_of_the_template():
     assert page.reading == () and page.answers == ()
     assert page.current == '<paths>'
     assert [row[0] for row in page.owners or ()] == list(design_page.KINDS)
-    assert sorted(design_page.PLACEHOLDERS) == sorted(SHIPPED)
+    assert sorted(page.unfinished) == sorted(SHIPPED)
 
 
 @pytest.mark.parametrize('placeholder', SHIPPED)
@@ -97,8 +97,8 @@ def test_a_placeholder_inside_code_is_text(desk):
     assert_passes(desk.write(page).read().check(), 'no')
 
 
-def test_the_placeholder_of_the_version_read_is_one_violation(desk):
-    assert_fires(desk.write(replace(SETTLED, current='<paths>')).read().check(), 'P1')
+def test_the_placeholder_of_the_version_read_names_no_path(desk):
+    assert_fires(desk.write(replace(SETTLED, current='<paths>')).read().check(), 'P1', 'P3')
 
 
 # --- 1: everything that is missing is listed ----------------------------------
@@ -257,6 +257,42 @@ def test_answers_under_another_header_are_not_read_in_silence(desk):
     assert_fires(desk.write(text).read().check(), 'P5')
 
 
+# --- what is compared, dated and asked ----------------------------------------
+
+
+@pytest.mark.parametrize('form', ['**{}**', '_{}_', '`{}`'])
+def test_the_four_kinds_are_compared_as_the_fixed_words_are(desk, form):
+    owners = tuple((form.format(kind), said) for kind, said in SETTLED.owners)
+    assert_passes(desk.write(replace(SETTLED, owners=owners)).read().check(), 'no')
+    # The last one still owes its question when a part is a `no`.
+    page = cell(replace(SETTLED, owners=owners), 'parts', 0, 5, 'no')
+    assert_fires(desk.write(page).check(), 'P4', 'P6')
+
+
+@pytest.mark.parametrize('date', ['<when he says it>', '&nbsp;'])
+def test_a_date_with_no_text_is_not_written_and_gives_no_warning(desk, date):
+    outcome = desk.write(cell(ANSWERED, 'answers', 0, 2, date)).read().check()
+    assert_passes(outcome, 'yes', [QUESTION_1])
+
+
+def test_a_mark_inside_a_tag_asks_nothing(desk):
+    page = cell(SETTLED, 'changes', 1, 3, '<a href="notes?week=1">the old notes</a>')
+    assert_fires(desk.write(page).read().check(), 'P3')
+
+
+@pytest.mark.parametrize(
+    ('address', 'asks'),
+    [
+        ('(see https://old.example/feed?)', True),
+        ('"https://old.example/feed?".', True),
+        ('(see https://old.example/feed?week=1)', False),
+    ],
+)
+def test_a_mark_that_ends_an_address_may_have_a_bracket_or_a_stop_after_it(desk, address, asks):
+    page = cell(SETTLED, 'changes', 1, 1, f'nothing {address}')
+    assert_passes(desk.write(page).read().check(), 'no', warns=asks)
+
+
 # --- 8: a section that holds only a comment -----------------------------------
 
 EMPTY = '<!-- to be written -->\n'
@@ -362,6 +398,22 @@ def test_a_comment_inside_a_paragraph_may_go_on_to_its_next_line(desk):
     )
 
 
+@pytest.mark.parametrize(
+    'step',
+    [
+        pytest.param(
+            '-      x\n\n         ```\n         a | b\n         ```', id='far-from-its-mark'
+        ),
+        pytest.param(
+            '- x\n\n      code\ny\n\n    ```\n    a | b\n    ```', id='below-indented-code'
+        ),
+    ],
+)
+def test_a_fence_deeper_than_its_item_surely_goes_hides_nothing(desk, step):
+    page = replace(SETTLED, steps=f'{SETTLED.steps}\n\n{step}')
+    assert_fires(desk.write(page).read().check(), 'P2')
+
+
 def test_the_number_of_a_line_counts_the_lines_of_code(desk):
     text = in_options(f'```\na | b\n```\n\n{LOSS}')
     number = text.split('\n').index(LOSS) + 1
@@ -464,6 +516,14 @@ def test_a_page_that_only_waits_for_the_owner_does_not_offer_none(desk):
     assert_a15(gate)
     assert 'waits for the owner' in gate.outcome.prose
     assert 'none' not in gate.outcome.prose
+
+
+def test_the_menu_of_the_spec_template_is_a3s_alone(desk):
+    (field,) = re.findall(
+        r'\*\*Design:\*\* (.*)', (TEMPLATES / 'spec-template.md').read_text('utf-8')
+    )
+    assert '.md' in field
+    assert 'A15' not in check_ready(desk.folder, field).fired
 
 
 def test_an_address_after_the_first_word_is_a_warning(desk):
