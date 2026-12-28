@@ -273,8 +273,9 @@ Readings that found each known defect whole:
 | 6 | another defect, not described here | not run | not run | 0 of 3 | 3 of 3 |
 
 The text was written with designs 1 and 2. Designs 4, 5 and 6 are the three that nobody here knew, and
-their defects were sealed before the first reading. Design 3 is the page of the first real use and had
-no sealed defect.
+each had one defect sealed before its first reading. The second defect of design 6 was not sealed: the
+readings of the ordinary request found it, and the judges then looked for it in every report. Design 3
+is the page of the first real use and had no sealed defect.
 
 **What no reading found.** Three defects of the first real use were found by no reading. One of them
 was found by someone who followed the design by hand on real cases, in the owner's place.
