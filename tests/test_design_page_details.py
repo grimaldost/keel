@@ -80,7 +80,7 @@ def test_the_check_reads_every_part_of_the_template():
     assert page.reading == () and page.answers == ()
     assert page.current == '<paths>'
     assert [row[0] for row in page.owners or ()] == list(design_page.KINDS)
-    assert sorted(design_page.PLACEHOLDERS) == sorted(SHIPPED)
+    assert sorted(page.unfinished) == sorted(SHIPPED)
 
 
 @pytest.mark.parametrize('placeholder', SHIPPED)
@@ -97,8 +97,8 @@ def test_a_placeholder_inside_code_is_text(desk):
     assert_passes(desk.write(page).read().check(), 'no')
 
 
-def test_the_placeholder_of_the_version_read_is_one_violation(desk):
-    assert_fires(desk.write(replace(SETTLED, current='<paths>')).read().check(), 'P1')
+def test_the_placeholder_of_the_version_read_names_no_path(desk):
+    assert_fires(desk.write(replace(SETTLED, current='<paths>')).read().check(), 'P1', 'P3')
 
 
 # --- 1: everything that is missing is listed ----------------------------------
@@ -255,6 +255,37 @@ def test_answers_under_another_header_are_not_read_in_silence(desk):
     other = table_line(('Pergunta', *ANSWERS_HEADER[1:]))
     text = edited(page.text(), table_line(ANSWERS_HEADER), other)
     assert_fires(desk.write(text).read().check(), 'P5')
+
+
+# --- what is compared, dated and asked ----------------------------------------
+
+
+@pytest.mark.parametrize('form', ['**{}**', '_{}_', '`{}`'])
+def test_the_four_kinds_are_compared_as_the_fixed_words_are(desk, form):
+    owners = tuple((form.format(kind), said) for kind, said in SETTLED.owners)
+    assert_passes(desk.write(replace(SETTLED, owners=owners)).read().check(), 'no')
+    # The last one still owes its question when a part is a `no`.
+    page = cell(replace(SETTLED, owners=owners), 'parts', 0, 5, 'no')
+    assert_fires(desk.write(page).check(), 'P4', 'P6')
+
+
+@pytest.mark.parametrize('date', ['<when he says it>', '&nbsp;'])
+def test_a_date_with_no_text_is_not_written_and_gives_no_warning(desk, date):
+    outcome = desk.write(cell(ANSWERED, 'answers', 0, 2, date)).read().check()
+    assert_passes(outcome, 'yes', [QUESTION_1])
+
+
+@pytest.mark.parametrize(
+    ('address', 'asks'),
+    [
+        ('(see https://old.example/feed?)', True),
+        ('"https://old.example/feed?".', True),
+        ('(see https://old.example/feed?week=1)', False),
+    ],
+)
+def test_a_mark_that_ends_an_address_may_have_a_bracket_or_a_stop_after_it(desk, address, asks):
+    page = cell(SETTLED, 'changes', 1, 1, f'nothing {address}')
+    assert_passes(desk.write(page).read().check(), 'no', warns=asks)
 
 
 # --- 8: a section that holds only a comment -----------------------------------
