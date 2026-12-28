@@ -280,6 +280,11 @@ each had one defect sealed before its first reading. The second defect of design
 readings of the ordinary request found it, and the judges then looked for it in every report. Design 3
 is the page of the first real use and had no sealed defect.
 
+**Who judged the reports.** For designs 1, 2 and 6, two or three fresh agents (Opus, high effort),
+not told which request had produced a report, read them and agreed with every cell of the table for
+those designs. On designs 4 and 5 the maintainer's supervising session judged alone, against answers
+it had sealed before the first reading. No person judged a report.
+
 **What no reading found.** Three defects of the first real use were found by no reading. One of them
 was found by someone who followed the design by hand on real cases, in the owner's place.
 
