@@ -128,12 +128,14 @@ A word is a run of characters with no white space in it, so the marks of a table
 `|---|---|` are one word each. Above 1,500, a `WARN:` line asks for a shorter page.
 
 **From a spec.** A spec names its page in the header, `- **Design:** <path>`, with the path from the
-root of the repository, written bare or in backticks. `keel check-ready` then runs the same checks
-and reports each violation as A15, with the P id in the text. A15 also fires for a page that cannot
-be read, and for one that still says `owner: yes`. It passes on the warning about an unread change,
-and says nothing of the page's length. `none`, no field, or a first word that does not end in `.md`
-turns it off. A path written as a link, in angle brackets or in quotes does not end in `.md`, so
-nothing is checked, and the only sign is the count in the line `<n> checks applicable, <n> fired`.
+root of the repository: the first word of the value or, when the value begins with a code span, the
+whole span, spaces included. What points inside the page (`#heading`, `:12`, `:12-20`) is dropped.
+`keel check-ready` then runs the same checks and reports each violation as A15, with the P id in the
+text. A15 also fires for a page that cannot be read, and for one that still says `owner: yes`. It
+passes on the warnings about readings, and says nothing of the page's length. `none`, no field, a
+web address (a first word with `://` in it) or a value with no `.md` turns it off. Any other value
+with `.md` in it, such as a Markdown link or a path in quotes, gives a warning under A15: no page
+was read.
 
 ## The gate hit-rate ledger
 

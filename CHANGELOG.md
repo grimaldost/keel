@@ -29,10 +29,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   the report's rows. Exit codes: 0; 1 for violations or a refused report; 2 when it cannot run.
 - **A spec names its design page, and `keel check-ready` holds it to the page's checks: A15**
   (consumer-affecting). Both spec templates gain the header field `- **Design:** none | <path>`.
-  When its first word ends in `.md`, each violation of that page fails the spec under A15 with the
-  page's own id in the text, and so do a page that cannot be read and one that waits for the owner's
-  answers. A spec whose `Design:` field already names an ordinary Markdown design will fail; `none`
-  turns the check off. A spec with no such field is judged as before.
+  When it names a `.md` file, each violation of that page fails the spec under A15 with the page's own
+  id in the text, and so do a page that cannot be read and one that waits for the owner's answers.
+  A spec whose `Design:` field already names an ordinary Markdown design will fail; `none` turns the
+  check off, and writing it in a certified spec changes the hash of the spec, so `check-ready` warns
+  that the certified text changed. A `.md` path in another form, such as a Markdown link, gives a
+  warning. A spec with no such field is judged as before.
 
 ## [0.29.0] - 2026-12-27
 

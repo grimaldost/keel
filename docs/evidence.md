@@ -221,9 +221,11 @@ would have refused it is not something the text can show.
 ### A15, pre-registered
 
 A15 is admitted the same way, its row written before any ledger data for it. Its candidates are
-specs whose header names a design page (`- **Design:** <path>`, a Markdown file); it fires when the
-page fails `keel check-design`, cannot be read or still waits for the owner, and also when it passes
-on the warning about a change that no reader saw.
+specs whose `Design:` field names a design page, and those whose field holds a `.md` path from which
+no page was read (a value with `.md` in it, whose first word is neither `none` nor a web address). It
+fires when the page fails `keel check-design`, cannot be read or still waits for the owner. It also
+counts as fired when it only warns: about a path that was not read, a change that no reader saw, or a
+saved reading that is gone.
 
 | trigger | disposition |
 |---|---|

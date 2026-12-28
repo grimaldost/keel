@@ -442,9 +442,33 @@ def test_a_named_page_that_cannot_be_read_is_an_a15_that_says_so(desk, kind):
     assert 'cannot be read' in gate.outcome.prose
 
 
-def test_the_path_may_be_followed_by_a_comma(desk):
+@pytest.mark.parametrize('value', ['page.md, approved', 'page.md.', 'page.md; final', '`page.md`:'])
+def test_the_path_may_be_followed_by_a_mark(desk, value):
     desk.write(SETTLED)
-    assert_a15(check_ready(desk.folder, 'page.md, approved in March'), 'P6')
+    assert_a15(check_ready(desk.folder, value), 'P6')
+
+
+def test_a_path_that_the_system_refuses_is_a_page_that_cannot_be_read(desk):
+    gate = check_ready(desk.folder, 'pa\0ge.md')
+    assert_a15(gate)
+    assert 'cannot be read' in gate.outcome.prose
+
+
+def test_a_page_that_cannot_be_read_says_how_to_turn_the_check_off(desk):
+    outcome = check_ready(desk.folder, 'page.md').outcome
+    assert 'Design:' in outcome.prose and '`none`' in outcome.prose
+
+
+def test_a_page_that_only_waits_for_the_owner_does_not_offer_none(desk):
+    gate = check_ready(desk.write(ASKING).read().folder, 'page.md')
+    assert_a15(gate)
+    assert 'waits for the owner' in gate.outcome.prose
+    assert 'none' not in gate.outcome.prose
+
+
+def test_an_address_after_the_first_word_is_a_warning(desk):
+    gate = check_ready(desk.folder, 'see https://example.org/x.md')
+    assert (gate.outcome.code, gate.fired, gate.candidates) == (0, {'A15'}, 1), gate.outcome.output
 
 
 # --- the saved readings -------------------------------------------------------
