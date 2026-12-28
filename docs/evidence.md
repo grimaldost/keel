@@ -289,8 +289,8 @@ of 3 each, and it fell short on two of them.
 
 **What the counts do not show.** Each is from one to three readings of one design. Taking those
 readings as independent trials, a 95% Wilson interval is 0.44 to 1.00 for 3 of 3, 0.21 to 0.94 for 2
-of 3, 0.00 to 0.56 for 0 of 3 and 0.21 to 1.00 for 1 of 1, and no count carries to another design.
-The text that ships was run on one design that nobody here knew.
+of 3, 0.06 to 0.79 for 1 of 3, 0.00 to 0.56 for 0 of 3 and 0.21 to 1.00 for 1 of 1, and no count
+carries to another design. The text that ships was run on one design that nobody here knew.
 
 **The twelve readings of the text that ships.** The tokens are the input of a reading's last turn,
 cached or not, and the seconds run from the first message the reader got to its last. The agents of
