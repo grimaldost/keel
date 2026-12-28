@@ -37,7 +37,9 @@ keel starts at the design. Within that:
 1. **keel says so at the start of a main session.** Its plugin ships one session-start hook that adds
    three sentences to the context: when to start with the `apply-method` skill, that an approved
    design skips the page and goes on to the next step, and what needs none of it. The text has a
-   word cap and an off switch, and a subagent never gets it. It is the only always-on text keel ships.
+   word cap and an off switch, and is meant for main sessions: the script says nothing for an event
+   that has either sign of a subagent, a non-empty `agent_id` or a transcript in a `subagents`
+   folder. It is the only always-on text keel ships.
 2. **A design is one page that a fresh reader attacks before anyone specifies or builds.** The page
    has a fixed form: the problem, the parts and who writes what each one reads, what changes or
    goes away, what else belongs to the owner, the options, and how the result will be known. The
@@ -81,9 +83,10 @@ it is not.
 
 ## Consequences
 
-- **New invariants:** the always-on text is one, capped and switchable, and reaches main sessions
-  only; the reader's directives live in the agent's file and nowhere else; a page goes to the owner
-  exactly when one of its tables holds a question.
+- **New invariants:** the always-on text is one, capped, switchable and meant for main sessions (the
+  script stays silent for an event with either sign of a subagent); the reader's directives live in
+  the agent's file and nowhere else; a page goes to the owner exactly when one of its tables holds a
+  question.
 - Every main session pays for 76 words of context, at its start and after each compaction.
 - Work of one pull request with a real choice pays for a page and at least one reading (twelve
   readings took 79 to 150 seconds and ended at 92,575 to 168,784 tokens of context).
