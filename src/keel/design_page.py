@@ -101,9 +101,12 @@ def _one_line(text: str) -> str:
     return ' '.join(text.split())
 
 
+_STRAIGHT = str.maketrans('\u2018\u2019\u201c\u201d', '\'\'""')
+
+
 def _straight(text: str) -> str:
-    """A text on one line, with a straight apostrophe for a curly one, to be compared by."""
-    return _one_line(text).replace('\u2019', "'")
+    """A text on one line, with straight apostrophes and quotation marks, to be compared by."""
+    return _one_line(text).translate(_STRAIGHT)
 
 
 # The marker of a list item that has text on its line, and what continues no paragraph above it.
@@ -302,11 +305,11 @@ class Page:
 
     def option_named(self, answer: str) -> str:
         """The option whose name the answer begins with, the longest where several do, or ''."""
-        said = _straight(_option_name(answer)).casefold()
+        said = _option_key(answer)
         named = [
             name
             for name, _ in self.options
-            if re.match(rf'{re.escape(_straight(name).casefold())}(?![\w-])', said)
+            if re.match(rf'{re.escape(_option_key(name))}(?![\w-])', said)
         ]
         return max(named, key=len, default='')
 
@@ -399,7 +402,7 @@ def parse_page(text: str) -> Page:
             if owner == PARTS:
                 label = ''
         else:
-            fixed = bare.strip('*_ ') == NOTHING_CHANGES
+            fixed = _key(bare) == NOTHING_CHANGES
             nothing_changes |= fixed and heading == CHANGES and CHANGES in tables
             if not bare or title is not None or named or fixed or _ITEM_RE.match(line):
                 under = ''
@@ -434,8 +437,11 @@ def parse_page(text: str) -> Page:
 
 
 def _key(cell: str) -> str:
-    """The text two cells are compared by: an escaped pipe is the pipe it shows."""
-    return _one_line(cell.replace('\\|', '|'))
+    """The text two cells are compared by: an escaped pipe is the pipe it shows.
+
+    Emphasis, code marks and curly marks make no difference.
+    """
+    return _straight(re.sub(r'[*_`]', '', cell.replace('\\|', '|')))
 
 
 def _filled(cell: str) -> bool:
@@ -446,12 +452,12 @@ def _filled(cell: str) -> bool:
 def _begins(cell: str, *words: str) -> bool:
     """Whether a cell begins with one of the words, whole, whatever its case and emphasis."""
     either = '|'.join(re.escape(word) for word in words)
-    return re.match(rf'(?:{either})(?![\w-])', _plain_cell(cell), re.IGNORECASE) is not None
+    return re.match(rf'(?:{either})(?![\w-])', _key(cell), re.IGNORECASE) is not None
 
 
 def _reason(cell: str, word: str) -> str | None:
     """What a cell says after `none:` or `refused:`, or None when it does not begin with it."""
-    match = re.match(rf'{word}:(.*)', _plain_cell(cell), re.IGNORECASE)
+    match = re.match(rf'{word}:(.*)', _key(cell), re.IGNORECASE)
     return match.group(1) if match is not None else None
 
 
@@ -488,12 +494,18 @@ def _question_fault(cell: str) -> str:
 
 
 def _option_name(cell: str) -> str:
-    return _key(_plain_cell(MARK_RE.sub(' ', cell)))
+    """An option's name as the hash holds it, so it keeps more marks than `_option_key`."""
+    return _one_line(_plain_cell(MARK_RE.sub(' ', cell)).replace('\\|', '|'))
+
+
+def _option_key(name: str) -> str:
+    """The text an option's name is compared by, with no quotation marks around it."""
+    return _key(MARK_RE.sub(' ', name)).strip('"\'\u00ab\u00bb ').casefold()
 
 
 def _is_option(row: Row) -> bool:
     """Whether a row of "Answers" is the one that holds the owner's choice."""
-    return _plain_cell(row[0]).lower() == 'option'
+    return _key(row[0]).lower() == 'option'
 
 
 def _names_a_path(text: str) -> bool:
@@ -768,7 +780,7 @@ def _check_owners(page: Page) -> Iterable[Finding]:
     if page.owners is None:
         yield _no_table(OWNERS)
         return
-    kinds = {_key(_plain_cell(row[0])) for row in page.owners}
+    kinds = {_key(row[0]) for row in page.owners}
     if missing := [kind for kind in KINDS if kind not in kinds]:
         yield f'"{OWNERS}"', f'no row for {_quoted(missing)}: add it, with its question or `none:`.'
     yield from _check_repeats(OWNERS, page.owners)
@@ -777,7 +789,7 @@ def _check_owners(page: Page) -> Iterable[Finding]:
         where = _row(OWNERS, number)
         if fault := _row_shape(OWNERS, row) or _question_fault(row[1]):
             yield where, fault
-        elif unreached and _key(_plain_cell(row[0])) == COUPLING and not _is_question(row[1]):
+        elif unreached and _key(row[0]) == COUPLING and not _is_question(row[1]):
             yield (
                 where,
                 'a part of the parts table answers `no`, so `none:` is refused: ask the owner '
@@ -851,7 +863,7 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
     yield from _check_widths(page, READING)
     said: dict[tuple[str, str], list[str]] = {}
     for row in page.reading or ():
-        reading_number, finding, done = (*(_plain_cell(cell) for cell in row), '', '')[:3]
+        reading_number, finding, done = (*(_key(cell) for cell in row), '', '')[:3]
         said.setdefault((reading_number, finding), []).append(done)
     for reading in readings:
         cells = {
@@ -879,7 +891,7 @@ def _settles(done: str) -> bool:
 
 def _reading_numbers(page: Page) -> list[int]:
     """The numbers that the rows of "Reading" give to their readings."""
-    cells = [_plain_cell(row[0]) for row in page.reading or ()]
+    cells = [_key(row[0]) for row in page.reading or ()]
     return [int(cell) for cell in cells if re.fullmatch(_NUMBER, cell)]
 
 
