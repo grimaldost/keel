@@ -5,7 +5,8 @@ event as JSON from standard input and prints one JSON object that carries the te
 meant for main sessions: it prints nothing for an event with either sign of a subagent, when
 `KEEL_SESSION_START` is `0`, or for anything it cannot read. It always exits 0 and writes no file.
 
-It runs on whatever Python `uv run --no-project` finds, so it uses the standard library only.
+It runs on whatever Python `uv run --no-project --no-config` finds, so it uses the standard
+library only.
 """
 
 import contextlib

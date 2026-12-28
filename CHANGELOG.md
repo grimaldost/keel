@@ -12,26 +12,32 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **Three sentences at the start of a main session** (ADR-0022). The plugin ships its first hook,
   in `hooks/`. At `startup`, `clear` and `compact` it adds to the context when to start with the
   `apply-method` skill, that an approved design skips the page, and what needs none of it. The text
-  is meant for main sessions. `KEEL_SESSION_START=0` turns it off, and the hook needs `uv`.
+  is meant for main sessions. `KEEL_SESSION_START=0` turns it off, and the hook needs `uv`, which
+  it runs with `--no-config`, so that what a session's folder pins for `uv` does not stop it.
 - **The design page and its reader** (ADR-0022). The template `design-page.md` is one page that
   states a design before anyone specifies or builds it, with exact headings and table headers.
   The agent `design-reader` reads it, with `Read`, `Grep` and `Glob`, and returns its findings
   under a `DESIGN-READING:` line. Both bindings sheets gain the row **Design page**, where the
   page is kept, and the guide at the top of the template says where a page goes when no binding
-  names a folder. What the reader finds and what it does not is in `docs/evidence.md`.
+  names a folder. The guide also gives the order from the first check to the rows of "Reading",
+  what a `no` in a table asks for and when a changed page is read once more. What the reader
+  finds and what it does not is in `docs/evidence.md`.
 - **`keel check-design` and `keel save-reading`** (consumer-affecting). The first checks the form of a
-  design page against P1-P6, a catalogue of its own: its headings and tables, a question or a reason
-  wherever something is lost, a real choice of options, and a saved reading whose findings each have
-  their row. On a page that passes, its last lines say whether the owner is needed and which answers
-  are missing. The second saves the reader's report beside the page, verbatim, under two hashes, so
-  that a change to a part, a loss or a dependency after the last reading is seen. Exit codes: 0; 1
-  for violations or a refused report; 2 when it cannot run.
+  design page against P1-P6, a catalogue of its own: its headings and tables, with no line left out
+  that could be a row of one; a question or a reason wherever something is lost; a real choice of
+  options; and a saved reading whose findings each have their row. On a page that passes, its last
+  lines say whether the owner is needed and which answers are missing. The second saves the reader's
+  report beside the page, verbatim, under two hashes, so that a change to a part, a loss, a
+  dependency or a shipped value after the last reading is seen; it refuses a page that already has
+  the report's rows. Exit codes: 0; 1 for violations or a refused report; 2 when it cannot run.
 - **A spec names its design page, and `keel check-ready` holds it to the page's checks: A15**
   (consumer-affecting). Both spec templates gain the header field `- **Design:** none | <path>`.
-  When its first word ends in `.md`, each violation of that page fails the spec under A15 with the
-  page's own id in the text, and so do a page that cannot be read and one that waits for the owner's
-  answers. A spec whose `Design:` field already names an ordinary Markdown design will fail; `none`
-  turns the check off. A spec with no such field is judged as before.
+  When it names a `.md` file, each violation of that page fails the spec under A15 with the page's own
+  id in the text, and so do a page that cannot be read and one that waits for the owner's answers.
+  A spec whose `Design:` field already names an ordinary Markdown design will fail; `none` turns the
+  check off, and writing it in a certified spec changes the hash of the spec, so `check-ready` warns
+  that the certified text changed. A `.md` path in another form, such as a Markdown link, gives a
+  warning. A spec with no such field is judged as before.
 
 ### Changed
 

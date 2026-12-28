@@ -75,3 +75,7 @@ plugin's skills, command and agents reach another harness only through
 [toolframe](https://github.com/grimaldost/toolframe)'s adapter, which loads Claude Code plugins
 under other harnesses and delivers them from the plugin folder; keel ships no copy of them for any
 other harness.
+
+The design reader's text is the published file `agents/design-reader.md`, and it can be given to any
+fresh context. With only the CLI, take it from the repository at the tag you installed:
+`https://github.com/grimaldost/keel/blob/v<version>/agents/design-reader.md`.

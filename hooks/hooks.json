@@ -11,6 +11,7 @@
             "args": [
               "run",
               "--no-project",
+              "--no-config",
               "--",
               "python",
               "${CLAUDE_PLUGIN_ROOT}/hooks/session_start.py"

@@ -545,11 +545,13 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
     # project) apart from `clean` (a register, and every order accounted for).
     requirement_ids = _declared_requirement_ids(header, spec_path)
     violations += _check_requirements_ledger(header, sections, section_ids, spec_path)
-    design = _named_design(header)
+    design, unread_design = _named_design(header)
     if design:
         design_violations, design_warnings = _check_design_page(design, spec_path)
         violations += design_violations
         warnings += design_warnings
+    elif unread_design:
+        warnings.append(Warning('A15', _UNREAD_DESIGN))
     cert = _find_section(sections, 'pre-mortem', 'certification')
     # W10 (Part B) asks git only where a commit is recorded and a repository holds the spec.
     base_commit = '' if structure_only else _recorded_base(cert)
@@ -597,7 +599,7 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
 
     candidates = _candidate_counts(
         requirement_ids=requirement_ids,
-        design_candidates=int(bool(design)),
+        design_candidates=int(bool(design) or unread_design),
         base_candidates=int(base_repository is not None),
         offline_candidates=int(offline_count is not None),
         sibling_candidates=siblings.candidates,
@@ -2057,12 +2059,6 @@ def register_ids(register_text: str) -> list[str]:
     return list(seen)
 
 
-def _field_word(header: str, name: str) -> str:
-    """The first word of a header field, without its backticks and emphasis, or ''."""
-    declared = re.sub(r'[`*]', '', _field(header, name)).strip()
-    return declared.split()[0] if declared else ''
-
-
 def _register_path(header: str) -> str:
     """The register the header declares, or '' — `none` is a declaration that there is none.
 
@@ -2071,7 +2067,8 @@ def _register_path(header: str) -> str:
     declares no register whatever follows it — the template's own line is the menu
     `none | <path …>`, which a fresh `keel new-spec` stamp carries unedited.
     """
-    token = _field_word(header, 'requirements')
+    declared = re.sub(r'[`*]', '', _field(header, 'requirements')).strip()
+    token = declared.split()[0] if declared else ''
     if token.rstrip('.,;:').lower() in {'', 'none', 'n/a', '-', '—'}:
         return ''
     return token
@@ -2256,14 +2253,31 @@ def _check_disposition(
     ]
 
 
-def _named_design(header: str) -> str:
-    """The design page the header names, or '' when its `Design:` field names no Markdown path.
+# A path that ends in `.md`, and what may point inside the page: `#heading`, `:12` or `:12-20`.
+_PAGE_PATH_RE = re.compile(r'(.*\.md)(?:#.*|:\d+(?:-\d+)?)?', re.IGNORECASE)
+_UNREAD_DESIGN = (
+    'WARN: the `Design:` field holds a `.md` path and no page was read from it: write the path '
+    'first, bare, or in backticks when it has a space, as in `docs/design/orders.md`, or write '
+    '`none`.'
+)
 
-    Only a first word that ends in `.md` is a page, so a spec that uses the field's name for
-    something else is left alone; `none` declares that there is no page.
+
+def _named_design(header: str) -> tuple[str, bool]:
+    """The design page the header names, or '', and whether its field holds a path not read.
+
+    The path is the first word of the value, or the whole code span that the value begins with. A
+    value that begins with `none` or a web address names no page, whatever follows; any other value
+    with `.md` in it may be a path in a form that this does not read, and gets a warning.
     """
-    token = _field_word(header, 'design').rstrip('.,;:')
-    return token if token.lower().endswith('.md') else ''
+    value = _field(header, 'design')
+    first = re.sub(r'[`*]', '', value).split(maxsplit=1)[:1]
+    if not first or '://' in first[0] or first[0].rstrip('.,;:').lower() == 'none':
+        return '', False
+    span = _INLINE_SPAN_RE.match(value)
+    path = span.group(2).strip() if span is not None else first[0]
+    if (match := _PAGE_PATH_RE.fullmatch(path.rstrip('.,;:'))) is not None:
+        return match.group(1), False
+    return '', re.search(r'\.md(?![^\W_])', value, re.IGNORECASE) is not None
 
 
 def _check_design_page(declared: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:
@@ -2274,29 +2288,35 @@ def _check_design_page(declared: str, spec_path: Path) -> tuple[list[Violation],
     """
     from keel.design_page import check_design, describe  # which reads with this module's parsers
 
+    path = _resolve_base(spec_path) / declared
+    how = 'The spec names this file in its `Design:` field, and `none` there turns the check off.'
     try:
-        page = check_design(_resolve_base(spec_path) / declared)
-    except OSError:
+        page = check_design(path)
+    except OSError as exc:
+        cause = exc.__cause__ or exc
+        reason = getattr(cause, 'strerror', None) or cause
         return [
             Violation(
                 declared,
-                'the header names this design page and it cannot be read: give the path of a file '
-                'of UTF-8 text, from the root of the repository, or write `none`.',
+                f'this design page cannot be read at {path} ({reason}): give the path of a file of '
+                f'UTF-8 text, from the root of the repository. {how}',
                 'A15',
             )
         ], []
-    violations = [Violation(declared, describe(found), 'A15') for found in page.violations]
-    if page.passed and page.unanswered:
-        violations.append(
-            Violation(
-                declared,
-                f'the design waits for the owner, with {len(page.unanswered)} answer(s) missing: '
-                f'`keel check-design {declared}` lists them. Write each one under "Answers", with '
-                'its date.',
-                'A15',
-            )
-        )
-    return violations, [Warning('A15', warning.message) for warning in page.warnings]
+    found = [describe(violation) for violation in page.violations]
+    if found:
+        found[-1] = f'{found[-1]} {how}'
+    elif page.unanswered:
+        found = [
+            f'the design waits for the owner, with {len(page.unanswered)} answer(s) missing: '
+            f'`keel check-design {shlex.quote(declared)}` lists them. Write each one under '
+            '"Answers", with its date.'
+        ]
+    warnings = [
+        Warning('A15', f'WARN: {declared}: {warning.message.removeprefix("WARN: ")}')
+        for warning in page.warnings
+    ]
+    return [Violation(declared, message, 'A15') for message in found], warnings
 
 
 _SOLO_SECTION_RE = re.compile(r'^\*{0,2}(§\d+)\*{0,2}$')
