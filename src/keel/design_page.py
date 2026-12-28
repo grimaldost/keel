@@ -24,7 +24,6 @@ from keel.check_ready import (
     _mask_fenced,
     _mask_inline_spans,
     _plain_cell,
-    _split_cells,
 )
 from keel.errors import format_error
 from keel.models import Violation, Warning
@@ -136,7 +135,12 @@ _ITEM_RE = re.compile(r'\s*(?:[-*+]|\d+[.)])\s')
 
 
 def _cells(line: str) -> Row:
-    return tuple(_one_line(cell) for cell in _split_cells(line))
+    """The cells of a row, as GitHub ends them: at each pipe not written `\\|`, in code too.
+
+    One pipe at each end is the border of the row, and a second one makes an empty cell.
+    """
+    row = re.sub(r'^\||(?<!\\)\|$', '', line.strip())
+    return tuple(_one_line(cell) for cell in re.split(r'(?<!\\)\|', row))
 
 
 def _is_dashes(line: str) -> bool:
@@ -146,7 +150,7 @@ def _is_dashes(line: str) -> bool:
 
 def _header_cells(line: str) -> Row:
     """The cells of a line, to be compared with a header."""
-    return tuple(_straight(cell) for cell in _split_cells(line))
+    return tuple(_straight(cell) for cell in _cells(line))
 
 
 def _is_paragraph(lines: list[str], i: int) -> bool:
@@ -541,7 +545,7 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
         (CHANGES, _check_changes),
         (OWNERS, _check_owners),
         (OPTIONS, _check_options),
-        (ANSWERS, _check_answers_header),
+        (ANSWERS, _check_answers),
     )
     found = [('P1', finding) for finding in _check_text(page)]
     for heading, rule in rules:
@@ -583,12 +587,19 @@ def _row_shape(heading: str, row: Row) -> str:
     if len(row) != len(header):
         return (
             f'the row has {len(row)} cells and the table {len(header)} columns: write one cell '
-            'for each column, and a pipe inside a cell as `\\|`.'
+            'for each column, and a pipe inside a cell as `\\|`, in code too.'
         )
     empty = [name for name, cell in zip(header, row, strict=True) if not _filled(cell)]
     if empty:
         return f'nothing is written in {_quoted(empty)}: fill each cell.'
     return ''
+
+
+def _check_widths(page: Page, heading: str) -> Iterable[Finding]:
+    """A row of "Reading" or "Answers" has a cell for each column, and any may be empty."""
+    for number, row in enumerate(page.tables[heading] or (), 1):
+        if len(row) != len(HEADERS[heading]):
+            yield _row(heading, number), _row_shape(heading, row)
 
 
 def _check_repeats(heading: str, rows: Rows) -> Iterable[Finding]:
@@ -772,9 +783,10 @@ def _check_options(page: Page) -> Iterable[Finding]:
             )
 
 
-def _check_answers_header(page: Page) -> Iterable[Finding]:
+def _check_answers(page: Page) -> Iterable[Finding]:
     if page.answers is None and page.strays[ANSWERS]:
         yield _no_table(ANSWERS)
+    yield from _check_widths(page, ANSWERS)
 
 
 def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Finding]:
@@ -796,6 +808,7 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
     if page.reading is None and (findings or page.strays[READING]):
         yield _no_table(READING)
         return
+    yield from _check_widths(page, READING)
     said: dict[tuple[str, str], list[str]] = {}
     for row in page.reading or ():
         reading_number, finding, done = (*(_plain_cell(cell) for cell in row), '', '')[:3]
