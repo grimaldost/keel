@@ -24,20 +24,21 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   finds and what it does not is in `docs/evidence.md`.
 - **`keel check-design` and `keel save-reading`** (consumer-affecting). The first checks the form of a
   design page against P1-P6, a catalogue of its own: its headings and tables, with no line left out
-  that could be a row of one; a question or a reason wherever something is lost; a real choice of
-  options; and a saved reading whose findings each have their row. On a page that passes, its last
-  lines say whether the owner is needed and which answers are missing. The second saves the reader's
-  report beside the page, verbatim, under two hashes, so that a change to a part, a loss, a
-  dependency or a shipped value after the last reading is seen; it refuses a page that already has
-  the report's rows. Exit codes: 0; 1 for violations or a refused report; 2 when it cannot run.
+  that could be a row of one and nothing still to be written; a question or a reason wherever
+  something is lost; a real choice of options; and a saved reading whose findings each have their
+  row. It warns about a question that stands where the owner is not asked, and about an answer whose
+  date has no digit, which does not count. On a page that passes, its last lines say whether the
+  owner is needed and which answers are missing. The second saves the reader's report beside the
+  page, verbatim, under two hashes, so that a change to a part, a loss, a dependency or a shipped
+  value after the last reading is seen; it refuses a page that already has the report's rows. Exit codes: 0; 1 for violations or a refused report; 2 when it cannot run.
 - **A spec names its design page, and `keel check-ready` holds it to the page's checks: A15**
   (consumer-affecting). Both spec templates gain the header field `- **Design:** none | <path>`.
   When it names a `.md` file, each violation of that page fails the spec under A15 with the page's own
   id in the text, and so do a page that cannot be read and one that waits for the owner's answers.
   A spec whose `Design:` field already names an ordinary Markdown design will fail; `none` turns the
   check off, and writing it in a certified spec changes the hash of the spec, so `check-ready` warns
-  that the certified text changed. A `.md` path in another form, such as a Markdown link, gives a
-  warning. A spec with no such field is judged as before.
+  that the certified text changed. A `.md` path in another form, such as a Markdown link or one after
+  `none |`, gives a warning. A spec with no such field is judged as before.
 
 ## [0.29.0] - 2026-12-27
 
