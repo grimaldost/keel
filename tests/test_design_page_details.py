@@ -169,7 +169,7 @@ def test_an_empty_cell_in_any_column_of_what_changes_fires_p3(desk, column, valu
 )
 def test_a_cell_that_begins_with_none_is_not_a_question(desk, field, row, column, rule):
     page = cell(SETTLED, field, row, column, 'none: who would ever ask?')
-    assert_passes(desk.write(page).read().check(), 'no')
+    assert_passes(desk.write(page).read().check(), 'no', warns=True)
     page = cell(SETTLED, field, row, column, 'none: really?')
     assert_fires(desk.write(page).check(), rule, 'P6')
 
@@ -291,6 +291,35 @@ def test_a_mark_inside_a_tag_asks_nothing(desk):
 def test_a_mark_that_ends_an_address_may_have_a_bracket_or_a_stop_after_it(desk, address, asks):
     page = cell(SETTLED, 'changes', 1, 1, f'nothing {address}')
     assert_passes(desk.write(page).read().check(), 'no', warns=asks)
+
+
+def test_a_row_that_asks_in_two_of_its_cells_is_one_warning(desk):
+    page = cell(SETTLED, 'changes', 1, 1, 'nothing; is that fine?')
+    page = cell(page, 'changes', 1, 3, 'none: who would ever ask?')
+    (warning,) = desk.write(page).read().check().reading_warnings
+    assert '"What changes or goes away", row 2' in warning
+
+
+@pytest.mark.parametrize(
+    ('after', 'asks'),
+    [
+        (', or is it another one?', True),
+        (' and `report build?`', False),
+        (', as in https://old.example/feed?week=1 now', False),
+    ],
+)
+def test_the_version_read_is_text_of_its_section(desk, after, asks):
+    page = replace(SETTLED, current=f'{SETTLED.current}{after}')
+    outcome = desk.write(page).read().check()
+    assert_passes(outcome, 'no', warns=asks)
+    assert len(outcome.reading_warnings) == asks
+
+
+def test_a_line_that_is_refused_as_a_row_does_not_warn_too(desk):
+    page = replace(SETTLED, under_changes='\n| the feed | goes | is that fine? |\n')
+    outcome = desk.write(page).read().check()
+    assert_fires(outcome, 'P3')
+    assert not outcome.reading_warnings, outcome.output
 
 
 # --- 8: a section that holds only a comment -----------------------------------

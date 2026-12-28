@@ -266,7 +266,8 @@ class Page:
     values: str
     decisions: str
     current: str
-    asking: tuple[str, ...]  # the lists under the parts table with a question in them
+    # The lists under the parts table, and the sections with text in no table, that have a question.
+    asking: tuple[str, ...]
     unfinished: tuple[str, ...]  # the marks of unfinished text, and the text in angle brackets
     words: int
 
@@ -461,6 +462,8 @@ def parse_page(text: str) -> Page:
                     if last_stray != i - 1:
                         strays[heading].append(Stray(i + 1, has_pipe))
                     last_stray = i
+                elif heading in (CHANGES, OWNERS) and _asks(in_text[i]) and heading not in asking:
+                    asking.append(heading)
         if label:
             # The version read is a claim about files, and an example in code makes none.
             source = live if label == VERSION_READ else shown
@@ -906,18 +909,23 @@ def _check_answers(page: Page) -> Iterable[Finding]:
 
 
 def _check_places(page: Page) -> Iterable[Warning]:
-    """A warning for each row, and each list, with a question that the owner is not asked."""
-    found = [(PARTS, f'the list "{name}"') for name in page.asking]
-    for heading in (PARTS, CHANGES, OWNERS, OPTIONS):
-        asked = len(HEADERS[heading]) - (heading in (CHANGES, OWNERS))  # a question column is last
+    """A warning for each row, list and section's text with a question the owner is not asked."""
+    found = [
+        (PARTS, f'the list "{name}"') if name in LABELS else (name, f'the text of "{name}"')
+        for name in page.asking
+    ]
+    for heading in (PARTS, CHANGES, OWNERS, OPTIONS, READING):
         for number, row in enumerate(page.tables[heading] or (), 1):
-            if any(map(_asks, row[:asked])):
+            cells = row[2:] if heading == READING else row
+            if heading in (CHANGES, OWNERS) and _reason(row[-1], 'none') is None:
+                cells = row[:-1]  # the last cell is the one that asks the owner
+            if any(map(_asks, cells)):
                 found.append((heading, _row(heading, number)))
     for heading, where in found:
         yield Warning(
             RULES[heading],
-            f'WARN: {where}: the owner is not asked the question that stands here: move it to a '
-            'question column or, when it is only text, put it in code.',
+            f'WARN: {where}: the owner is not asked the question that stands here: write it in '
+            'a question column, without `none:`, or, when it is only text, put it in code.',
         )
 
 
