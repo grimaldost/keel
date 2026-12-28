@@ -3793,7 +3793,7 @@ def test_a_named_page_that_waits_for_the_owner_fails_a15(tmp_path):
 
 
 @pytest.mark.parametrize(
-    'value', [None, '', 'none', 'none | <path>', 'a small one', 'page.md2', 'design/']
+    'value', [None, '', 'none', 'none: design/page.md', 'a small one', 'page.md2', 'design/']
 )
 def test_a_design_field_that_names_no_markdown_page_is_silent_a15(tmp_path, value):
     assert _a15(tmp_path, value) == ([], 0)

@@ -14,6 +14,7 @@ import subprocess
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import takewhile
 from pathlib import Path
 
 from keel.errors import format_error
@@ -2262,22 +2263,34 @@ _UNREAD_DESIGN = (
 )
 
 
+def _design_field(header: str) -> str:
+    """The value of the `Design:` field, with the indented lines right below that open no item."""
+    lines = header.splitlines()
+    at = next((i for i, line in enumerate(lines) if _field_lines(line, 'design')), len(lines))
+    below = takewhile(re.compile(r'\s+(?!(?:[-*+]|\d+[.)])\s)\S').match, lines[at + 1 :])
+    return ' '.join([_field(header, 'design'), *map(str.strip, below)]).strip()
+
+
 def _named_design(header: str) -> tuple[str, bool]:
     """The design page the header names, or '', and whether its field holds a path not read.
 
     The path is the first word of the value, or the whole code span that the value begins with. A
     value that begins with `none` or a web address names no page, whatever follows; any other value
-    with `.md` in it may be a path in a form that this does not read, and gets a warning.
+    with `.md` in it may be a path in a form that this does not read, and gets a warning. So does
+    the menu of the template, `none | <path>`, with a path written in it and `none` still there.
     """
-    value = _field(header, 'design')
-    first = re.sub(r'[`*]', '', value).split(maxsplit=1)[:1]
-    if not first or '://' in first[0] or first[0].rstrip('.,;:').lower() == 'none':
+    value = _design_field(header)
+    has_path = re.search(r'\.md(?![^\W_])', value, re.IGNORECASE) is not None
+    first, *rest = re.split(r'(?=[\s|])', re.sub(r'[`*]', '', value).strip(), maxsplit=1)
+    if first.rstrip('.,;:').lower() == 'none':
+        return '', has_path and re.match(r'\s*\|(?!\s*<)', ''.join(rest)) is not None
+    if '://' in first:
         return '', False
     span = _INLINE_SPAN_RE.match(value)
-    path = span.group(2).strip() if span is not None else first[0]
+    path = span.group(2).strip() if span is not None else first
     if (match := _PAGE_PATH_RE.fullmatch(path.rstrip('.,;:'))) is not None:
         return match.group(1), False
-    return '', re.search(r'\.md(?![^\W_])', value, re.IGNORECASE) is not None
+    return '', has_path
 
 
 def _check_design_page(declared: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:
