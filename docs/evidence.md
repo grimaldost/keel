@@ -255,9 +255,12 @@ from this repository.
 - It is **not** claimed that it finds evidence which does not support the choice: 2 of 3, and 0 of 3
   with the first text.
 
-The ordinary request is two sentences that ask for a review, worst first, with the same cap of
-findings as the text beside it. The first text is the reader's first wording, with a cap of 6
-findings. The text that ships is the second, with a cap of 12.
+The ordinary request is two sentences that ask for a review, sent in English: "Review this design
+before it is specified and built. Say what is wrong with it, worst first, at most six points."
+Beside the second text it says "at most twelve points". Around them, both kinds of request had the
+same frame: the design, the current version of what it changes, only tools that read, and the report
+as the last message. The first text is the reader's first wording, with a cap of 6 findings. The
+text that ships is the second, with a cap of 12.
 
 Readings that found each known defect whole:
 
