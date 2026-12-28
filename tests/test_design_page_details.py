@@ -398,6 +398,22 @@ def test_a_comment_inside_a_paragraph_may_go_on_to_its_next_line(desk):
     )
 
 
+@pytest.mark.parametrize(
+    'step',
+    [
+        pytest.param(
+            '-      x\n\n         ```\n         a | b\n         ```', id='far-from-its-mark'
+        ),
+        pytest.param(
+            '- x\n\n      code\ny\n\n    ```\n    a | b\n    ```', id='below-indented-code'
+        ),
+    ],
+)
+def test_a_fence_deeper_than_its_item_surely_goes_hides_nothing(desk, step):
+    page = replace(SETTLED, steps=f'{SETTLED.steps}\n\n{step}')
+    assert_fires(desk.write(page).read().check(), 'P2')
+
+
 def test_the_number_of_a_line_counts_the_lines_of_code(desk):
     text = in_options(f'```\na | b\n```\n\n{LOSS}')
     number = text.split('\n').index(LOSS) + 1
@@ -500,6 +516,14 @@ def test_a_page_that_only_waits_for_the_owner_does_not_offer_none(desk):
     assert_a15(gate)
     assert 'waits for the owner' in gate.outcome.prose
     assert 'none' not in gate.outcome.prose
+
+
+def test_the_menu_of_the_spec_template_is_a3s_alone(desk):
+    (field,) = re.findall(
+        r'\*\*Design:\*\* (.*)', (TEMPLATES / 'spec-template.md').read_text('utf-8')
+    )
+    assert '.md' in field
+    assert 'A15' not in check_ready(desk.folder, field).fired
 
 
 def test_an_address_after_the_first_word_is_a_warning(desk):
