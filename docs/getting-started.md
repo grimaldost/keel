@@ -14,8 +14,8 @@ See `docs/installation.md`. Everything below assumes `keel` on PATH — substitu
 keel init docs/method
 ```
 
-Copies the template kit (spec/ADR templates, the DoR/DoD gate checklists, the review checklist,
-reflection-triage, the series skeleton, method-bindings, the requirements register, the pre-mortem
+Copies the template kit (the design page, spec/ADR templates, the DoR/DoD gate checklists, the
+review checklist, reflection-triage, the series skeleton, method-bindings, the requirements register, the pre-mortem
 prompt and its profiles, and the kit's own README — full per-file list:
 `docs/templates-reference.md`).
 When the project root has an `AGENTS.md`, init also appends one line to it naming the method and
