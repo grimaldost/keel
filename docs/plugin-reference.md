@@ -27,7 +27,8 @@ that an approved design skips the page, and what needs none of it (ADR-0022). `r
 keep the text they already have.
 
 - It is meant for main sessions. The script stays silent for an event that has either sign of a
-  subagent: a non-empty `agent_id`, or a transcript in a `subagents` folder.
+  subagent: a non-empty `agent_id`, or a transcript in a `subagents` folder. On Claude Code 2.1.358
+  the event of a compacted subagent had the first sign and not the second (`docs/evidence.md`).
 - A session that a series runner starts is a main session and gets the text, whose last sentence
   covers it. A runner that does not want it sets `KEEL_SESSION_START=0` for its workers.
 - `KEEL_SESSION_START=0` turns the hook off.
