@@ -214,7 +214,7 @@ regardless, and each declaration is content the pre-mortem can challenge — not
 
 | Phase | Artifact | Entry gate (Ready) | Exit gate (Done) |
 |---|---|---|---|
-| 1 Decide | Numbered ADR | A choice with non-obvious trade-offs is identified | ADR written, numbered, Accepted; alternatives + decision + consequences recorded |
+| 1 Decide | The design page; a numbered ADR where the trade-offs are not obvious | The size of the work asks for a page (§6) | `keel check-design` passes and does not say `owner: yes`; an ADR is numbered, Accepted, and records alternatives, decision and consequences |
 | 2 Specify | Committed spec w/ numbered sections + concept DAG | Relevant ADRs exist; scope bounded | Every concept maps to a module; every invariant touched is named; sections numbered so commits can cite them |
 | 3 Decompose | Wave/PR DAG (`series.toml`) | Spec sections stable | Each PR cites exactly one section; one concern per PR; deps expressed as a DAG; **and a fresh non-author reviewer has certified the generated series against the spec** — the SERIES pass, recorded in the spec's certification block and gated by `keel decompose-check` |
 | 4 Route & Budget | Per-PR complexity score → model tier; wave cost estimate | PR prompts precise enough to score | Each PR has a tier; wave has an estimated cost vs all-Opus baseline |
