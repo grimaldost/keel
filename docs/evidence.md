@@ -233,6 +233,92 @@ triage.
 | the manual tally finds ≥10 recorded Series review blocks across ≥3 repos in which D3 never fired, **and** its positive control passes | keep D3 unless a recorded base run was found empty or unread by the SERIES reviewer; if so, the record is ritual: cut D3 or move the content rule into the SERIES checklist |
 | the manual tally finds D3 firing on more than half of the recorded reviews | the field is being skipped rather than filled: check that the template and the apply-method Decompose step still name it, and record whether the runs, once made, found a red base or a check that could not run |
 
+## What the design reader finds and what it does not (2026-12-27)
+
+ADR-0022 has a design page read by a fresh reader, `agents/design-reader.md`. The reader was measured
+after that decision, in 41 readings of six designs, each read in its original text. The designs and
+the reports are on the maintainer's machine and are not published, so these counts cannot be checked
+from this repository.
+
+**What may be said of the reader**, and nothing stronger:
+
+- It finds what someone who only installs cannot do, and what the owner loses without being asked: 3
+  of 3 on each of the two designs that had such a defect, against 0 of 3 for the ordinary request
+  with the same cap, which saw a part of the second in 3 of 3 and, on the same design, found a
+  replacement that does not exist yet in 2 of 3. Those two designs are the ones the text was written
+  with.
+- Beyond that it is no better than an ordinary request. On the three designs that nobody here knew,
+  the first text tied on two, with one ordinary reading of each, and the text that ships lost on the
+  one it was run on: there it found the main defect in 2 of 3 against 3 of 3, and missed in all three
+  another defect that the ordinary request found every time.
+- So it replaces neither the pre-mortem nor the review of the spec.
+- It is **not** claimed that it finds evidence which does not support the choice: 2 of 3, and 0 of 3
+  with the first text.
+
+The ordinary request is two sentences that ask for a review, worst first, with the same cap of
+findings as the text beside it. The first text is the reader's first wording, with a cap of 6
+findings. The text that ships is the second, with a cap of 12.
+
+Readings that found each known defect whole:
+
+| Design | Its defect | First, 6 | Ordinary, 6 | Ships, 12 | Ordinary, 12 |
+|---|---|---|---|---|---|
+| 1 | a part that depends on what only its author has | 3 of 3 | 0 of 3 | 3 of 3 | 0 of 3 |
+| 2 | a loss that is not put to the owner | 3 of 3 | 0 of 3 | 3 of 3 | 0 of 3, part of it in all three |
+| 2 | a replacement that does not exist yet | 3 of 3 | 0 of 3 | 3 of 3 | 2 of 3 |
+| 2 | a measurement that shows something else | 0 of 3 | 3 of 3 | 2 of 3 | 1 of 3 |
+| 4 | a claim about another program that is false | 3 of 3 | 1 of 1 | not run | not run |
+| 5 | not described here | 3 of 3 | 1 of 1 | not run | not run |
+| 6 | its main defect, not described here | not run | not run | 2 of 3 | 3 of 3 |
+| 6 | another defect, not described here | not run | not run | 0 of 3 | 3 of 3 |
+
+The text was written with designs 1 and 2. Designs 4, 5 and 6 are the three that nobody here knew, and
+their defects were sealed before the first reading. Design 3 is the page of the first real use and had
+no sealed defect.
+
+**What no reading found.** Three defects of the first real use were found by no reading. One of them
+was found by someone who followed the design by hand on real cases, in the owner's place.
+
+**The bar that was not met.** The plan asked for every known defect in every reading, and no text
+reached it. The bar in its place has two parts, each written before the readings it judges: the first
+three rows in 3 of 3 and the misread measurement in 2 of 3; and the main defect of design 6 in 2 of
+3, where 3 of 3 had been asked for. The text that ships meets both, at the minimum on the measurement
+and on design 6. The ordinary request was to ship in its place if it found the first three rows in 2
+of 3 each, and it fell short on two of them.
+
+**What the counts do not show.** Each is from one to three readings of one design. Taking those
+readings as independent trials, a 95% Wilson interval is 0.44 to 1.00 for 3 of 3, 0.21 to 0.94 for 2
+of 3, 0.00 to 0.56 for 0 of 3 and 0.21 to 1.00 for 1 of 1, and no count carries to another design.
+The text that ships was run on one design that nobody here knew.
+
+**The twelve readings of the text that ships.** The tokens are the input of a reading's last turn,
+cached or not, and the seconds run from the first message the reader got to its last. The agents of
+this measurement opened with about 30,000 tokens more than the packaged one should: that is an
+estimate, not a figure of the packaged agent.
+
+| Design, run | What it found of the known defects | Turns | Tokens at the end | Seconds |
+|---|---|---|---|---|
+| 1, run 1 | the defect | 5 | 94,642 | 85 |
+| 1, run 2 | the defect | 5 | 95,166 | 97 |
+| 1, run 3 | the defect | 4 | 92,575 | 95 |
+| 2, run 1 | all three | 7 | 126,252 | 117 |
+| 2, run 2 | all three | 8 | 127,012 | 114 |
+| 2, run 3 | the loss and the replacement, not the measurement | 7 | 117,696 | 103 |
+| 3, run 1 | no defect was sealed | 5 | 100,322 | 92 |
+| 3, run 2 | no defect was sealed | 4 | 103,002 | 79 |
+| 3, run 3 | no defect was sealed | 5 | 98,818 | 79 |
+| 6, run 1 | the main defect, not the other | 6 | 150,709 | 144 |
+| 6, run 2 | neither | 6 | 148,156 | 144 |
+| 6, run 3 | the main defect, not the other | 7 | 168,784 | 150 |
+
+**The other twenty-nine readings**, as ranges:
+
+| Text and cap | Readings | Turns | Tokens at the end | Seconds |
+|---|---|---|---|---|
+| first, 6 | 12 | 2 to 8 | 46,306 to 155,145 | 49 to 110 |
+| ordinary, 6 | 8 | 2 to 8 | 45,321 to 172,665 | 46 to 103 |
+| ordinary, 12 | 9 | 3 to 8 | 86,097 to 202,967 | 88 to 161 |
+
 ## The comparative claim is retired (ADR-0015)
 
 The controlled experiment against a disciplined baseline (designed 2026-06-06, maintainer-local) never
