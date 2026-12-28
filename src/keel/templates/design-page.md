@@ -13,14 +13,16 @@ and `**Earlier decisions on where these parts live:**`, and the fixed words `yes
 `not published`, `none:`, `(recommended)`, `folded`, `refused:`, `Option` and
 `Nothing in use changes.`
 
-Cells: the last column of the parts table begins with `yes`, `no` or `not published`. A cell of a
-question column holds a question, or `none:` and a reason of three words or more. "Does the
-replacement work today?" begins with `yes` or `no`: something removed with nothing in its place is a
-`no`, and a replacement that lands in the same pull request as the removal is a `yes` that says so.
-A `no` in the last column of the parts table, or in "Does the replacement work today?", asks for a
-question and not `none:`: in the changes table in its own row, and for the parts table in the row
-"One part coming to depend on another". When nothing in use changes, leave that table without a row
-and write `Nothing in use changes.` under it.
+Cells: a pipe inside a cell is written `\|`, in code too, because GitHub ends the cell at any other.
+The last column of the parts table begins with `yes`, `no` or `not published`: `not published` is
+the answer in a project that publishes nothing, and in a project that does publish, a part that
+stays out of what is published is a `no`. A cell of a question column holds a question, or `none:`
+and a reason of three words or more. "Does the replacement work today?" begins with `yes` or `no`:
+something removed with nothing in its place is a `no`, and a replacement that lands in the same pull
+request as the removal is a `yes` that says so. A `no` in the last column of the parts table, or in
+"Does the replacement work today?", asks for a question and not `none:`: in the changes table in its
+own row, and for the parts table in the row "One part coming to depend on another". When nothing in
+use changes, leave that table without a row and write `Nothing in use changes.` under it.
 
 Options: exactly one carries `(recommended)`, the one the tables above describe, and one of the
 others is much smaller.
@@ -35,7 +37,8 @@ first six; the others may be settled with a line each.
 Answers: filled when the owner answers. One row per question of the page, in its words, and one row
 `Option` with the choice made, whose answer begins with the option's name as its first cell has it,
 without the mark; the owner's words may follow. A choice that is not on the page is first added to
-"Options". When the page changed after its latest reading, there is one more reading after the
+"Options". An answer that says no changes the page: the check sees that the owner answered, and not
+what they said. When the page changed after its latest reading, there is one more reading after the
 owner's answers.
 -->
 
