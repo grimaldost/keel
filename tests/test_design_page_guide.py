@@ -40,3 +40,7 @@ def test_the_guide_says_how_long_the_reason_after_none_is():
 )
 def test_the_guide_says_where_a_page_goes(clause):
     assert clause in guide().partition('Place: ')[2]
+
+
+def test_the_guide_says_where_the_question_of_a_no_goes_in_the_changes_table():
+    assert 'in the changes table in its own row' in guide()

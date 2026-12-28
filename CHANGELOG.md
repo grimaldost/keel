@@ -19,7 +19,9 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   The agent `design-reader` reads it, with `Read`, `Grep` and `Glob`, and returns its findings
   under a `DESIGN-READING:` line. Both bindings sheets gain the row **Design page**, where the
   page is kept, and the guide at the top of the template says where a page goes when no binding
-  names a folder. What the reader finds and what it does not is in `docs/evidence.md`.
+  names a folder. The guide also gives the order from the first check to the rows of "Reading",
+  what a `no` in a table asks for and when a changed page is read once more. What the reader
+  finds and what it does not is in `docs/evidence.md`.
 
 ## [0.29.0] - 2026-12-27
 
