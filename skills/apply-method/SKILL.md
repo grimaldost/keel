@@ -33,19 +33,19 @@ back any choice it leaves open.
 2. Open the current version of everything the work changes. Write the page from
    `keel show design-page`, in the folder its paragraph "Place:" gives. In a public repository, tell the
    owner before committing it.
-3. Dispatch `design-reader` with the page's path and the paths of step 2, and nothing about what you
-   suspect. With no such agent, give a fresh one the text of
-   `${CLAUDE_PLUGIN_ROOT}/agents/design-reader.md`.
+3. Run `keel check-design` until only a reading is missing. Dispatch `design-reader` with the page's
+   path and the paths of step 2, and nothing about what you suspect. With no such agent, give a fresh
+   one the text of `${CLAUDE_PLUGIN_ROOT}/agents/design-reader.md`.
 4. `keel save-reading <page> <source>` before editing the page; `<source>` is the reader's transcript or
    a file with its report. Fold each finding, or refuse it with a reason. When `keel check-design` says
    the page changed, send it to another fresh reader; two readings are the most before the owner
-   answers, and one more after, if the page then differs from what was last read.
+   answers, and one more after, if the page changed since the last.
 5. `keel check-design <page>`. On `owner: no`, go on, and name the choice in one line of your report,
    where they can veto it. On `owner: yes`, show the owner the page without its Reading table, how many
    findings were folded, the refused ones with reasons, the questions and the page's full path, and
-   wait. When the answer comes, in this session or a later one, open that page, write each answer and
-   the `Option` row in its Answers table, with the date, and run the check again: the work goes on only
-   at `owner: answered` (`owner: no`, if no question is left). If they pick another option, or veto the
+   wait. When the answer comes, in this session or a later one, write each answer and the `Option` row
+   in the page's Answers table, with the date, and run the check again: go on only at
+   `owner: answered` (`owner: no`, if no question is left). If they pick another option, or veto the
    choice in your report, fill the `Option` row, rewrite the tables for theirs, move `(recommended)` to
    it and go back to step 3.
 

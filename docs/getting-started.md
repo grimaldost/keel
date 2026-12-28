@@ -26,13 +26,23 @@ example: `docs/method-bindings.md`.
 ## 2. Write the design page and have it read
 
 Copy `docs/method/design-page.md` to `docs/design/my-feature.md` and fill it: the comment at its top
-says what each cell takes and where the page goes. Then have it read by a fresh reader, the bundled
-`design-reader` agent. In Claude Code: `@agent-keel:design-reader docs/design/my-feature.md`, with
-the paths of the files the design changes. Save its report before you edit the page (`<source>` as in
-step 6), fold or refuse each finding in a row of "Reading", and check the page:
+says what each cell takes and where the page goes. Check it until only the reading is missing:
+
+```
+keel check-design docs/design/my-feature.md
+```
+
+Then have it read by a fresh reader, the bundled `design-reader` agent. In Claude Code:
+`@agent-keel:design-reader docs/design/my-feature.md`, with the paths of the files the design
+changes. Save its report before you touch the page (`<source>` as in step 6):
 
 ```
 keel save-reading docs/design/my-feature.md <source>
+```
+
+Fold or refuse each finding in a row of "Reading", change the page, and check it again:
+
+```
 keel check-design docs/design/my-feature.md
 ```
 
