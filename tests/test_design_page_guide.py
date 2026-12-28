@@ -1,7 +1,6 @@
-"""Three things the design page's guide tells an author because the check of a filled page asks
-for them: which labels stay in English, what the cell "Finding" holds, and how long the reason
-after `none:` is.
-"""
+"""What the design page's guide tells an author, beyond what `test_design_reader` holds."""
+
+import re
 
 import pytest
 
@@ -44,3 +43,22 @@ def test_the_guide_says_where_a_page_goes(clause):
 
 def test_the_guide_says_where_the_question_of_a_no_goes_in_the_changes_table():
     assert 'in the changes table in its own row' in guide()
+
+
+def paragraph(label: str) -> str:
+    """The guide from the paragraph that begins with `label` to the next paragraph's label."""
+    text = guide().partition(f'{label}: ')[2]
+    return re.split(r' (?:Cells|Options|Reading|Answers): ', text)[0]
+
+
+@pytest.mark.parametrize(
+    ('label', 'clause'),
+    [
+        ('Cells', 'a pipe inside a cell is written `\\|`, in code too'),
+        ('Cells', '`not published` is the answer in a project that publishes nothing'),
+        ('Cells', 'a part that stays out of what is published is a `no`'),
+        ('Answers', 'When an answer is a no, change the page to match it'),
+    ],
+)
+def test_the_guide_says_it_where_the_cell_is_filled(label, clause):
+    assert clause in paragraph(label)

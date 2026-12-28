@@ -284,6 +284,31 @@ def test_the_guide_says_that_a_changed_page_is_read_once_more_after_the_answers(
     assert said, 'the guide does not say that there is one more reading after the answers'
 
 
+@pytest.mark.parametrize(
+    'words',
+    [
+        # A project that publishes nothing answers it; in one that does, what stays out is a `no`.
+        pytest.param(
+            (r'`not published`', r'\bpublish\w* nothing\b|\bnothing is published\b', r'`no`'),
+            id='not-published',
+        ),
+        # The check sees that the owner answered, and not what they said.
+        pytest.param(
+            (r'\banswer', r'\bno\b', r'\bchang\w+ the page\b|\bpage changes\b', r'\bcheck\b'),
+            id='an-answer-that-says-no',
+        ),
+        pytest.param((r'\bpipe\b', r'`\\\|`', r'\bcells?\b', r'\bcode\b'), id='a-pipe-in-a-cell'),
+    ],
+)
+def test_the_guide_says_in_one_sentence(words):
+    said = [
+        sentence
+        for sentence in sentences(guide())
+        if all(re.search(word, sentence) for word in words)
+    ]
+    assert said, 'no sentence of the guide says this'
+
+
 def test_init_copies_the_page_with_the_kit(tmp_path):
     shipped = PAGE.read_bytes() if PAGE.is_file() else b''
     result = runner.invoke(app, ['init', str(tmp_path / 'kit')])
