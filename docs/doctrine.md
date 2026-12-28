@@ -232,7 +232,7 @@ links (this doc lives in a different repo).
 
 | Phase | System | `acme-ledger` reference |
 |---|---|---|
-| Decide | ADR log | `docs/adr/` |
+| Decide | the design page + its check (`keel check-design`); ADR log | `docs/design/<date>-<name>.md`; `docs/adr/` |
 | Specify | Spec + prompt template | committed spec + `docs/llm/TASK_PROMPT_TEMPLATE.md` |
 | Decompose | orchestrated series (e.g. convoy) + the series review (`keel decompose-check`) | `docs/llm/PR_ORCHESTRATION.md`, `pr-series/`, `series.toml` |
 | Route & Budget | capacity-dispatch policy | bound in `method-bindings.md` — otherwise the orchestrator's default tier |

@@ -1089,6 +1089,8 @@ recorded here explicitly. `[triage]`
   ones never fire, and both are failures; the suite's explicit negative space is a genuine strength
   and it is testable. `apply-method` is the only routing surface keel owns, and its negative space
   ("Do NOT use for one-off scripts… below the coordination threshold") has never been measured.
+- **Since then:** the description quoted here was replaced under ADR-0022. The new one is to be
+  measured, before and after the change, on requests that name no method, in the release that ships it.
 - **Change:** a trigger dataset with a sealed holdout, scored for recall on prompts that should
   route into the method and specificity on near-misses that should not. Small, and it is the one
   measurement that says whether the router works at all.

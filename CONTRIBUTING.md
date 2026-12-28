@@ -96,9 +96,9 @@ The DoR caps are deliberately set where the body actually is, not where it shoul
 remaining candidates (Part-B prose beyond the reference block, the certification framing, the
 operator close) are held behind a measurement that has not run, and a cap chosen to force an
 unlicensed cut would be a verdict dressed as a budget. The split into prose-and-block is a
-re-aim, not a raise: the sheet measures 948 prose words and 698 block words today, and the
-block half is now bounded per entry rather than in total, because a lookup table whose length
-the check catalogue determines cannot also be a prose budget without one of the two winning.
+re-aim, not a raise: the block half is bounded per entry rather than in total, because a lookup
+table whose length the check catalogue determines cannot also be a prose budget without one of the
+two winning.
 
 The rule the caps enforce: **a promotion that adds prose to one of these bodies names the one it
 displaces or merges into**, in the CHANGELOG entry that ships it. That rule was already stated and
