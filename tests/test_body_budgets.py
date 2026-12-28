@@ -14,9 +14,10 @@ across six ADRs (its drift guard's marker count, 22 -> 33 -> 34, is the record),
 spec-template's italic gate-contract notes reached 64 of its 185 lines. Neither had a number to
 exceed, so no edit ever had to argue for itself.
 
-Three bodies are capped here, each because it is dispatched or read in full every time it is
+Five bodies are capped here, each because it is dispatched or read in full every time it is
 used, and each cap is stated in CONTRIBUTING ("Body budgets") — the last test asserts the doc and
-the machine carry the same numbers, so the budget cannot be quietly relaxed in one place only.
+the machine carry the same numbers, so the budget cannot be quietly relaxed in one place only. The
+design reader has its cap in `tests/test_design_reader.py`, beside the hash of its measured text.
 
 A cap is not a target: an edit that lands under it still owes the displacement. The cap is what
 makes the ADR-0017 compression hold instead of refilling.
@@ -36,6 +37,7 @@ BUDGETS = {
     'spec-template contract notes': 500,
     'pre-mortem agent wrapper': 550,
     'definition-of-ready prose': 950,
+    'apply-method skill': 1227,
 }
 # The reference block's own budget, per check line rather than in total, set at the measured
 # maximum (W2, 61 words). A check's contract is a sentence or two; anything longer belongs in the
@@ -71,6 +73,11 @@ def _agent_words() -> int:
     return len((ROOT / 'agents' / 'pre-mortem-review.md').read_text(encoding='utf-8').split())
 
 
+def _skill_words() -> int:
+    """The whole file, front matter included: the description is read in every session."""
+    return len((ROOT / 'skills' / 'apply-method' / 'SKILL.md').read_text(encoding='utf-8').split())
+
+
 def _dor_sheet() -> str:
     return (ROOT / 'src' / 'keel' / 'templates' / 'definition-of-ready.md').read_text(
         encoding='utf-8'
@@ -103,6 +110,7 @@ MEASURED = {
     'spec-template contract notes': _contract_note_words,
     'pre-mortem agent wrapper': _agent_words,
     'definition-of-ready prose': _dor_prose_words,
+    'apply-method skill': _skill_words,
 }
 
 
