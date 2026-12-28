@@ -90,8 +90,10 @@ How a page is read:
   follows. The reason has three words or more, in both tables; each letter of a script that writes
   no spaces between words counts as one. Any other cell with a question mark, `？` and `؟` included,
   is a question. The same question once in each table is one question.
-- A question mark in another cell of the parts, changes, owner's or options table, or in one of the
-  two lists under the parts table, gives a `WARN:` line, because the owner is not asked it. One in
+- A question mark where the owner is not asked gives a `WARN:` line: one for each row that has it in
+  another cell of the parts, changes, owner's or options table, in a cell that begins with `none:`
+  or in "What was done" of "Reading"; one for each of the two lists under the parts table; and one
+  for the text in no table of "What changes or goes away", and of "What else is the owner's". One in
   code gives none, nor does one inside a web address.
 - HTML comments are not read: a section that holds only a comment is empty. Text in a code block
   fills a section, and no heading, table or mark is read from it. In a list item, a block stands as
