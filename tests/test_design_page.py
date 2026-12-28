@@ -1242,12 +1242,162 @@ def test_a_question_mark_that_asks_nothing_does_not_warn(desk):
         values='<https://example.org/b?week=1>, and\n\n  ```\n  limit = ?\n  ```',
         decisions='[ADR 4](https://example.org/adr?id=4), followed',
         known=f'{SETTLED.known} Is that so?',
-        reading=(SETTLED.reading[0], ('1', 'R2', 'refused: who would open it?')),
     )
-    page = cell(
-        cell(page, 'answers', 0, 1, 'Yes, why not?'), 'owners', 0, 1, 'none: who would pay?'
-    )
+    page = cell(page, 'answers', 0, 1, 'Yes, why not?')
     assert_passes(desk.write(page).read().check(), 'answered')
+
+
+OWNERS = "What else is the owner's"
+
+
+def beside_the_table(page: Page, heading: str, text: str) -> Page | str:
+    """The page with this text under the table of one of the two sections that ask the owner."""
+    if heading == OWNERS:
+        return with_section(page, heading, f'{table(OWNERS_HEADER, page.owners)}\n{text}\n')
+    return replace(page, under_changes=f'\n{text}\n')
+
+
+def assert_only_warns(outcome: Outcome, owner: str, *words: str) -> str:
+    """The page passes as it did, names no rule, and one warning says what to do."""
+    assert_passes(outcome, owner, warns=True)
+    assert not outcome.ids, outcome.output
+    # The owner is not asked this: a question column without `none:`, or code when it is text.
+    return assert_warns_once(outcome, 'owner', 'question', '`none:`', 'code', *words)
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        pytest.param('none: the bucket is deleted, is that fine?', id='one-mark'),
+        pytest.param('none: is the bucket used? by whom\uff1f', id='two-marks'),
+    ],
+)
+@pytest.mark.parametrize(
+    ('field', 'column', 'heading'),
+    [('changes', 3, 'What changes or goes away'), ('owners', 1, OWNERS)],
+    ids=['changes', 'owners'],
+)
+def test_a_question_in_a_reason_asks_nothing_and_warns(desk, field, column, heading, value):
+    outcome = desk.write(cell(SETTLED, field, 1, column, value)).read().check()
+    assert 2 in numbers(assert_only_warns(outcome, 'no', heading)), outcome.output
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        pytest.param('folded: the bucket goes too, is that fine?', id='folded'),
+        pytest.param('refused: who would open it?', id='refused'),
+        pytest.param('refused: is it read? by whom?', id='two-marks'),
+    ],
+)
+def test_a_question_in_what_was_done_warns_and_names_the_row(desk, value):
+    outcome = desk.write(cell(SETTLED, 'reading', 1, 2, value)).read().check()
+    warning = assert_only_warns(outcome, 'no', '"Reading"')
+    # The row by its number in the table, or by the finding it answers.
+    assert 2 in numbers(warning) or re.search(r'\bR2\b', warning), outcome.output
+
+
+@pytest.mark.parametrize('heading', ['What changes or goes away', OWNERS])
+@pytest.mark.parametrize(
+    'text',
+    [
+        pytest.param('The old bucket is deleted, is that fine?', id='paragraph'),
+        pytest.param('- the archive stays\n- the bucket goes, is that fine?', id='list-item'),
+        pytest.param(
+            'The archive stays.\n\nIs the bucket used\uff1f Who opens https://old.example/feed?',
+            id='two-marks-in-a-second-paragraph',
+        ),
+        pytest.param('Is the bucket used?\n\nWho opens it?', id='two-paragraphs'),
+    ],
+)
+def test_a_question_beside_the_table_warns_once_and_names_the_section(desk, heading, text):
+    outcome = desk.write(beside_the_table(SETTLED, heading, text)).read().check()
+    assert_only_warns(outcome, 'no', heading)
+
+
+def test_a_question_beside_each_of_the_two_tables_is_a_warning_for_each_section(desk):
+    page = beside_the_table(SETTLED, 'What changes or goes away', 'Is it used?\n\nBy whom?')
+    outcome = desk.write(beside_the_table(page, OWNERS, 'Who pays?\n\nSince when?')).read().check()
+    assert_passes(outcome, 'no', warns=True)
+    assert not outcome.ids, outcome.output
+    assert len(outcome.reading_warnings) == 2, outcome.output
+    for heading in ('What changes or goes away', OWNERS):
+        assert len([line for line in outcome.reading_warnings if heading in line]) == 1
+
+
+@pytest.mark.parametrize('place', ['reason', 'what-was-done', 'text'])
+def test_such_a_warning_leaves_who_decides_as_it_was(desk, place):
+    page = replace(ASKING, answers=ANSWER_ROWS[1:])
+    page = {
+        'reason': cell(page, 'changes', 1, 3, 'none: nobody uses it, or do they?'),
+        'what-was-done': cell(page, 'reading', 0, 2, 'folded, is that fine?'),
+        'text': replace(page, under_changes='\nIs that fine?\n'),
+    }[place]
+    waiting = desk.write(page).read().check()
+    assert_passes(waiting, 'yes', [QUESTION_1], warns=True)
+    assert_warns_once(waiting)
+    settled = desk.write(replace(page, answers=ANSWER_ROWS)).read(0, 'second').check()
+    assert_only_warns(settled, 'answered')
+
+
+# A question mark that asks nothing: in code, inside an address, in a comment.
+NOT_ASKED = (
+    pytest.param('it prints `report build?` as before', id='code'),
+    pytest.param('it is at https://example.org/a?week=1 as before', id='address'),
+    pytest.param('it stays as it was <!-- is that so? -->', id='comment'),
+    pytest.param('it stays as it was', id='no-mark'),
+)
+
+
+@pytest.mark.parametrize('text', NOT_ASKED)
+@pytest.mark.parametrize(
+    'place', ['changes', 'owners', 'folded', 'refused', 'text-of-changes', 'text-of-owners']
+)
+def test_a_mark_that_asks_nothing_in_these_places_does_not_warn(desk, place, text):
+    page = {
+        'changes': cell(SETTLED, 'changes', 1, 3, f'none: {text}'),
+        'owners': cell(SETTLED, 'owners', 1, 1, f'none: {text}'),
+        'folded': cell(SETTLED, 'reading', 1, 2, f'folded: {text}'),
+        'refused': cell(SETTLED, 'reading', 1, 2, f'refused: {text}'),
+        'text-of-changes': beside_the_table(
+            SETTLED, 'What changes or goes away', f'- so {text}\n\nAnd so {text}.'
+        ),
+        'text-of-owners': beside_the_table(SETTLED, OWNERS, f'- so {text}\n\nAnd so {text}.'),
+    }[place]
+    outcome = desk.write(page).read().check()
+    assert_passes(outcome, 'no')
+    assert not outcome.ids, outcome.output
+
+
+@pytest.mark.parametrize('heading', ['What changes or goes away', OWNERS])
+@pytest.mark.parametrize(
+    'block',
+    ['```\nlimit = ?\n```', '- the command:\n\n  ```\n  report build?\n  ```'],
+    ids=['block', 'block-in-an-item'],
+)
+def test_a_code_block_beside_these_tables_asks_nothing(desk, heading, block):
+    outcome = desk.write(beside_the_table(SETTLED, heading, block)).read().check()
+    assert_passes(outcome, 'no')
+
+
+@pytest.mark.parametrize(
+    'page',
+    [
+        pytest.param(
+            cell(SETTLED, 'reading', 1, 2, 'refused: who would open it?'), id='what-was-done'
+        ),
+        pytest.param(
+            beside_the_table(SETTLED, 'What changes or goes away', 'Is it used?'),
+            id='text-of-changes',
+        ),
+        pytest.param(beside_the_table(SETTLED, OWNERS, 'Is it used?'), id='text-of-owners'),
+    ],
+)
+def test_a_question_added_there_after_the_reading_asks_for_no_new_one(desk, hash_of, page):
+    assert hash_of(page) == hash_of(SETTLED)
+    outcome = desk.write(SETTLED).read().write(page).check()
+    assert (outcome.code, outcome.ids) == (0, set()), outcome.output
+    assert outcome.owner_lines == ['owner: no'], outcome.output
 
 
 # --- code in a list item -------------------------------------------------------------------
@@ -2815,6 +2965,39 @@ def test_the_warnings_about_a_question_and_a_date_are_passed_on(desk):
         assert 'page.md' in named[0], gate.outcome.output
 
 
+@pytest.mark.parametrize(
+    ('page', 'heading'),
+    [
+        pytest.param(
+            cell(SETTLED, 'changes', 1, 3, 'none: the bucket is deleted, is that fine?'),
+            'What changes or goes away',
+            id='reason-in-changes',
+        ),
+        pytest.param(
+            cell(SETTLED, 'owners', 1, 1, 'none: the bucket is deleted, is that fine?'),
+            OWNERS,
+            id='reason-in-owners',
+        ),
+        pytest.param(
+            cell(SETTLED, 'reading', 1, 2, 'refused: who would open it?'),
+            '"Reading"',
+            id='what-was-done',
+        ),
+        pytest.param(
+            beside_the_table(SETTLED, 'What changes or goes away', 'Is it used?'),
+            'What changes or goes away',
+            id='text-of-changes',
+        ),
+        pytest.param(beside_the_table(SETTLED, OWNERS, 'Is it used?'), OWNERS, id='text-of-owners'),
+    ],
+)
+def test_the_warning_about_a_question_nobody_is_asked_is_passed_on(desk, page, heading):
+    gate = check_ready(desk.write(page).read().folder, 'page.md')
+    assert (gate.outcome.code, gate.fired) == (0, {'A15'}), gate.outcome.output
+    assert not gate.outcome.ids, gate.outcome.output
+    assert_warns_once(gate.outcome, heading, 'page.md')
+
+
 def test_a_spec_is_still_read_as_it_was(desk):
     # Its own check sees the mark in a block that stands deeper than its step.
     path = desk.folder / 'spec.md'
@@ -2942,6 +3125,23 @@ def test_the_reference_gives_the_rules_on_what_a_page_says(words):
     section = reference().partition('## The design page')[2].partition(' ## ')[0]
     sentences = re.split(r'(?<=[.!?])\s+', section)
     assert [said for said in sentences if all(re.search(word, said) for word in words)]
+
+
+def test_the_reference_names_the_other_places_where_a_question_warns():
+    page = (ROOT / 'docs' / 'cli-reference.md').read_text(encoding='utf-8')
+    section = page.partition('\n## The design page\n')[2].partition('\n## ')[0]
+    # The paragraphs and list items on a question that is not asked, and its warning.
+    said = ' '.join(
+        one_line(block)
+        for block in re.split(r'\n\s*\n|\n- ', section)
+        if re.search(r'(?i)\bquestion mark|\basked\b', block) and re.search(r'(?i)\bwarn', block)
+    )
+    places = {
+        'a reason': r'`none:`',
+        'what was done': r'(?i)\bwhat was done\b',
+        'the text of the two sections': r'(?i)\b(?:text|prose|paragraphs?)\b',
+    }
+    assert [place for place, words in places.items() if not re.search(words, said)] == []
 
 
 def test_the_disposition_of_a15_counts_a_value_that_names_no_page():
