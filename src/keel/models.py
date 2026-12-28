@@ -3,15 +3,16 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-# The closed catalogue of check ids a finding may name (T0.1), now in two gates rather than one.
-# `DOR_CHECK_IDS` is the Definition-of-Ready gate's catalogue (`check-ready`, the 2->3 boundary);
+# The closed catalogue of check ids a finding may name (T0.1), in three catalogues.
+# `DOR_CHECK_IDS` is the Definition-of-Ready gate's (`check-ready`, the 2->3 boundary);
 # `DECOMPOSE_CHECK_IDS` is the Decompose exit gate's (`decompose-check`, the 3->4 boundary), which
-# reads an artifact that does not exist when the DoR gate runs. They are kept apart because each
+# reads an artifact that does not exist when the DoR gate runs; `DESIGN_CHECK_IDS` is the design
+# page's (`check-design`), which is read before there is a spec. They are kept apart because each
 # gate's reference block, positive-control corpus and candidate counts are per gate: folding the
 # D-letters into the DoR sheet would put a check in a contract that never runs it.
 #
-# A0-A9, A11-A13 and R1 are Part A's structural checks, B1/B2 the certification pair, W1-W13 the
-# warnings:
+# A0-A9, A11-A13 and R1 are Part A's structural checks, B1/B2 the certification pair, W1-W13
+# the warnings:
 #   W1 kit skew or an unstamped spec · W2 header Status currency · W3 basename expansion
 #   W4 B2's adoption nudge (no artifact named) · W5 B2's spec-hash mismatch
 #   W6 a fold-ledger row whose snippet resolves at one other line — repairable drift
@@ -70,7 +71,10 @@ RETIRED_CHECK_IDS = frozenset({'A10', 'A14'})
 # record-and-verify shape, one boundary later, over the artifact the spec gate structurally cannot
 # see; D3 reads the same record and checks only that the run's file exists.
 DECOMPOSE_CHECK_IDS = frozenset({'D1', 'D2', 'D3'})
-CHECK_IDS = DOR_CHECK_IDS | DECOMPOSE_CHECK_IDS
+# The design page's checks (`keel check-design`): P1 its headings, P2 its parts, P3 what changes, P4
+# what else is the owner's, P5 the options, P6 the saved readings.
+DESIGN_CHECK_IDS = frozenset({'P1', 'P2', 'P3', 'P4', 'P5', 'P6'})
+CHECK_IDS = DOR_CHECK_IDS | DECOMPOSE_CHECK_IDS | DESIGN_CHECK_IDS
 
 
 @dataclass(frozen=True, slots=True)

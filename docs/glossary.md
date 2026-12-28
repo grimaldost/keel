@@ -56,6 +56,10 @@ stay the source of truth.
   series' checks on the base (`Base gate run:`). A separate catalogue from the DoR letters because
   it is a separate gate, at a boundary `check-ready` runs before.
   These codes are written the same way as those of the entry above.
+- **P1…P6** — the checks of a design page (`design-page.md`), run by `keel check-design`: its
+  headings, its parts, what changes, what else is the owner's, its options and its saved
+  readings (`docs/cli-reference.md`, "The design page"). A separate catalogue, because the page
+  is read before there is a spec.
 - **DESIGN pass / SERIES pass** — the two blind pre-mortems: the first reads the spec and closes
   Specify (B1/B2), the second reads the GENERATED series against the spec and closes Decompose
   (D1-D3). Same reviewer contract, different artifact.

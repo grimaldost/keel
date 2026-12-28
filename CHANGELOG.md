@@ -19,6 +19,13 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   under a `DESIGN-READING:` line. Both bindings sheets gain the row **Design page**, where the
   page is kept, and the guide at the top of the template says where a page goes when no binding
   names a folder. What the reader finds and what it does not is in `docs/evidence.md`.
+- **`keel check-design` and `keel save-reading`** (consumer-affecting). The first checks the form of a
+  design page against P1-P6, a catalogue of its own: its headings and tables, a question or a reason
+  wherever something is lost, a real choice of options, and a saved reading whose findings each have
+  their row. On a page that passes, its last lines say whether the owner is needed and which answers
+  are missing. The second saves the reader's report beside the page, verbatim, under two hashes, so
+  that a change to a part, a loss or a dependency after the last reading is seen. Exit codes: 0; 1
+  for violations or a refused report; 2 when it cannot run.
 
 ## [0.29.0] - 2026-12-27
 
