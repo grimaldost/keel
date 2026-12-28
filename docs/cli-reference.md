@@ -103,13 +103,16 @@ the text, so a changed question needs a new answer. An `Option` answer with no d
 missing, and P5 does not read it.
 
 **Length.** `words: <n>` counts the words of the page without its comments, "Reading" and "Answers".
-Above 1,500, a `WARN:` line asks for a shorter page.
+A word is a run of characters with no white space in it, so the marks of a table count: `|` and
+`|---|---|` are one word each. Above 1,500, a `WARN:` line asks for a shorter page.
 
 **From a spec.** A spec names its page in the header, `- **Design:** <path>`, with the path from the
-root of the repository. `keel check-ready` then runs the same checks and reports each violation as
-A15, with the P id in the text. A15 also fires for a page that cannot be read, and for one that
-still says `owner: yes`. It passes on the warning about an unread change, and says nothing of the
-page's length. `none`, no field, or a first word that does not end in `.md` turns it off.
+root of the repository, written bare or in backticks. `keel check-ready` then runs the same checks
+and reports each violation as A15, with the P id in the text. A15 also fires for a page that cannot
+be read, and for one that still says `owner: yes`. It passes on the warning about an unread change,
+and says nothing of the page's length. `none`, no field, or a first word that does not end in `.md`
+turns it off. A path written as a link, in angle brackets or in quotes does not end in `.md`, so
+nothing is checked, and the only sign is the count in the line `<n> checks applicable, <n> fired`.
 
 ## The gate hit-rate ledger
 
