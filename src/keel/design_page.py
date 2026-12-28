@@ -13,7 +13,7 @@ import os
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
-from itertools import count, groupby
+from itertools import pairwise
 from pathlib import Path
 
 from keel.check_ready import (
@@ -58,11 +58,22 @@ HEADERS: Mapping[str, Row] = {
     READING: ('Reading', 'Finding', 'What was done'),
     ANSWERS: ('Question', "Answer, in the owner's words", 'Date'),
 }
+# The rule that owns each of the six sections with a table, and every line in it.
+RULES: Mapping[str, str] = {
+    PARTS: 'P2',
+    CHANGES: 'P3',
+    OWNERS: 'P4',
+    OPTIONS: 'P5',
+    READING: 'P6',
+    ANSWERS: 'P5',
+}
 COUPLING = 'One part coming to depend on another'
 KINDS = ('Money', 'Credentials or private data', 'Public, or hard to undo', COUPLING)
 VALUES = 'Values shipped'
 DECISIONS = 'Earlier decisions on where these parts live'
 VERSION_READ = 'Current version read'
+# Each label, and the section where what it holds is read.
+LABELS: Mapping[str, str] = {VALUES: PARTS, DECISIONS: PARTS, VERSION_READ: CHANGES}
 NOTHING_CHANGES = 'Nothing in use changes.'
 MARK_RE = re.compile(r'\(recommended\)', re.IGNORECASE)
 PATHS = '<paths>'
@@ -91,67 +102,93 @@ def _one_line(text: str) -> str:
     return ' '.join(text.split())
 
 
+def _straight(text: str) -> str:
+    """A text on one line, with a straight apostrophe for a curly one, to be compared by."""
+    return _one_line(text).replace('\u2019', "'")
+
+
 def _mask_comments(text: str) -> str:
     """Space-fill each HTML comment, so that every line keeps its number and its length.
 
     A comment is looked for where a reader would see its mark: `<!--` inside code opens none, and
-    a fence inside a comment opens no block. One that nothing closes runs to the end.
+    a fence inside a comment opens no block. At the start of a line, one that nothing closes runs
+    to the end. After other text, one that is still open at a blank line or at a row is text.
     """
-    while True:
+    for _ in range(text.count('<!--')):  # each turn takes one mark out
         prose = _mask_inline_spans(_mask_fenced(text)).split('\n')
         number = next((i for i, line in enumerate(prose) if '<!--' in line), None)
         if number is None:
-            return text
+            break
         above = sum(len(line) + 1 for line in text.split('\n')[:number])
-        start = above + prose[number].index('<!--')
-        closing = text.find('-->', start + 4)
+        before = prose[number].partition('<!--')[0]
+        start = above + len(before)
+        closing = text.find('-->', start + 2)
         end = len(text) if closing < 0 else closing + 3
+        if before.strip() and re.search(r'\n[ \t]*[\n|]', text[start:end]):
+            end = start + 4
         text = text[:start] + re.sub(r'[^\n]', ' ', text[start:end]) + text[end:]
+    return text
 
 
-def _table(body: str, header: Row) -> Rows | None:
-    """The rows of every table of `body` that has this header, or None when no table has it."""
-    rows: Rows | None = None
-    for in_table, lines in groupby(body.split('\n'), lambda line: line.strip().startswith('|')):
-        if not in_table:
-            continue
-        cells = [tuple(_one_line(cell) for cell in _split_cells(line)) for line in lines]
-        ruled = len(cells) > 1 and all(re.fullmatch(':?-+:?', cell) for cell in cells[1])
-        if ruled and cells[0] == header:
-            rows = (rows or ()) + tuple(cells[2:])
-    return rows
+# One to six `#` and a space, after three spaces at most, with or without closing marks.
+_HEADING_RE = re.compile(r' {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$')
+_ITEM_RE = re.compile(r'\s*(?:[-*+]|\d+[.)])\s')
 
 
-def _listed(body: str, label: str) -> str:
-    """What the page writes under a label such as `**Values shipped:**`, on one line.
+def _cells(line: str) -> Row:
+    return tuple(_one_line(cell) for cell in _split_cells(line))
 
-    That is the rest of the label's line and the lines below it: wrapped text and the items of a
-    list. The next label, a table, a heading, or a paragraph of its own ends it.
+
+def _is_dashes(line: str) -> bool:
+    """Whether a line is the one under a table's header."""
+    return '|' in line and all(re.fullmatch(':?-+:?', cell) for cell in _header_cells(line))
+
+
+def _header_cells(line: str) -> Row:
+    """The cells of a line, to be compared with a header."""
+    return tuple(_straight(cell) for cell in _split_cells(line))
+
+
+def _is_paragraph(lines: list[str], i: int) -> bool:
+    """Whether a paragraph of its own begins on this line: after a blank one, and in no list."""
+    return (
+        i > 0
+        and not lines[i - 1].strip()
+        and re.match(r'(?![-*+] |\d+[.)] )\S', lines[i]) is not None
+    )
+
+
+def _shows_pipe(line: str, in_text: str) -> bool:
+    """Whether a line has a pipe or a `<table` that is neither code nor written `\\|`.
+
+    `in_text` is the line with the code spans of the whole page blank. The line is read by itself
+    too, because a backtick with no pair in its own row, item or heading opens no code there. So a
+    code span that goes on to the next line does not cover its pipe.
     """
-    found: list[str] = []
-    inside = after_blank = False
-    for line in body.split('\n'):
-        if any(_field_lines(line, name) for name in (VALUES, DECISIONS, VERSION_READ)):
-            inside = bool(_field_lines(line, label))
-            if inside:
-                found.append(_field(line, label))
-        elif line.lstrip().startswith(('|', '#')) or (
-            after_blank and re.match(r'(?![-*+] |\d+[.)] )\S', line)
-        ):
-            inside = False
-        elif inside:
-            found.append(line)
-        after_blank = not line.strip()
-    return _one_line(' '.join(found))
+    seen = f'{in_text} {_mask_inline_spans(line)}'.replace('\\|', '').lower()
+    return '|' in seen or '<table' in seen
+
+
+@dataclass(frozen=True, slots=True)
+class Stray:
+    """A run of lines that a person may take for rows and that no table read holds."""
+
+    line: int  # the number, in the file, of the first one
+    has_pipe: bool  # the first one: without a pipe, it stands directly under the table
 
 
 @dataclass(frozen=True, slots=True)
 class Page:
     """A design page: its sections, its tables by heading (None for one that is not there)."""
 
-    # Heading -> its text with fenced blocks blank; a section with nothing written has ''.
-    sections: Mapping[str, str]
+    # Heading -> whether something is written under it.
+    sections: Mapping[str, bool]
     tables: Mapping[str, Rows | None]
+    # The lines of each section that are in no table read, and the tables that stand in the wrong
+    # place: the section that owns the header, and the number of the line.
+    strays: Mapping[str, tuple[Stray, ...]]
+    misplaced: tuple[tuple[str, int], ...]
+    nothing_changes: bool
     values: str
     decisions: str
     current: str
@@ -221,8 +258,12 @@ class Page:
 
     def option_named(self, answer: str) -> str:
         """The option whose name the answer begins with, the longest where several do, or ''."""
-        said = _option_name(answer)
-        named = [name for name, _ in self.options if re.match(rf'{re.escape(name)}(?![\w-])', said)]
+        said = _straight(_option_name(answer)).casefold()
+        named = [
+            name
+            for name, _ in self.options
+            if re.match(rf'{re.escape(_straight(name).casefold())}(?![\w-])', said)
+        ]
         return max(named, key=len, default='')
 
     @property
@@ -263,36 +304,83 @@ def _digest(value: list) -> str:
 
 
 def parse_page(text: str) -> Page:
-    """Read a design page from its text."""
-    shown = _mask_comments('\n'.join(text.splitlines()))
-    # Fenced text is an example: it fills a section and it counts as words, and no heading, table
-    # or label is read from it.
-    live = _mask_fenced(shown)
-    bodies: dict[str, list[str]] = {}
-    written: set[str] = set()
+    """Read a design page from its text, in one pass over its lines.
+
+    In the six sections that hold a table, each line is part of a table that is read, or stray when
+    a person could take it for part of one, or text. Nothing else drops a line.
+    """
+    shown = _mask_comments('\n'.join(text.splitlines())).split('\n')
+    # Fenced text is an example: it fills a section, counts as words and is part of the list that it
+    # stands in, and no heading, label or table is read from it.
+    live = _mask_fenced('\n'.join(shown)).split('\n')
+    in_text = _mask_inline_spans('\n'.join(live)).split('\n')
+    owners = {header: heading for heading, header in HEADERS.items()}
+    sections: dict[str, bool] = {}
+    tables: dict[str, list[Row]] = {}
+    strays: dict[str, list[Stray]] = {heading: [] for heading in HEADERS}
+    misplaced: list[tuple[str, int]] = []
+    held: dict[str, list[str]] = {name: [] for name in LABELS}
+    nothing_changes = False
     words = 0
-    heading = ''
-    for line, seen in zip(live.split('\n'), shown.split('\n'), strict=False):
-        if (match := re.match(r'##[ \t]+(.+?)[ \t]*$', line)) is not None:
-            heading = match.group(1)
-            bodies.setdefault(heading, [])
-        elif heading:
-            bodies[heading].append(line)
-            if seen.strip():
-                written.add(heading)
+    heading = label = ''  # the section and the label that the line is under
+    under = ''  # the table directly above the line: 'read', 'misplaced', or none
+    rows: list[Row] = []  # of the table being read; those of a table of values go nowhere
+    dashes = last_stray = -1
+    for i, line in enumerate(live):
+        bare = line.strip()
+        title = _HEADING_RE.match(line)
+        if title is not None and len(title.group(1)) == 2:
+            heading = _straight(title.group(2))
+            sections.setdefault(heading, False)
+        elif heading and shown[i].strip():
+            sections[heading] = True
         if heading not in (READING, ANSWERS):
-            words += len(seen.split())
-    sections = {name: '\n'.join(lines) if name in written else '' for name, lines in bodies.items()}
-    # A section whose only text is fenced has text, and no line of it is live.
-    sections |= {name: '\n' for name in written if not sections[name]}
-    prose = _one_line(_mask_inline_spans(live))
-    parts, changes = sections.get(PARTS, ''), sections.get(CHANGES, '')
+            words += len(shown[i].split())
+        named = next((name for name in LABELS if _field_lines(line, name)), '')
+        if title is not None or named:
+            label = named if LABELS.get(named) == heading else ''
+        elif label == VERSION_READ and (bare.startswith('|') or _is_paragraph(live, i)):
+            label = ''
+        below = live[i + 1] if i + 1 < len(live) else ''
+        owner = owners.get(_header_cells(line)) if _is_dashes(below) else None
+        has_header = _is_dashes(below) and bare.startswith('|') and below.strip().startswith('|')
+        if i == dashes:
+            pass
+        elif owner is not None and owner != heading:
+            misplaced.append((owner, i + 1))
+            under, dashes = 'misplaced', i + 1
+        elif has_header and (owner is not None or label in (VALUES, DECISIONS)):
+            rows = [] if owner is None else tables.setdefault(owner, [])
+            under, dashes = 'read', i + 1
+            if owner == PARTS:
+                label = ''
+        else:
+            fixed = bare.strip('*_ ') == NOTHING_CHANGES
+            nothing_changes |= fixed and heading == CHANGES and CHANGES in tables
+            if not bare or title is not None or named or fixed or _ITEM_RE.match(line):
+                under = ''
+            if under == 'read' and bare.startswith('|'):
+                rows.append(_cells(line))
+            elif under != 'misplaced' and heading in HEADERS:
+                has_pipe = _shows_pipe(line, in_text[i])
+                if has_pipe or under:
+                    if last_stray != i - 1:
+                        strays[heading].append(Stray(i + 1, has_pipe))
+                    last_stray = i
+        if label:
+            # The version read is a claim about files, and an example in code makes none.
+            source = live if label == VERSION_READ else shown
+            held[label].append(_field(line, label) if named else source[i])
+    prose = _one_line(' '.join(in_text))
     return Page(
         sections=sections,
-        tables={name: _table(sections.get(name, ''), header) for name, header in HEADERS.items()},
-        values=_listed(parts, VALUES),
-        decisions=_listed(parts, DECISIONS),
-        current=_listed(changes, VERSION_READ),
+        tables={name: tuple(tables[name]) if name in tables else None for name in HEADERS},
+        strays={name: tuple(found) for name, found in strays.items()},
+        misplaced=tuple(misplaced),
+        nothing_changes=nothing_changes,
+        values=_one_line(' '.join(held[VALUES])),
+        decisions=_one_line(' '.join(held[DECISIONS])),
+        current=_one_line(' '.join(held[VERSION_READ])),
         placeholders=tuple(found for found in PLACEHOLDERS if found in prose),
         words=words,
     )
@@ -323,12 +411,21 @@ def _reason(cell: str, word: str) -> str | None:
     return match.group(1) if match is not None else None
 
 
+# The letters of the scripts that put no space between words: Han, Hiragana, Katakana, Thai, Lao,
+# Myanmar, Khmer. Each one counts as a word.
+_NO_SPACE_RE = re.compile(
+    '([\u3005\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U0003ffff'
+    '\u3041-\u30ff\u31f0-\u31ff\uff66-\uff9d\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff])'
+)
+
+
 def _count_words(text: str) -> int:
-    return sum(1 for word in text.split() if any(char.isalnum() for char in word))
+    words = _NO_SPACE_RE.sub(r' \1 ', text).split()
+    return sum(1 for word in words if any(char.isalnum() for char in word))
 
 
 def _is_question(cell: str) -> bool:
-    return '?' in cell and _reason(cell, 'none') is None
+    return any(mark in cell for mark in '?\uff1f\u061f') and _reason(cell, 'none') is None
 
 
 def _question_fault(cell: str) -> str:
@@ -367,6 +464,8 @@ def _names_a_path(text: str) -> bool:
 
 # --- the saved readings -------------------------------------------------------
 
+# The number of a reading, in the name of its file and in the rows of "Reading".
+_NUMBER = '[1-9][0-9]{0,2}'
 _SAVED_RE = re.compile(r'Parts-hash: ([0-9a-f]{64})\nAnswers: ([0-9a-f]{64})\n+')
 _FINDING_RE = re.compile(r'^R([0-9]+)\. ', re.MULTILINE)
 _LAST_LINE_RE = re.compile(r'DESIGN-READING: (?:([0-9]+) findings|1 finding)')
@@ -437,24 +536,25 @@ Finding = tuple[str, str]
 def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
     """Hold a page and its saved readings to P1-P6."""
     saved = sorted(readings, key=lambda reading: reading.number)
-    rules: tuple[tuple[str, str, Callable[[Page], Iterable[Finding]]], ...] = (
-        ('P2', PARTS, _check_parts),
-        ('P3', CHANGES, _check_changes),
-        ('P4', OWNERS, _check_owners),
-        ('P5', OPTIONS, _check_options),
+    rules: tuple[tuple[str, Callable[[Page], Iterable[Finding]]], ...] = (
+        (PARTS, _check_parts),
+        (CHANGES, _check_changes),
+        (OWNERS, _check_owners),
+        (OPTIONS, _check_options),
+        (ANSWERS, _check_answers_header),
     )
     found = [('P1', finding) for finding in _check_text(page)]
-    for check, heading, rule in rules:
+    for heading, rule in rules:
         # A section that is missing or empty is P1's, and the rule that reads it stays silent.
         if page.sections.get(heading):
-            found += [(check, finding) for finding in rule(page)]
-    found += [('P5', finding) for finding in _check_answers_header(page)]
+            found += [(RULES[heading], finding) for finding in rule(page)]
+    found += _check_lines(page)
     found += [('P6', finding) for finding in _check_findings(page, saved)]
     changed, unread = _check_hash(page, saved)
     found += [('P6', finding) for finding in changed]
     return DesignReport(
         violations=tuple(Violation(where, message, check) for check, (where, message) in found),
-        warnings=tuple(Warning('P6', message) for message in unread),
+        warnings=tuple(Warning('P6', message) for message in (*_check_files(page, saved), *unread)),
         words=page.words,
         questions=tuple(page.questions),
         unanswered=tuple(page.unanswered),
@@ -489,6 +589,48 @@ def _row_shape(heading: str, row: Row) -> str:
     if empty:
         return f'nothing is written in {_quoted(empty)}: fill each cell.'
     return ''
+
+
+def _check_repeats(heading: str, rows: Rows) -> Iterable[Finding]:
+    """A question in two rows of one table, where one answer would settle both."""
+    asked: dict[str, list[str]] = {}
+    for number, row in enumerate(rows, 1):
+        if len(row) == len(HEADERS[heading]) and _is_question(row[-1]):
+            asked.setdefault(_key(row[-1]), []).append(str(number))
+    for numbers in asked.values():
+        if len(numbers) > 1:
+            yield (
+                f'"{heading}", rows {" and ".join(numbers)}',
+                'the question is the same, so one answer would settle them all: say in each '
+                'question what is lost, or what it is about.',
+            )
+
+
+def _check_lines(page: Page) -> Iterable[tuple[str, Finding]]:
+    """The lines that no table holds, and the tables in the wrong place, each with its rule."""
+    for heading, strays in page.strays.items():
+        if page.tables[heading] is None:
+            continue  # said once, by the rule of the section
+        for stray in strays:
+            what = (
+                'the check does not read this line as part of the table: join it to the table, '
+                'with a pipe at its start and no blank line or comment above it; or write a pipe '
+                'that is only text as `\\|` or in code, on one line; or move a table of another '
+                f'kind to "{PROBLEM}" or "{KNOWN}", or into the list "{VALUES}" when it holds them.'
+                if stray.has_pipe
+                else 'this line has no pipe and stands directly under the table, where it is shown '
+                'as a row: make it a row, or put a blank line above it when it is text.'
+            )
+            yield RULES[heading], (f'"{heading}", line {stray.line}', what)
+    for heading, line in page.misplaced:
+        yield (
+            RULES[heading],
+            (
+                f'line {line}',
+                f'the table with the header of "{heading}" is not read here: move its rows to the '
+                'table under that heading.',
+            ),
+        )
 
 
 def _quoted(names: Iterable[str]) -> str:
@@ -534,16 +676,25 @@ def _check_changes(page: Page) -> Iterable[Finding]:
     """P3: each change says whether its replacement works today, and what the owner is asked."""
     if page.changes is None:
         yield _no_table(CHANGES)
-    elif not page.changes and not _says_nothing_changes(page.sections[CHANGES]):
+    elif not page.changes and not page.nothing_changes:
         yield (
             f'"{CHANGES}"',
-            f'the table has no row: write one for each change, or `{NOTHING_CHANGES}` under it.',
+            'the table has no row: write one for each change, or, alone on a line under it, '
+            f'`{NOTHING_CHANGES}`',
         )
-    if not _names_a_path(page.current) and PATHS not in page.current:
+    reason = '' if page.changes else _reason(page.current, 'none') or ''
+    if not (
+        _names_a_path(page.current)
+        or PATHS in page.current
+        or _count_words(reason) >= _REASON_WORDS
+    ):
         yield (
             f'"{CHANGES}"',
-            f'the line `{VERSION_READ}:` names no path: name the files you read as they are today.',
+            f'the line `{VERSION_READ}:` names no path: name the files you read as they are today, '
+            f'or, when the table has no row, write `none:` and a reason of {_REASON_WORDS} words '
+            'or more.',
         )
+    yield from _check_repeats(CHANGES, page.changes or ())
     for number, row in enumerate(page.changes or (), 1):
         where = _row(CHANGES, number)
         if fault := _row_shape(CHANGES, row):
@@ -561,11 +712,6 @@ def _check_changes(page: Page) -> Iterable[Finding]:
             yield where, fault
 
 
-def _says_nothing_changes(section: str) -> bool:
-    """Whether the fixed sentence stands under the table, and not above it."""
-    return NOTHING_CHANGES in _one_line(re.split(r'\n[ \t]*\|', section)[-1])
-
-
 def _check_owners(page: Page) -> Iterable[Finding]:
     """P4: each of the four kinds has a question or a reason."""
     if page.owners is None:
@@ -574,6 +720,7 @@ def _check_owners(page: Page) -> Iterable[Finding]:
     kinds = {_key(_plain_cell(row[0])) for row in page.owners}
     if missing := [kind for kind in KINDS if kind not in kinds]:
         yield f'"{OWNERS}"', f'no row for {_quoted(missing)}: add it, with its question or `none:`.'
+    yield from _check_repeats(OWNERS, page.owners)
     unreached = any(_begins(row[-1], 'no') for row in page.parts or ())
     for number, row in enumerate(page.owners, 1):
         where = _row(OWNERS, number)
@@ -592,6 +739,9 @@ def _check_options(page: Page) -> Iterable[Finding]:
     if page.tables[OPTIONS] is None:
         yield _no_table(OPTIONS)
         return
+    for number, row in enumerate(page.tables[OPTIONS] or (), 1):
+        if fault := _row_shape(OPTIONS, row):
+            yield _row(OPTIONS, number), fault
     if len(page.options) < 2:
         yield (
             f'"{OPTIONS}"',
@@ -622,14 +772,8 @@ def _check_options(page: Page) -> Iterable[Finding]:
             )
 
 
-def _has_other_table(page: Page, heading: str) -> bool:
-    """Whether a section has a table and none with the header the check reads."""
-    lines = page.sections.get(heading, '').split('\n')
-    return page.tables[heading] is None and any(line.strip().startswith('|') for line in lines)
-
-
 def _check_answers_header(page: Page) -> Iterable[Finding]:
-    if _has_other_table(page, ANSWERS):
+    if page.answers is None and page.strays[ANSWERS]:
         yield _no_table(ANSWERS)
 
 
@@ -642,13 +786,14 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
         if reading.hashes is None:
             yield (
                 where,
-                f'`{reading.name}` is not as `keel save-reading` left it: put it back, or delete '
-                'it and save the report again.',
+                f'`{reading.name}` is not as `keel save-reading` left it: restore the file or, '
+                f'where that cannot be done, delete it with its rows in "{READING}" and '
+                f'{_FRESH_READER}.',
             )
     findings = [(reading, number) for reading in readings for number in reading.findings]
     if READING not in page.sections:
         return
-    if _has_other_table(page, READING) or (findings and page.reading is None):
+    if page.reading is None and (findings or page.strays[READING]):
         yield _no_table(READING)
         return
     said: dict[tuple[str, str], list[str]] = {}
@@ -663,7 +808,8 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
             yield (
                 where,
                 f'reading {reading.number}: no row for {", ".join(missing)}: give each finding a '
-                'row of its own, with `folded`, or `refused:` and the reason.',
+                'row of its own, with `folded`, or `refused:` and the reason. "Finding" takes the '
+                'number alone, as in `R1`.',
             )
         for number, done in cells.items():
             if done is not None and not any(_settles(cell) for cell in done):
@@ -676,6 +822,27 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
 
 def _settles(done: str) -> bool:
     return _begins(done, 'folded') or _count_words(_reason(done, 'refused') or '') > 0
+
+
+def _reading_numbers(page: Page) -> list[int]:
+    """The numbers that the rows of "Reading" give to their readings."""
+    cells = [_plain_cell(row[0]) for row in page.reading or ()]
+    return [int(cell) for cell in cells if re.fullmatch(_NUMBER, cell)]
+
+
+def _check_files(page: Page, readings: list[SavedReading]) -> Iterable[str]:
+    """A warning for each run of readings that the names or the rows tell of, with no file."""
+    there = [0, *(reading.number for reading in readings)]
+    gone = [(low + 1, high - 1) for low, high in pairwise(there) if high - low > 1]
+    for number in dict.fromkeys(_reading_numbers(page)):
+        if number > there[-1]:
+            gone.append((number, number))
+    for first, last in gone:
+        which = f'reading {first} has' if first == last else f'readings {first} to {last} have'
+        yield (
+            f'WARN: {which} no file beside the page: restore what is gone, or remove its rows from '
+            f'"{READING}" before the next reading is saved.'
+        )
 
 
 def _check_hash(page: Page, readings: list[SavedReading]) -> tuple[list[Finding], list[str]]:
@@ -717,7 +884,7 @@ def _read_page(path: Path) -> Page:
     """The page at `path`, or the not-runnable FileNotFoundError contract."""
     try:
         return parse_page(path.read_text(encoding='utf-8-sig'))
-    except (OSError, UnicodeDecodeError) as exc:
+    except (OSError, ValueError) as exc:  # a path with a NUL in it is a ValueError
         raise FileNotFoundError(
             format_error(
                 what=f'The design page cannot be read: {path}.',
@@ -734,7 +901,7 @@ def _reading_name(stem: str, number: int) -> str:
 def _read_saved(path: Path) -> list[SavedReading]:
     """The readings saved beside the page at `path`, in no order."""
     stem = re.escape(os.path.normcase(path.stem))
-    name_re = re.compile(rf'{stem}\.reading(?:-r([2-9]|[1-9][0-9]+))?\.md')
+    name_re = re.compile(rf'{stem}\.reading(?:-r(?!1\.)({_NUMBER}))?\.md')
     found: list[SavedReading] = []
     for file in path.parent.iterdir():
         if (match := name_re.fullmatch(os.path.normcase(file.name))) is None:
@@ -770,7 +937,8 @@ def save_reading(path: Path, report: str) -> SavedReading:
             )
         )
     _refuse_other_forms(report)
-    for reading in _read_saved(path):
+    saved = _read_saved(path)
+    for reading in saved:
         if reading.report.strip() == report.strip():
             raise ReadingRefusedError(
                 format_error(
@@ -780,23 +948,40 @@ def save_reading(path: Path, report: str) -> SavedReading:
                     'reading.',
                 )
             )
+    number = max((reading.number for reading in saved), default=0) + 1
+    if number in _reading_numbers(page):
+        raise ReadingRefusedError(
+            format_error(
+                what=f'"{READING}" already has rows for reading {number}; nothing saved.',
+                why='The page was edited before this report was saved, so its hash would call the '
+                'edit read.',
+                fix='Take the page back to what the reader read and save the report then, or '
+                'remove those rows and send the page to a fresh reader.',
+            )
+        )
     text = f'Parts-hash: {page.parts_hash}\nAnswers: {page.answers_hash}\n\n{report}'
-    for number in count(1):
-        target = path.with_name(_reading_name(path.stem, number))
-        try:
-            with open(target, 'xb') as handle:
-                handle.write(text.encode('utf-8'))
-        except FileExistsError:
-            continue
-        except OSError as exc:
-            raise OSError(
-                format_error(
-                    what=f'{target} cannot be written.',
-                    why=f'The save failed ({exc}).',
-                    fix='A reading is saved beside its page: give the folder write access.',
-                )
-            ) from exc
-        break
+    try:
+        written = text.encode('utf-8')
+    except UnicodeEncodeError as exc:
+        raise ReadingRefusedError(
+            format_error(
+                what='The report cannot be written as UTF-8; nothing saved.',
+                why=f'It holds half of a character ({exc}).',
+                fix='Take that character out of the report, and save it from a file.',
+            )
+        ) from exc
+    target = path.with_name(_reading_name(path.stem, number))
+    try:
+        with open(target, 'xb') as handle:
+            handle.write(written)
+    except OSError as exc:
+        raise OSError(
+            format_error(
+                what=f'{target} cannot be written.',
+                why=f'The save failed ({exc}).',
+                fix='A reading is saved beside its page: give the folder write access.',
+            )
+        ) from exc
     return SavedReading(number, target.name, text)
 
 

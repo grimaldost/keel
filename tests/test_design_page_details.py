@@ -26,6 +26,7 @@ from tests.test_design_page import (
     READING_HEADER,
     SETTLED,
     TEMPLATES,
+    UNREAD,
     VALUES_ITEM,
     Desk,
     assert_a15,
@@ -143,9 +144,9 @@ def test_the_finding_cell_holds_the_number_alone(desk, value):
 
 
 def test_a_row_answers_its_finding_among_rows_that_answer_none(desk):
-    # A row left open and written again below answers the finding.
+    # A row left open and written again below answers the finding. No reading has the number 7.
     rows = (('1', 'R1', ''), *SETTLED.reading, ('7', 'R1', ''))
-    assert_passes(desk.write(replace(SETTLED, reading=rows)).read().check(), 'no')
+    assert_passes(desk.write(replace(SETTLED, reading=rows)).read().check(), 'no', warns=True)
 
 
 # --- 4, 5 and 6: the question columns -----------------------------------------
@@ -208,6 +209,11 @@ def test_the_version_read_may_be_a_list(desk, current):
 
 def test_the_sentence_of_no_change_stands_under_its_table(desk):
     page = replace(SETTLED, changes=(), current=f'{SETTLED.current}\n\nNothing in use changes.')
+    assert_fires(desk.write(page).read().check(), 'P3')
+
+
+def test_the_sentence_of_no_change_is_not_an_item_of_a_list(desk):
+    page = replace(SETTLED, changes=(), under_changes='\n- Nothing in use changes.\n')
     assert_fires(desk.write(page).read().check(), 'P3')
 
 
@@ -285,6 +291,81 @@ def test_a_comment_mark_inside_code_opens_no_comment(desk):
 def test_a_fence_inside_a_comment_opens_no_block(desk):
     page = replace(SETTLED, problem=f'{SETTLED.problem}\n\n<!--\n```\n-->')
     assert_passes(desk.write(page).read().check(), 'no')
+
+
+# --- a line that a person takes for a row -------------------------------------
+
+LOSS = '| CSV export | nothing | no | Do you accept losing the export? |'
+CHANGES_TABLE = f'{table_line(CHANGES_HEADER)}\n{table_line(("---",) * 4)}\n{LOSS}'
+
+
+def in_options(lines: str) -> str:
+    """The good page with these lines at the end of "Options", after a blank line."""
+    return edited(SETTLED.text(), '\n## How we will know\n', f'\n{lines}\n\n## How we will know\n')
+
+
+def in_problem(lines: str) -> str:
+    return edited(SETTLED.text(), '\n## How it works\n', f'\n{lines}\n\n## How it works\n')
+
+
+def assert_one(outcome, rule: str, *words: str) -> None:
+    assert_fires(outcome, rule)
+    assert len(outcome.faults(rule)) == 1, outcome.output
+    assert all(word in outcome.faults(rule)[0] for word in words), outcome.output
+
+
+def test_lines_with_no_pipe_under_a_table_are_one_run_up_to_the_blank_line(desk):
+    last = table_line(SETTLED.options[-1])
+    text = edited(SETTLED.text(), last, f'{last}\nOne note.\nAnother.\na | b | c\n\nAnd text.')
+    number = text.split('\n').index('One note.') + 1
+    assert_one(desk.write(text).read().check(), 'P5', f'line {number}', 'blank line')
+
+
+def test_the_header_of_another_section_with_no_dashes_is_no_table(desk):
+    header = table_line(CHANGES_HEADER)
+    assert_passes(desk.write(in_problem(header)).read().check(), 'no')
+    assert_one(desk.write(in_options(header)).check(), 'P5')
+
+
+def test_a_table_of_another_section_is_seen_with_no_pipe_at_its_start(desk):
+    shown = '\n'.join(line[2:-2] for line in CHANGES_TABLE.splitlines())
+    assert_one(desk.write(in_problem(shown)).read().check(), 'P3')
+
+
+def test_a_table_of_another_section_glued_to_a_table_of_values_is_seen(desk):
+    values = f'below\n\n| Value | Default |\n|---|---|\n| limit | thirty |\n{CHANGES_TABLE}'
+    assert_one(desk.write(replace(SETTLED, values=values)).read().check(), 'P3')
+
+
+@pytest.mark.parametrize(
+    'hidden',
+    [
+        pytest.param(f'<!-->\n\n{LOSS}\n\n-->', id='empty-comment'),
+        pytest.param(f'A note <!-- and\n\n{LOSS}\n\n-->', id='inside-a-paragraph'),
+        pytest.param(f'- a tick ` here\n- {LOSS[2:-2]} ` there', id='one-tick-in-each-item'),
+        pytest.param(f'### A tick `\n{LOSS} `', id='a-tick-in-a-heading'),
+    ],
+)
+def test_what_only_looks_like_a_comment_or_code_hides_no_line(desk, hidden):
+    assert_one(desk.write(in_options(hidden)).read().check(), 'P5')
+
+
+def test_a_comment_opened_in_a_cell_does_not_hide_the_next_row(desk):
+    rows = ((*SETTLED.changes[0][:3], 'none: the old name is a link <!--'), ('x', 'y', 'no', '-->'))
+    shown = replace(SETTLED, changes=(rows[0], SETTLED.changes[1], rows[1]))
+    assert 'P3' in desk.write(shown).check().ids
+
+
+def test_a_comment_inside_a_paragraph_may_go_on_to_its_next_line(desk):
+    assert_passes(
+        desk.write(in_options('A note <!-- a | b,\nc | d --> here.')).read().check(), 'no'
+    )
+
+
+def test_the_number_of_a_line_counts_the_lines_of_code(desk):
+    text = in_options(f'```\na | b\n```\n\n{LOSS}')
+    number = text.split('\n').index(LOSS) + 1
+    assert_one(desk.write(text).read().check(), 'P5', f'line {number}')
 
 
 # --- 9: what is missing is one violation --------------------------------------
@@ -384,6 +465,21 @@ def test_a_saved_reading_that_is_damaged_fires_p6(desk, damage):
     assert 'page.reading-r2.md' in outcome.output
 
 
+def test_a_file_with_a_date_for_its_number_is_no_reading(desk):
+    desk.write(UNREAD).read(0)
+    (desk.folder / 'page.reading-r20261228.md').write_text('notes', encoding='utf-8')
+    assert_passes(desk.check(), 'no')
+    assert desk.read(0, 'second').saved('page.reading-r2.md')
+
+
+def test_the_readings_that_are_gone_between_two_are_one_warning(desk):
+    desk.write(replace(SETTLED, reading=(('5', 'R1', 'folded'),))).read(0)
+    saved = desk.read(0, 'second').folder / 'page.reading-r2.md'
+    saved.rename(desk.folder / 'page.reading-r999.md')
+    (warning,) = desk.check().reading_warnings
+    assert 'readings 2 to 998 have no file' in warning
+
+
 def test_a_checkout_with_crlf_keeps_the_reading(desk):
     saved = desk.write(SETTLED).read().folder / 'page.reading.md'
     saved.write_bytes(saved.read_bytes().replace(b'\n', b'\r\n'))
@@ -403,7 +499,7 @@ def test_two_findings_with_one_number_are_refused(desk):
 
 
 def test_a_transcript_without_a_report_is_refused(desk):
-    desk.write(SETTLED)
+    desk.write(UNREAD)
     transcript = desk.folder.parent / 'agent.jsonl'
     transcript.write_text('{"type": "user"}\n', encoding='utf-8')
     outcome = keel('save-reading', desk.page, transcript)
@@ -413,7 +509,7 @@ def test_a_transcript_without_a_report_is_refused(desk):
 
 
 def test_a_report_that_is_not_utf_8_cannot_be_read(desk):
-    desk.write(SETTLED)
+    desk.write(UNREAD)
     source = desk.folder.parent / 'report.txt'
     source.write_bytes(report(1, 'ação').encode('latin-1'))
     outcome = keel('save-reading', desk.page, source)
@@ -433,11 +529,11 @@ def test_a_value_listed_in_an_item_of_its_own_is_covered(desk):
     assert_passes(desk.write(changed).check(), 'no', warns=True)
 
 
-def test_a_paragraph_under_the_lists_is_not_covered(desk):
+def test_a_paragraph_under_the_lists_is_covered(desk):
     listed = replace(SETTLED, decisions=f'{SETTLED.decisions}\n\nA note.')
     twice_read(desk, listed)
     changed = replace(SETTLED, decisions=f'{SETTLED.decisions}\n\nAnother note.')
-    assert_passes(desk.write(changed).check(), 'no')
+    assert_passes(desk.write(changed).check(), 'no', warns=True)
 
 
 def test_a_second_table_of_parts_is_read_and_covered(desk):
@@ -447,6 +543,14 @@ def test_a_second_table_of_parts_is_read_and_covered(desk):
     twice_read(desk, page)
     maybe = page.text().replace(table_line(row), table_line((*row[:5], 'maybe')))
     assert_fires(desk.write(maybe).check(), 'P2')
+
+
+def test_a_second_table_of_parts_ends_the_list(desk):
+    parts = '\n'.join(map(table_line, (PARTS_HEADER, ('---',) * 6, SETTLED.parts[0])))
+    page = replace(SETTLED, decisions=f'{SETTLED.decisions}\n\n{parts}\n\nA note.')
+    twice_read(desk, page)
+    changed = replace(page, decisions=page.decisions.replace('A note.', 'Another note.'))
+    assert_passes(desk.write(changed).check(), 'no')
 
 
 def test_the_order_of_the_answers_does_not_close_the_way_out(desk):

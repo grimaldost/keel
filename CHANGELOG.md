@@ -20,12 +20,13 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   page is kept, and the guide at the top of the template says where a page goes when no binding
   names a folder. What the reader finds and what it does not is in `docs/evidence.md`.
 - **`keel check-design` and `keel save-reading`** (consumer-affecting). The first checks the form of a
-  design page against P1-P6, a catalogue of its own: its headings and tables, a question or a reason
-  wherever something is lost, a real choice of options, and a saved reading whose findings each have
-  their row. On a page that passes, its last lines say whether the owner is needed and which answers
-  are missing. The second saves the reader's report beside the page, verbatim, under two hashes, so
-  that a change to a part, a loss or a dependency after the last reading is seen. Exit codes: 0; 1
-  for violations or a refused report; 2 when it cannot run.
+  design page against P1-P6, a catalogue of its own: its headings and tables, with no line left out
+  that could be a row of one; a question or a reason wherever something is lost; a real choice of
+  options; and a saved reading whose findings each have their row. On a page that passes, its last
+  lines say whether the owner is needed and which answers are missing. The second saves the reader's
+  report beside the page, verbatim, under two hashes, so that a change to a part, a loss, a
+  dependency or a shipped value after the last reading is seen; it refuses a page that already has
+  the report's rows. Exit codes: 0; 1 for violations or a refused report; 2 when it cannot run.
 - **A spec names its design page, and `keel check-ready` holds it to the page's checks: A15**
   (consumer-affecting). Both spec templates gain the header field `- **Design:** none | <path>`.
   When its first word ends in `.md`, each violation of that page fails the spec under A15 with the
