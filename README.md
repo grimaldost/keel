@@ -39,12 +39,15 @@ uvx --from git+https://github.com/grimaldost/keel keel --help
 
 ## Quickstart
 
-- `keel init ./my-kit` — drop the template kit (DoR, DoD, checklists, spec/ADR templates) into a project.
+- `keel init ./my-kit` — drop the template kit (the design page, spec/ADR templates, DoR, DoD, checklists) into a project.
+- `keel check-design page.md` — start at the design: one page, written from `design-page.md` and read by a fresh reader, before any spec or code. The check says whether the owner has a question to answer.
 - `keel check-ready spec.md` — Definition-of-Ready gate: spec well-formedness + a recorded blind pre-mortem.
 - `keel decompose-check spec.md` — Decompose exit gate: a review of the generated series is recorded before anything runs it.
-- In Claude Code, ask to apply the method here: the `apply-method` skill loads, and plan mode
-  shows the phases before anything is edited. The blind pre-mortem is the bundled subagent,
-  `@agent-keel:pre-mortem-review <spec>`.
+- In Claude Code, ask for the change you want: the `apply-method` skill is for work that leaves a
+  choice open or needs more than one pull request, whether or not you name the method. Asking to
+  apply the method here loads it too, and plan mode shows the phases before anything is edited.
+  The reader of the page and the blind pre-mortem are bundled subagents,
+  `@agent-keel:design-reader <page>` and `@agent-keel:pre-mortem-review <spec>`.
 
 The full first loop, with the exact commands in order:
 [`docs/getting-started.md`](docs/getting-started.md).

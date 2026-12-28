@@ -23,16 +23,35 @@ to it naming the method and `docs/method/method-bindings.md` (`docs/cli-referenc
 reflection sink) to a concrete mechanism in YOUR project. keel's own filled sheet is a worked
 example: `docs/method-bindings.md`.
 
-## 2. Scaffold a spec
+## 2. Write the design page and have it read
+
+Copy `docs/method/design-page.md` to `docs/design/my-feature.md` and fill it: the comment at its top
+says what each cell takes and where the page goes. Then have it read by a fresh reader, the bundled
+`design-reader` agent. In Claude Code: `@agent-keel:design-reader docs/design/my-feature.md`, with
+the paths of the files the design changes. Save its report before you edit the page (`<source>` as in
+step 6), fold or refuse each finding in a row of "Reading", and check the page:
+
+```
+keel save-reading docs/design/my-feature.md <source>
+keel check-design docs/design/my-feature.md
+```
+
+`owner: yes` lists the questions that only the owner can answer: ask them, write the answers on the
+page and check it again. At `owner: answered` or `owner: no` the design is settled, and the table of
+sizes in `docs/doctrine.md` §6 says what comes next: the spec, for work in its last row, or the code.
+What the check asserts: `docs/cli-reference.md`, "The design page".
+
+## 3. Scaffold a spec
 
 ```
 keel new-spec docs/design/my-feature-spec.md
 ```
 
-Stamps `spec-template.md`. A fresh stamp is deliberately not Ready: the placeholders fail A3 until
-replaced, and the certification is empty until a reviewer signs.
+Stamps `spec-template.md`. Its header field `Design:` names the page of step 2. A fresh stamp is
+deliberately not Ready: the placeholders fail A3 until replaced, and the certification is empty until
+a reviewer signs.
 
-## 3. The author loop (structure only)
+## 4. The author loop (structure only)
 
 ```
 keel check-ready docs/design/my-feature-spec.md --structure-only
@@ -42,17 +61,17 @@ Runs Part A (well-formedness: numbered sections, acceptance criteria, the PR↔s
 anchor resolution…) and skips the certification check, so you can iterate the spec's shape without
 the expected not-yet-certified failure. Fix what it names; re-run until `OK`.
 
-## 4. The blind pre-mortem
+## 5. The blind pre-mortem
 
 Run the pre-mortem pass with a reviewer that did NOT author the spec — the bundled
 `pre-mortem-review` agent (or any fresh context given `pre-mortem-prompt.md`). Size the arc by the
 doctrine's round economy: two rounds for a BLOCKER-bearing / shared-contract / fresh-from-catalog
 spec, one pass for a LOW-stakes reversible round. In Claude Code, dispatch it as a native subagent
 — `@agent-keel:pre-mortem-review docs/design/my-feature-spec.md`, or ask Claude to run the
-pre-mortem on the spec. Steps 5 and 6 are the caller's protocol, and `definition-of-ready.md` Part B
+pre-mortem on the spec. Steps 6 and 7 are the caller's protocol, and `definition-of-ready.md` Part B
 is its reference.
 
-## 5. Fold, ledger, save the artifact
+## 6. Fold, ledger, save the artifact
 
 Fold each finding's `smallest_fix` back into the spec (re-grounding it first — it is a hypothesis),
 record one `### Fold ledger` row per folded finding (`finding · target · path:line · confirmed` —
@@ -67,7 +86,7 @@ message, or `-` for stdin:
 keel save-premortem docs/design/my-feature-spec.md <source> --as docs/design/my-feature-spec.premortem.md
 ```
 
-## 6. Certify and gate
+## 7. Certify and gate
 
 Record the certification block (Reviewer, Verdict, `Post-fold coherence:`, the artifact reference;
 an operator-accepted `CONDITIONAL-CERTIFY` needs an `Operator:`, and an Operator who applies the
@@ -88,7 +107,7 @@ and recorded under `### Series review`. The series' checks are run once on the b
 saved as `docs/design/my-feature-spec.base-gate.md` and recorded as `- **Base gate run:**` in the
 same block, then `keel decompose-check docs/design/my-feature-spec.md` before any PR runs.
 
-## 7. Close the loop
+## 8. Close the loop
 
 After the wave, run the reflection triage (`reflection-triage.md`): sweep the sink's open rows,
 cluster what the round taught, ground each candidate promotion against current source, and promote
