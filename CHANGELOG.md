@@ -44,23 +44,35 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 
 ### Changed
 
-- **The size of the work decides how much of the method it gets** (ADR-0022). Doctrine §6
-  and the `apply-method` skill carry one table of three sizes: nothing for a question or a fix whose
-  answer is known; the design page and its reader for one pull request that holds a choice; the
-  page, the spec, its pre-mortem and the series review from two pull requests, a shared contract or
-  a chokepoint. It replaces five conditions: the number of pull requests goes from five to two, and
-  crossing a boundary and a lifetime beyond a quarter are no longer conditions. A project that wants
+- **The size of the work decides how much of the method it gets** (ADR-0022). Doctrine §6 and the
+  `apply-method` skill carry one table of three sizes: nothing for a question or a fix whose answer
+  is known; the design page and its reader for one pull request that holds a choice; the page, the
+  spec, its pre-mortem and the series review from two pull requests, a shared contract or a
+  chokepoint. It replaces five conditions: the number of pull requests goes from five to two, and
+  crossing a boundary and a lifetime beyond a quarter are no longer conditions. The condition on a
+  contract is wider: it was "additive-only on a shared contract with many consumers", and is a
+  shared format or contract with other consumers. A single short artifact is no longer outside the
+  method by rule: a short text that leaves a choice open takes the design page. A project that wants
   other sizes says so in its bindings.
 - **The design page is the artifact of phase 1, Decide**, beside the ADR, which is written where
   the trade-offs are not obvious. The phase is left when `keel check-design` passes and does not
   say `owner: yes`. There are still eight phases. The kit's own README puts the page before the
   spec.
 - **The `apply-method` skill starts at the design.** Its description speaks of designing a change,
-  whether or not anyone names a method. Its body gains the sizes and five steps, from settling the
-  purpose to the owner's answer on the page. The thesis, the list of the kit's files, the reason for
-  the series review, the list of what an experiment's spec holds and the deploy note leave the body
-  for the documents that already hold them. The skill gets a word budget of 1,227, its size before
-  this change, in `tests/test_body_budgets.py` and CONTRIBUTING.
+  whether or not anyone names a method. Of the phrases that named it, "apply my method" stays, with
+  the quality gates; "my dev method" and "the method" leave. Its body gains the sizes and five
+  steps, from settling the purpose to the owner's answer on the page. The thesis, the list of the
+  kit's files, the reason for the series review, the list of what an experiment's spec holds and the
+  deploy note leave the body for the documents that already hold them. The skill gets a word budget
+  of 1,227, its size before this change, in `tests/test_body_budgets.py` and CONTRIBUTING.
+  The skill has the pre-mortem saved before its findings are folded, where it said after the last
+  fold, and so does `docs/getting-started.md`: a spec whose body changed with the fold gets the
+  warning of `check-ready` about an earlier revision, until another pass reads it or the warning is
+  accepted.
+
+  Who installed the `keel` command updates it together with the plugin: `keel` 0.29.0 has no
+  `check-design`, and its `check-ready` passes a spec whose design waits for the owner. The skill
+  uses a `keel` on PATH only when its version is the skill's own.
 
 ## [0.29.0] - 2026-12-27
 
