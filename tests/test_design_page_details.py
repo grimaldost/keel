@@ -275,6 +275,11 @@ def test_a_date_with_no_text_is_not_written_and_gives_no_warning(desk, date):
     assert_passes(outcome, 'yes', [QUESTION_1])
 
 
+def test_a_mark_inside_a_tag_asks_nothing(desk):
+    page = cell(SETTLED, 'changes', 1, 3, '<a href="notes?week=1">the old notes</a>')
+    assert_fires(desk.write(page).read().check(), 'P3')
+
+
 @pytest.mark.parametrize(
     ('address', 'asks'),
     [
