@@ -14,6 +14,7 @@ from keel.check_ready import (
 )
 from keel.models import RETIRED_CHECK_IDS
 from keel.templates import templates_root
+from tests.test_design_page import ASKING, SETTLED, Desk, cell
 
 # A well-formed, pre-mortem-certified spec in the spec-template.md shape. It carries the header
 # `Kit:` stamp the template ships (T0.3), so the W1 unstamped nudge is not the ambient state of
@@ -3742,3 +3743,57 @@ def test_a_second_verdict_below_a_fence_the_mask_does_not_follow(tmp_path, name)
     below = f'{_HIDDEN_RETRACTIONS[name]}\n- **Verdict:** NEEDS-REVISION'
     result = check_spec_ready(_write(tmp_path, READY_SPEC.replace(verdict, f'{verdict}\n{below}')))
     assert not result.passed
+
+
+# --- A15: the design page a spec names ----------------------------------------------------
+
+
+def _with_design(value: str | None) -> str:
+    """READY_SPEC with this `Design:` value in its header, or with no such field for None."""
+    kit = f'- **Kit:** {__version__}\n'
+    assert READY_SPEC.count(kit) == 1
+    return READY_SPEC.replace(kit, kit if value is None else f'{kit}- **Design:** {value}\n')
+
+
+def _a15(tmp_path, value):
+    """(the A15 violations, its candidates) of a spec with this header field."""
+    result = check_spec_ready(_write(tmp_path, _with_design(value)), structure_only=True)
+    (probe,) = [probe for probe in result.probes if probe.check == 'A15']
+    others = [v for v in result.violations if v.check != 'A15']
+    assert not others, others
+    return [v for v in result.violations if v.check == 'A15'], probe.candidates
+
+
+def test_a_named_page_that_passes_is_clean_a15(tmp_path):
+    Desk(tmp_path / 'design').write(SETTLED).read()
+    assert _a15(tmp_path, 'design/page.md') == ([], 1)
+
+
+def test_a_named_page_that_fails_is_reported_with_its_own_ids_a15(tmp_path):
+    page = cell(cell(SETTLED, 'parts', 1, 5, 'maybe'), 'owners', 0, 1, 'The team pays.')
+    Desk(tmp_path / 'design').write(page).read()
+    violations, candidates = _a15(tmp_path, '`design/page.md`')
+    assert [v.message.split(':')[0] for v in violations] == ['P2', 'P4']
+    assert {v.where for v in violations} == {'design/page.md'}
+    assert candidates == 1
+
+
+def test_a_named_page_that_is_missing_fails_a15(tmp_path):
+    violations, candidates = _a15(tmp_path, 'design/page.md')
+    assert [v.where for v in violations] == ['design/page.md']
+    assert 'cannot be read' in violations[0].message
+    assert candidates == 1
+
+
+def test_a_named_page_that_waits_for_the_owner_fails_a15(tmp_path):
+    Desk(tmp_path / 'design').write(ASKING).read()
+    violations, _ = _a15(tmp_path, 'design/page.md')
+    assert len(violations) == 1
+    assert 'waits for the owner, with 3 answer(s) missing' in violations[0].message
+
+
+@pytest.mark.parametrize(
+    'value', [None, '', 'none', 'none | design/page.md', 'a small one', 'page.md2', 'design/']
+)
+def test_a_design_field_that_names_no_markdown_page_is_silent_a15(tmp_path, value):
+    assert _a15(tmp_path, value) == ([], 0)

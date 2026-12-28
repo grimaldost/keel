@@ -47,7 +47,7 @@ worktree's own path, and the line and any snippet are still verified against tha
 linked worktree is read from files (the `.git` file's `gitdir:` and the `commondir` that
 directory holds), with no git call; a submodule or an unreadable gitdir resolves as before. The
 retry reaches A5's concept rows and the anchors of A6, A11 and A12 only; A9's references and
-the paths B2, A13 and W11 read keep the toplevel, and a sibling missing beside the main
+the paths B2, A13, A15 and W11 read keep the toplevel, and a sibling missing beside the main
 worktree too still fails.
 
 ## The design page
@@ -104,6 +104,12 @@ missing, and P5 does not read it.
 
 **Length.** `words: <n>` counts the words of the page without its comments, "Reading" and "Answers".
 Above 1,500, a `WARN:` line asks for a shorter page.
+
+**From a spec.** A spec names its page in the header, `- **Design:** <path>`, with the path from the
+root of the repository. `keel check-ready` then runs the same checks and reports each violation as
+A15, with the P id in the text. A15 also fires for a page that cannot be read, and for one that
+still says `owner: yes`. It passes on the warning about an unread change, and says nothing of the
+page's length. `none`, no field, or a first word that does not end in `.md` turns it off.
 
 ## The gate hit-rate ledger
 

@@ -218,6 +218,17 @@ would have refused it is not something the text can show.
 | W13 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | keep the table and cut W13: authors already put owner acts on the operator step, and the warning is ritual |
 | W13 fires on more than half of its candidate revisions once it has ≥15 | the Step column is being read as "the PR the act follows" rather than "the step that runs it": record at the next triage whether the fired acts were in fact run by the owner at close, and if so, reword the template's Step guidance before keeping the warning |
 
+### A15, pre-registered
+
+A15 is admitted the same way, its row written before any ledger data for it. Its candidates are
+specs whose header names a design page (`- **Design:** <path>`, a Markdown file); it fires when the
+page fails `keel check-design`, cannot be read or still waits for the owner, and also when it passes
+on the warning about a change that no reader saw.
+
+| trigger | disposition |
+|---|---|
+| A15 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | demote A15 to a warning: the page is already checked before a spec names it, and the failure repeats what `keel check-design` said |
+
 ### D3, pre-registered (SW66a)
 
 D3 is a Decompose check, outside the DoR catalogue that `tests/test_check_budget.py` counts, and

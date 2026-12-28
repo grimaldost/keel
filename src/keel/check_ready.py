@@ -404,6 +404,7 @@ def _candidate_counts(
     cert: str | None,
     structure_only: bool,
     requirement_ids: int,
+    design_candidates: int,
     base_candidates: int,
     offline_candidates: int,
     sibling_candidates: int,
@@ -446,6 +447,7 @@ def _candidate_counts(
         'A11': ranges,
         'A12': ledger_rows,
         'A13': requirement_ids,
+        'A15': design_candidates,
         'R1': int(cert is not None),
         'B1': 0 if structure_only else 1,
         'B2': certified,
@@ -486,7 +488,7 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
 
     A pass means the spec is structurally well-formed AND carries a recorded blind
     pre-mortem certification (ADR-0002); it never passes on structure alone. With
-    ``structure_only`` set, only Part A (A1-A12) runs - the author-loop mode that
+    ``structure_only`` set, only Part A runs - the author-loop mode that
     suppresses the expected B1 PENDING before a pre-mortem is recorded.
     """
     raw = _read_spec_text(spec_path, purpose='check-ready')
@@ -543,6 +545,11 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
     # project) apart from `clean` (a register, and every order accounted for).
     requirement_ids = _declared_requirement_ids(header, spec_path)
     violations += _check_requirements_ledger(header, sections, section_ids, spec_path)
+    design = _named_design(header)
+    if design:
+        design_violations, design_warnings = _check_design_page(design, spec_path)
+        violations += design_violations
+        warnings += design_warnings
     cert = _find_section(sections, 'pre-mortem', 'certification')
     # W10 (Part B) asks git only where a commit is recorded and a repository holds the spec.
     base_commit = '' if structure_only else _recorded_base(cert)
@@ -590,6 +597,7 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
 
     candidates = _candidate_counts(
         requirement_ids=requirement_ids,
+        design_candidates=int(bool(design)),
         base_candidates=int(base_repository is not None),
         offline_candidates=int(offline_count is not None),
         sibling_candidates=siblings.candidates,
@@ -819,9 +827,9 @@ class _Siblings:
     """Where a `../` path that failed from a linked worktree's toplevel is retried (W12, SW51a).
 
     One per run, shared by the four resolutions W12 reaches: A5's concept rows and the anchor
-    resolution of A6, A11 and A12. B2, D2, A9, A13 and W11 keep the toplevel. `candidates` counts
-    the `../` paths that failed from a linked worktree's toplevel, the shape W12 reads; each one
-    the main worktree resolves adds a warning naming the path and that base.
+    resolution of A6, A11 and A12. B2, D2, A9, A13, A15 and W11 keep the toplevel. `candidates`
+    counts the `../` paths that failed from a linked worktree's toplevel, the shape W12 reads; each
+    one the main worktree resolves adds a warning naming the path and that base.
     """
 
     toplevel: Path
@@ -2049,6 +2057,12 @@ def register_ids(register_text: str) -> list[str]:
     return list(seen)
 
 
+def _field_word(header: str, name: str) -> str:
+    """The first word of a header field, without its backticks and emphasis, or ''."""
+    declared = re.sub(r'[`*]', '', _field(header, name)).strip()
+    return declared.split()[0] if declared else ''
+
+
 def _register_path(header: str) -> str:
     """The register the header declares, or '' — `none` is a declaration that there is none.
 
@@ -2057,8 +2071,7 @@ def _register_path(header: str) -> str:
     declares no register whatever follows it — the template's own line is the menu
     `none | <path …>`, which a fresh `keel new-spec` stamp carries unedited.
     """
-    declared = re.sub(r'[`*]', '', _field(header, 'requirements')).strip()
-    token = declared.split()[0] if declared else ''
+    token = _field_word(header, 'requirements')
     if token.rstrip('.,;:').lower() in {'', 'none', 'n/a', '-', '—'}:
         return ''
     return token
@@ -2241,6 +2254,49 @@ def _check_disposition(
         for ref in refs
         if ref not in numbered
     ]
+
+
+def _named_design(header: str) -> str:
+    """The design page the header names, or '' when its `Design:` field names no Markdown path.
+
+    Only a first word that ends in `.md` is a page, so a spec that uses the field's name for
+    something else is left alone; `none` declares that there is no page.
+    """
+    token = _field_word(header, 'design').rstrip('.,;:')
+    return token if token.lower().endswith('.md') else ''
+
+
+def _check_design_page(declared: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:
+    """A15: the design page a spec names passes its own checks and does not wait for the owner.
+
+    The path is read from the root of the repository, as a register's is. Each violation of the
+    page is one of A15 with the page's own id in the text; the page's length is not reported here.
+    """
+    from keel.design_page import check_design, describe  # which reads with this module's parsers
+
+    try:
+        page = check_design(_resolve_base(spec_path) / declared)
+    except OSError:
+        return [
+            Violation(
+                declared,
+                'the header names this design page and it cannot be read: give the path of a file '
+                'of UTF-8 text, from the root of the repository, or write `none`.',
+                'A15',
+            )
+        ], []
+    violations = [Violation(declared, describe(found), 'A15') for found in page.violations]
+    if page.passed and page.unanswered:
+        violations.append(
+            Violation(
+                declared,
+                f'the design waits for the owner, with {len(page.unanswered)} answer(s) missing: '
+                f'`keel check-design {declared}` lists them. Write each one under "Answers", with '
+                'its date.',
+                'A15',
+            )
+        )
+    return violations, [Warning('A15', warning.message) for warning in page.warnings]
 
 
 _SOLO_SECTION_RE = re.compile(r'^\*{0,2}(§\d+)\*{0,2}$')

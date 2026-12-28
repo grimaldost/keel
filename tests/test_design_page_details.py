@@ -28,10 +28,12 @@ from tests.test_design_page import (
     TEMPLATES,
     VALUES_ITEM,
     Desk,
+    assert_a15,
     assert_fires,
     assert_passes,
     assert_refused,
     cell,
+    check_ready,
     choosing,
     edited,
     keel,
@@ -342,6 +344,26 @@ def test_a_missing_list_fires_p6_and_is_named(desk, gone, name, readings):
     assert_fires(outcome, 'P6')
     assert [line for line in outcome.lines if name in line], outcome.output
     assert len([line for line in outcome.lines if line.startswith('P')]) == 1, outcome.output
+
+
+# --- 10: a page that a spec names and that cannot be read ---------------------
+
+
+@pytest.mark.parametrize('kind', ['missing', 'folder', 'not-utf-8'])
+def test_a_named_page_that_cannot_be_read_is_an_a15_that_says_so(desk, kind):
+    if kind == 'folder':
+        desk.page.mkdir()
+    elif kind == 'not-utf-8':
+        desk.write(SETTLED.text().replace('Weekly', 'Relatório').encode('latin-1'))
+    gate = check_ready(desk.folder, 'page.md')
+    assert_a15(gate)
+    assert 'page.md' in gate.outcome.prose
+    assert 'cannot be read' in gate.outcome.prose
+
+
+def test_the_path_may_be_followed_by_a_comma(desk):
+    desk.write(SETTLED)
+    assert_a15(check_ready(desk.folder, 'page.md, approved in March'), 'P6')
 
 
 # --- the saved readings -------------------------------------------------------

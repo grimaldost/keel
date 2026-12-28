@@ -11,7 +11,7 @@ from dataclasses import dataclass
 # gate's reference block, positive-control corpus and candidate counts are per gate: folding the
 # D-letters into the DoR sheet would put a check in a contract that never runs it.
 #
-# A0-A9, A11-A13 and R1 are Part A's structural checks, B1/B2 the certification pair, W1-W13
+# A0-A9, A11-A13, A15 and R1 are Part A's structural checks, B1/B2 the certification pair, W1-W13
 # the warnings:
 #   W1 kit skew or an unstamped spec · W2 header Status currency · W3 basename expansion
 #   W4 B2's adoption nudge (no artifact named) · W5 B2's spec-hash mismatch
@@ -26,9 +26,10 @@ from dataclasses import dataclass
 # The two W4/W5 letters are new: B2's warnings were unlettered, and an uncountable warning can
 # neither be measured nor defended. A13 is the requirements ledger: a spec that declares a
 # register accounts for every order in it, and DEVIATED is the one disposition a session cannot
-# write for itself. A7 keeps its letter but only warns since 0.22.0 (docs/evidence.md's
-# pre-registered demotion). The letters in `RETIRED_CHECK_IDS` are never reused. An id added here
-# is paid for: tests/test_check_budget.py.
+# write for itself. A15 is the design page: a spec that names one is held to the page's P1-P6, each
+# named in the finding's text, and waits for the owner's answers. A7 keeps its letter but only
+# warns since 0.22.0 (docs/evidence.md's pre-registered demotion). The letters in
+# `RETIRED_CHECK_IDS` are never reused. An id added here is paid for: tests/test_check_budget.py.
 DOR_CHECK_IDS = frozenset(
     {
         'A0',
@@ -44,6 +45,7 @@ DOR_CHECK_IDS = frozenset(
         'A11',
         'A12',
         'A13',
+        'A15',
         'R1',
         'B1',
         'B2',
@@ -72,7 +74,8 @@ RETIRED_CHECK_IDS = frozenset({'A10', 'A14'})
 # see; D3 reads the same record and checks only that the run's file exists.
 DECOMPOSE_CHECK_IDS = frozenset({'D1', 'D2', 'D3'})
 # The design page's checks (`keel check-design`): P1 its headings, P2 its parts, P3 what changes, P4
-# what else is the owner's, P5 the options, P6 the saved readings.
+# what else is the owner's, P5 the options, P6 the saved readings. `check-ready` runs them for a
+# spec that names its page and reports each under A15.
 DESIGN_CHECK_IDS = frozenset({'P1', 'P2', 'P3', 'P4', 'P5', 'P6'})
 CHECK_IDS = DOR_CHECK_IDS | DECOMPOSE_CHECK_IDS | DESIGN_CHECK_IDS
 
