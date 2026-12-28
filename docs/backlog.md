@@ -1311,8 +1311,8 @@ recorded here explicitly. `[triage]`
 ### KEEL-B65 — A design reader that joins its text with the ordinary request
 
 - **Cause / evidence:** the ordinary request found some defects that the text of
-  `agents/design-reader.md` missed (`docs/evidence.md`, "What the design reader finds and what it
-  does not").
+  `agents/design-reader.md` missed. The request and the counts are in `docs/evidence.md`, "What the
+  design reader finds and what it does not".
 - **Change:** a reader that joins the two texts, or a run of both, as a new design with a measurement
   of its own, on designs that nobody has read.
 - **Status:** open

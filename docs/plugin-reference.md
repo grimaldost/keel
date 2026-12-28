@@ -27,12 +27,14 @@ On harnesses other than Claude Code these entry points arrive through toolframe'
 that an approved design skips the page, and what needs none of it (ADR-0022). `resume` and `fork`
 keep the text they already have.
 
-- A subagent never gets it: the script stays silent for an event that carries an `agent_id`, or
-  whose transcript is in a `subagents` folder.
+- It is meant for main sessions. The script stays silent for an event that has either sign of a
+  subagent: a non-empty `agent_id`, or a transcript in a `subagents` folder.
 - A session that a series runner starts is a main session and gets the text, whose last sentence
   covers it. A runner that does not want it sets `KEEL_SESSION_START=0` for its workers.
 - `KEEL_SESSION_START=0` turns the hook off.
-- It needs `uv` on `PATH`: the hook runs `hooks/session_start.py` with `uv run --no-project`.
+- It needs `uv` on `PATH`: the hook runs `hooks/session_start.py` with
+  `uv run --no-project --no-config`. `--no-config` keeps a `.python-version` or a `uv.toml` in the
+  folder where the session starts from stopping the hook before the script runs.
 
 Whether it reaches another harness is not measured (`docs/harness-portability.md`).
 

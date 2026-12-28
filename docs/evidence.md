@@ -268,9 +268,12 @@ from this repository.
 - It is **not** claimed that it finds evidence which does not support the choice: 2 of 3, and 0 of 3
   with the first text.
 
-The ordinary request is two sentences that ask for a review, worst first, with the same cap of
-findings as the text beside it. The first text is the reader's first wording, with a cap of 6
-findings. The text that ships is the second, with a cap of 12.
+The ordinary request is two sentences that ask for a review, sent in English: "Review this design
+before it is specified and built. Say what is wrong with it, worst first, at most six points."
+Beside the second text it says "at most twelve points". Around them, both kinds of request had the
+same frame: the design, the current version of what it changes, only tools that read, and the report
+as the last message. The first text is the reader's first wording, with a cap of 6 findings. The
+text that ships is the second, with a cap of 12.
 
 Readings that found each known defect whole:
 
@@ -289,6 +292,11 @@ The text was written with designs 1 and 2. Designs 4, 5 and 6 are the three that
 each had one defect sealed before its first reading. The second defect of design 6 was not sealed: the
 readings of the ordinary request found it, and the judges then looked for it in every report. Design 3
 is the page of the first real use and had no sealed defect.
+
+**Who judged the reports.** For designs 1, 2 and 6, two or three fresh agents (Opus, high effort),
+not told which request had produced a report, read them and agreed with every cell of the table for
+those designs. On designs 4 and 5 the maintainer's supervising session judged alone, against answers
+it had sealed before the first reading. No person judged a report.
 
 **What no reading found.** Three defects of the first real use were found by no reading. One of them
 was found by someone who followed the design by hand on real cases, in the owner's place.

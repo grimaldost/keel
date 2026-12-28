@@ -12,13 +12,16 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **Three sentences at the start of a main session** (ADR-0022). The plugin ships its first hook,
   in `hooks/`. At `startup`, `clear` and `compact` it adds to the context when to start with the
   `apply-method` skill, that an approved design skips the page, and what needs none of it. The text
-  is meant for main sessions. `KEEL_SESSION_START=0` turns it off, and the hook needs `uv`.
+  is meant for main sessions. `KEEL_SESSION_START=0` turns it off, and the hook needs `uv`, which
+  it runs with `--no-config`, so that what a session's folder pins for `uv` does not stop it.
 - **The design page and its reader** (ADR-0022). The template `design-page.md` is one page that
   states a design before anyone specifies or builds it, with exact headings and table headers.
   The agent `design-reader` reads it, with `Read`, `Grep` and `Glob`, and returns its findings
   under a `DESIGN-READING:` line. Both bindings sheets gain the row **Design page**, where the
   page is kept, and the guide at the top of the template says where a page goes when no binding
-  names a folder. What the reader finds and what it does not is in `docs/evidence.md`.
+  names a folder. The guide also gives the order from the first check to the rows of "Reading",
+  what a `no` in a table asks for and when a changed page is read once more. What the reader
+  finds and what it does not is in `docs/evidence.md`.
 - **`keel check-design` and `keel save-reading`** (consumer-affecting). The first checks the form of a
   design page against P1-P6, a catalogue of its own: its headings and tables, with no line left out
   that could be a row of one; a question or a reason wherever something is lost; a real choice of
