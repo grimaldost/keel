@@ -32,7 +32,6 @@ shows how the program stands, built from the entries; the **legend** says what a
 The method's value is observed across three governed waves; the comparative claim — that it
 beats a disciplined baseline — is retired, unmeasured (ADR-0015; see `docs/evidence.md`).
 
-**When to use it:** apply the method when the work clears a blast-radius trigger — ≥5 PRs, a
-chokepoint imported by ≥~50 modules, additive-only on a shared contract, a boundary crossing,
-or a >1-quarter lifetime (see `docs/doctrine.md` §6). It is overhead for a throwaway script.
-The method applies its own scope discipline to itself.
+**When to use it:** the size of the work decides how much of the method it gets, from nothing to
+all of it; the table of sizes is in `docs/doctrine.md` §6. The method is overhead for a throwaway
+script, and applies its own scope discipline to itself.
