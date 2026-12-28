@@ -35,17 +35,19 @@ TEXT = (
     'spec already settles the design needs none of it.'
 )
 
-# Constructed, not captured: the event of a subagent whose own context was compacted, with the two
-# signs the hook looks for (`agent_id`, and a transcript in a folder named `subagents`). A captured
-# payload replaces this one value; the tests of each sign alone do not read it.
+# Captured from Claude Code 2.1.358 on 2026-12-28: the event of a subagent whose own context was
+# compacted, with the fields it had and in their order. The ids and the paths are samples. The
+# transcript is the main session's, so `agent_id` is the only one of the two signs that is there.
 COMPACTED_SUBAGENT = {
     'session_id': 'sample-session',
-    'transcript_path': 'projects/sample/sample-session/subagents/agent-a1b2c3.jsonl',
+    'transcript_path': 'projects/sample/sample-session.jsonl',
     'cwd': 'work/sample',
+    'prompt_id': 'sample-prompt',
+    'agent_id': 'a0123456789abcdef',
+    'agent_type': 'general-purpose',
     'hook_event_name': 'SessionStart',
     'source': 'compact',
-    'agent_id': 'a1b2c3',
-    'agent_type': 'general-purpose',
+    'model': 'claude-haiku-5-5',
 }
 
 # Runs the script it is given and reports, on standard error, each file opened for writing.
@@ -410,8 +412,8 @@ def test_a_page_that_gives_the_command_gives_the_whole_of_it(page):
 
 @pytest.mark.parametrize('page', ['docs/plugin-reference.md', f'docs/adr/{ADR_FILE}'])
 def test_the_text_is_said_to_be_meant_for_main_sessions(page):
-    # The event of a compacted subagent was constructed here, not captured, so no page may promise
-    # that a subagent never gets the text.
+    # The event of a compacted subagent was captured on one version of one harness. Where an event
+    # has neither sign the text is given, so no page may promise that a subagent never gets it.
     text = one_line((ROOT / page).read_text(encoding='utf-8'))
     assert 'meant for main sessions' in text
     for promise in ('never gets it', 'reaches main sessions only'):

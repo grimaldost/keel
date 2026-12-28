@@ -92,6 +92,10 @@ it is not.
   the agent's file and nowhere else; a page goes to the owner exactly when one of its tables holds a
   question.
 - Every main session pays for 76 words of context, at its start and after each compaction.
+- Before the release, five of five requests for design work started with the method, against none of
+  the five on 0.29.0, and none of six small requests did. The four that can be compared cost, taken
+  together, at least 3.1 times as much at list price and took at least 5.7 times as long. Whether the
+  work comes out better was not measured (`docs/evidence.md`).
 - Work of one pull request that leaves a choice open or changes what someone sees or uses today
   pays for a page and at least one reading (twelve readings took 79 to 150 seconds and ended at
   92,575 to 168,784 tokens of context; `docs/evidence.md`).
