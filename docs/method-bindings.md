@@ -19,6 +19,7 @@ asks every consumer to fill — a real one, not the fictional `acme-ledger`.
 | Upgrade | keel's binding |
 |---|---|
 | **DoR gate** | `keel check-ready` on the release spec (Part A in the author loop via `--structure-only`, full gate before decompose) |
+| **Design page** | `docs/design/<date>-<name>.md`, beside the specs: maintainer-local and not published (ADR-0012) |
 | **Pre-mortem** | the bundled `pre-mortem-review` agent, blind, arc sized per the doctrine's round economy; artifact saved as `<spec-stem>.premortem.md`, round N at `<spec-stem>.premortem-r<N>.md` (B2) |
 | **Wave budget** | not bound — release waves run in-session (manual-checklist mode); no engine, no per-PR cost table |
 | **Edit-time invariant hook** | not bound. The suite's arrangement tests and CI's version-site check hold these invariants at gate time instead |

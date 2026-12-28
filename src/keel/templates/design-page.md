@@ -1,0 +1,81 @@
+<!--
+The design page: what a change is for and how it works, read by a fresh reader before anyone
+specifies or builds it. Filled, it is one to two pages. The check of the page warns above 1,500
+words, not counting comments, "Reading" and "Answers".
+
+Language: write it in the language its owner reads. These stay in English, because the check reads
+them: the headings, the column headers, the labels `Current version read:`, `**Values shipped:**`
+and `**Earlier decisions on where these parts live:**`, and the fixed words `yes`, `no`,
+`not published`, `none:`, `(recommended)`, `folded`, `refused:`, `Option` and
+`Nothing in use changes.`
+
+Cells: the last column of the parts table begins with `yes`, `no` or `not published`. A cell of a
+question column holds a question, or `none:` and a reason of three words or more. "Does the
+replacement work today?" begins with `yes` or `no`: something removed with nothing in its place is
+a `no`, and a replacement that lands in the same pull request as the removal is a `yes` that says
+so. When nothing in use changes, leave that table without a row and write
+`Nothing in use changes.` under it.
+
+Options: exactly one carries `(recommended)`, the one the tables above describe, and one of the
+others is much smaller.
+
+Reading: "Reading" is the number of the reading, from 1; "Finding" holds the finding's number alone
+(`R1`); "What was done" says `folded`, or `refused:` and the reason. A reading may bring twelve
+findings: give your care to the first six; the others may be settled with a line each.
+
+Answers: filled when the owner answers. One row per question of the page, in its words, and one row
+`Option` with the choice made, whose answer begins with the option's name as its first cell has it,
+without the mark; the owner's words may follow. A choice that is not on the page is first added to
+"Options".
+-->
+
+# <name>: design
+
+## Problem
+
+<What is wrong today, for whom, with the evidence. No solution here.>
+
+## How it works
+
+<The steps, in order, as someone using it sees them.>
+
+| Part | What it does | Where it lives | What it reads | Who writes what it reads | Reaches someone who has only what is published? |
+|---|---|---|---|---|---|
+
+- **Values shipped:** <each default, and whose it is; a personal limit, path or preference is never a default>
+- **Earlier decisions on where these parts live:** <each by link, followed or asked to change; or none>
+
+## What changes or goes away
+
+Current version read: <paths>
+
+| Today | Becomes | Does the replacement work today? | Question for the owner |
+|---|---|---|---|
+
+## What else is the owner's
+
+| Kind | Question for the owner |
+|---|---|
+| Money | |
+| Credentials or private data | |
+| Public, or hard to undo | |
+| One part coming to depend on another | |
+
+## Options
+
+| Option | What it gains | What it loses |
+|---|---|---|
+
+## How we will know
+
+<The problem reproduced before and after, and the number that accepts the result.>
+
+## Reading
+
+| Reading | Finding | What was done |
+|---|---|---|
+
+## Answers
+
+| Question | Answer, in the owner's words | Date |
+|---|---|---|
