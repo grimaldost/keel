@@ -266,6 +266,7 @@ class Page:
     values: str
     decisions: str
     current: str
+    asking: tuple[str, ...]  # the lists under the parts table with a question in them
     unfinished: tuple[str, ...]  # the marks of unfinished text, and the text in angle brackets
     words: int
 
@@ -403,6 +404,7 @@ def parse_page(text: str) -> Page:
     misplaced: list[tuple[str, int]] = []
     held: dict[str, list[str]] = {name: [] for name in LABELS}
     nothing_changes = False
+    asking: list[str] = []
     unfinished: list[str] = []
     prose = ''  # with a blank line around each cell and heading, and above each item
     words = 0
@@ -462,6 +464,8 @@ def parse_page(text: str) -> Page:
         if label:
             # The version read is a claim about files, and an example in code makes none.
             source = live if label == VERSION_READ else shown
+            if label != VERSION_READ and _asks(in_text[i]) and label not in asking:
+                asking.append(label)
             held[label].append(_field(line, label) if named else source[i])
     unfinished += [found for found in _BRACKETS_RE.findall(prose) if _to_fill(found)]
     return Page(
@@ -473,6 +477,7 @@ def parse_page(text: str) -> Page:
         values=_one_line(' '.join(held[VALUES])),
         decisions=_one_line(' '.join(held[DECISIONS])),
         current=_one_line(' '.join(held[VERSION_READ])),
+        asking=tuple(asking),
         unfinished=tuple(dict.fromkeys(_one_line(found) for found in unfinished)),
         words=words,
     )
@@ -519,8 +524,22 @@ def _count_words(text: str) -> int:
     return sum(1 for word in words if any(char.isalnum() for char in word))
 
 
+def _has_mark(text: str) -> bool:
+    return any(mark in text for mark in '?\uff1f\u061f')
+
+
+def _asks(text: str) -> bool:
+    """Whether a text has a question mark outside code, and outside an address it does not end."""
+    prose = _mask_inline_spans(text)
+    ends = (
+        word.rstrip('.)]}>"\'\u2019\u201d\u00bb')[-1:] if '://' in word else word
+        for word in prose.split()
+    )
+    return any(map(_has_mark, ends))
+
+
 def _is_question(cell: str) -> bool:
-    return any(mark in _text(cell) for mark in '?\uff1f\u061f') and _reason(cell, 'none') is None
+    return _has_mark(_text(cell)) and _reason(cell, 'none') is None
 
 
 def _question_fault(cell: str) -> str:
@@ -656,6 +675,7 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
     return DesignReport(
         violations=tuple(Violation(where, message, check) for check, (where, message) in found),
         warnings=(
+            *_check_places(page),
             *_check_dates(page),
             *(Warning('P6', message) for message in (*_check_files(page, saved), *unread)),
         ),
@@ -883,6 +903,22 @@ def _check_answers(page: Page) -> Iterable[Finding]:
     if page.answers is None and page.strays[ANSWERS]:
         yield _no_table(ANSWERS)
     yield from _check_widths(page, ANSWERS)
+
+
+def _check_places(page: Page) -> Iterable[Warning]:
+    """A warning for each row, and each list, with a question that the owner is not asked."""
+    found = [(PARTS, f'the list "{name}"') for name in page.asking]
+    for heading in (PARTS, CHANGES, OWNERS, OPTIONS):
+        asked = len(HEADERS[heading]) - (heading in (CHANGES, OWNERS))  # a question column is last
+        for number, row in enumerate(page.tables[heading] or (), 1):
+            if any(map(_asks, row[:asked])):
+                found.append((heading, _row(heading, number)))
+    for heading, where in found:
+        yield Warning(
+            RULES[heading],
+            f'WARN: {where}: the owner is not asked the question that stands here: move it to a '
+            'question column or, when it is only text, put it in code.',
+        )
 
 
 def _check_dates(page: Page) -> Iterable[Warning]:
