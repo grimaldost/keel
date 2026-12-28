@@ -57,6 +57,21 @@ _REPAIRED_BY_HAND = (UNOPENED, TEMPORARY_FILE, STRAY_FILE)
 # What is wrong with one file by itself, whatever the others hold.
 _OF_ONE_FILE = (NOT_JSON, UNKNOWN_FORMAT, BAD_FIELD, WRONG_PLACE)
 
+# The name in the marker of each part of the page, by the key of its heading. A tool that copies the
+# page finds a part by it, whatever the language of the labels, so none is ever renamed or reused.
+_SECTIONS = {
+    'heading_about': 'what',
+    'heading_now': 'now',
+    'heading_waiting': 'waiting',
+    'heading_decided': 'decided',
+    'heading_changed': 'changed',
+    'heading_next': 'next',
+    'heading_codes': 'legend',
+    'heading_problems': 'problems',
+    'heading_every_series': 'every-series',
+    'heading_every_change': 'every-change',
+}
+
 # What ends a sentence, full-width marks included, and what may still follow it.
 _ENDS = ('.', '!', '?', '\u2026', '\u3002', '\uff01', '\uff1f')
 _CLOSERS = '"\'`*_)]}\u00bb\u201d\u2019'
@@ -192,13 +207,15 @@ class StatusPage:
             self._about(),
             self._part('heading_now', _items(self._series_item(item) for item in self.running)),
             self._waiting_for_you(self.waiting[:full], self.waiting[full:]),
+            self._decided(self.rules.decided_max_lines),
             self._changed(),
             self._next_and_closed(),
+            self._codes(self.rules.codes_max_lines),
             self._problems(),
         )
 
     def long_form(self) -> str:
-        """Every open decision in full, every change, and every series with its state."""
+        """Every open decision in full, every answered one, every change, series, code and term."""
         changes = [self.change(change) for change in reversed(self._listed_changes())]
         return self._document(
             self._title(),
@@ -208,7 +225,9 @@ class StatusPage:
                 _items(self._series_item(item) for item in self.state.series),
             ),
             self._waiting_for_you(self.waiting, []),
+            self._decided(len(self.state.decisions)),
             self._part('heading_every_change', _items(changes)),
+            self._codes(len(self._every_code())),
             self._problems(),
         )
 
@@ -216,9 +235,12 @@ class StatusPage:
         return '\n\n'.join(block for part in parts for block in part) + '\n'
 
     def _part(self, heading: str, *blocks: str, **values: object) -> list[str]:
-        """A heading with what goes under it, or nothing when nothing does."""
+        """A marked heading with what goes under it, or nothing when nothing does."""
         found = [block for block in blocks if block]
-        return [f'## {self.label(heading, **values)}', *found] if found else []
+        if not found:
+            return []
+        marker = f'<!-- keel:section {_SECTIONS[heading]} -->'
+        return [f'{marker}\n## {self.label(heading, **values)}', *found]
 
     def _title(self) -> list[str]:
         prefix, program = self.state.prefix, self.state.program
@@ -405,6 +427,52 @@ class StatusPage:
             return self.label(f'{key}_other', text=answer.text)
         return self.label(key, option=answer.option, text=answer.option_text)
 
+    # What was decided
+
+    def _decided(self, limit: int) -> list[str]:
+        """The answers in force, the newest first and `limit` of them at most.
+
+        A withdrawn decision is not one of them: a session closed it, and not the owner.
+        """
+        answered = [item for item in self.state.decisions if item.standing == 'answered']
+        answered.sort(
+            key=lambda item: (item.answers[-1].day(self.zone), item.answers[-1].id), reverse=True
+        )
+        more = len(answered[limit:])
+        return self._part(
+            'heading_decided',
+            _items(self._decided_item(item) for item in answered[:limit]),
+            self._left_out([self._counted('more_decided', more)] if more else []),
+        )
+
+    def _decided_item(self, decision: Decision) -> str:
+        answer = decision.answers[-1]
+        line = self.label(
+            'change',
+            date=self._date(answer),
+            subject=self._subject(decision),
+            what=self.answer_in_words(answer),
+        )
+        return _with_nested(line, self._short_words(decision.code, answer))
+
+    def _short_words(self, code: str, answer: Answer) -> list[str]:
+        """The owner's words when they are short, else where they are; nothing at a limit of 0."""
+        limit = self.rules.words_max_chars
+        if not limit:
+            return []
+        if words := (answer.words or '').strip():
+            if len(words) <= limit and len(words.splitlines()) == 1:
+                return [self.label('your_words', words=words)]
+            return [self.label('your_words_long', code=code)]
+        return [self.label('your_words_at', place=answer.words_at)] if answer.words_at else []
+
+    def _left_out(self, counts: Sequence[str]) -> str:
+        """The paragraph that counts what a limit left out, or nothing."""
+        if not counts:
+            return ''
+        command = self._command('--all')
+        return self.label('other_changes', counts=self._joined(counts), command=command)
+
     # The changes
 
     def _listed_changes(self) -> list[Change]:
@@ -422,12 +490,10 @@ class StatusPage:
         inside = [item for item in changes if days and self._written(item.entry) >= first]
         listed = list(reversed(inside))[: self.rules.changed_max_lines]
         counts = [('unlisted', len(inside) - len(listed)), ('earlier', len(changes) - len(inside))]
-        counted = self._joined(self._counted(key, count) for key, count in counts if count)
-        command = self._command('--all')
         return self._part(
             'heading_changed',
             _items(self.change(change) for change in listed),
-            self.label('other_changes', counts=counted, command=command) if counted else '',
+            self._left_out([self._counted(key, count) for key, count in counts if count]),
             date=first,
         )
 
@@ -484,7 +550,7 @@ class StatusPage:
             return self.label(f'{key}_entry', date=self._written(target))
         return self.label(key)
 
-    # Next and closed, and the problems
+    # Next and closed, the codes and terms, and the problems
 
     def _next_and_closed(self) -> list[str]:
         if not self.state.series:
@@ -500,6 +566,49 @@ class StatusPage:
                 command=self._command('--all'),
             ),
         )
+
+    def _every_code(self) -> list[Series | Decision | Term | Unreadable]:
+        """What has a code, in the order the page lists it."""
+        state = self.state
+        terms = sorted(state.terms, key=lambda item: (item.code, item.id))
+        return [*state.series, *state.decisions, *terms, *state.unreadable]
+
+    def _codes(self, limit: int) -> list[str]:
+        """Each code and term with its name and how it stands, `limit` of them at most."""
+        every = self._every_code()
+        last_to_go = sorted(every, key=self._weight, reverse=True)
+        kept = {id(item) for item in last_to_go[:limit]}
+        more = len(every) - len(kept)
+        return self._part(
+            'heading_codes',
+            _items(self._code_item(item) for item in every if id(item) in kept),
+            self._left_out([self._counted('more_codes', more)] if more else []),
+        )
+
+    def _weight(self, item: Series | Decision | Term | Unreadable) -> tuple[int, str]:
+        """What a limit leaves out first has the lowest; inside a group, what was recorded first."""
+        if isinstance(item, Unreadable):
+            return 6, item.file
+        if isinstance(item, Term):
+            return 1, item.id
+        if isinstance(item, Series):
+            return 0 if item.state in _CLOSED else 2 if item.state == 'planned' else 3, item.id
+        return {'returned': 4, 'open': 5}.get(item.standing, 0), item.id
+
+    def _code_item(self, item: Series | Decision | Term | Unreadable) -> str:
+        if isinstance(item, Term | Unreadable):
+            return self.in_a_line(item)
+        if isinstance(item, Decision) and item.standing == 'withdrawn':
+            return self._item(self._subject(item), self.answer_in_words(item.answers[-1]))
+        if isinstance(item, Series):
+            text = self.label(f'state_{item.state}')
+        elif item.standing != 'answered':
+            text = self.label(f'code_{item.standing}')
+        elif (option := item.answers[-1].option) == OTHER:
+            text = self.label('code_answered_other')
+        else:
+            text = self.label('code_answered', option=option)
+        return self._item(self._subject(item), self._noted(text, None))
 
     def _problems(self) -> list[str]:
         lines = [self.problem(problem) for problem in self.state.problems]
@@ -661,7 +770,9 @@ class StatusPage:
             return self.problem(item)
         subject = self._coded(item, shared)
         if isinstance(item, Unreadable):
-            return self.label('unreadable', code=subject, file=item.file)
+            # A file name may hold what no line can.
+            file = ' '.join(item.file.splitlines())
+            return self.label('unreadable', code=subject, file=file)
         if isinstance(item, Given):
             return self._given(item)
         if isinstance(item, Voided):

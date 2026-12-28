@@ -1205,10 +1205,11 @@ def status_cmd(
     everything: bool = typer.Option(
         False,
         '--all',
-        help='Print every open decision in full, every change and every series; write nothing.',
+        help='Print every open decision in full, every answered one, every change, every series, '
+        'and every code and term; write nothing.',
     ),
 ) -> None:
-    """Show from the work register what runs, what waits for the owner and what changed.
+    """Show from the work register what runs, what waits, what was decided and what changed.
 
     With a program, its status page is rendered, written as STATUS.md in its folder and printed.
     """

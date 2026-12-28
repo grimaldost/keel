@@ -602,10 +602,11 @@ def test_a_file_moved_over_that_of_another_entry_is_listed(register: Register):
 # Entries of another register in the folder
 
 
-def _answers_shown(register: Register) -> list[str]:
-    """The lines of the answers in the long form, which has every change."""
-    lines = StatusPage(register.state(), Rules(), register.clock).long_form().splitlines()
-    return [line for line in lines if 'answer' in line and ' \u00b7 ' in line]
+def _answers_shown(register: Register, section: str = 'every-change') -> list[str]:
+    """The lines of the answers in one part of the long form, by the marker of the part."""
+    page = StatusPage(register.state(), Rules(), register.clock).long_form()
+    part = page.split(f'<!-- keel:section {section} -->', 1)[1].split('<!-- keel:section ', 1)[0]
+    return [line for line in part.splitlines() if 'answer' in line and ' \u00b7 ' in line]
 
 
 def test_what_is_copied_in_changes_nothing_of_the_program(tmp_path: Path):
@@ -630,6 +631,7 @@ def test_what_is_copied_in_changes_nothing_of_the_program(tmp_path: Path):
         each.write('correction', _corrects('PARSE', entry=PROGRAM))
         ids[each] = {'series': series, 'asked': asked, 'first': first, 'again': again}
     before, page, changes = register.state(), register.page(), _answers_shown(register)
+    (decided,) = _answers_shown(register, 'decided')
     assert before.problems == []
 
     for path in (foreign.folder / 'entries').iterdir():
@@ -653,6 +655,13 @@ def test_what_is_copied_in_changes_nothing_of_the_program(tmp_path: Path):
     assert {*before.corrections} <= {*after.corrections}
     shown = _answers_shown(register)
     assert [line for line in shown if 'Grammar' in line] == changes
+    # What was decided stands as it was; its line says that the code is now held twice.
+    asked = ids[register]['asked']
+    mark = f'Grammar (two entries hold this code; this is `{asked}`): answered, (b)'
+    assert 'Grammar: answered, (b)' in decided
+    assert [line for line in _answers_shown(register, 'decided') if 'Grammar' in line] == [
+        decided.replace('Grammar: answered, (b)', mark)
+    ]
     assert [sum('answer changed to' in line for line in each) for each in (changes, shown)] == [
         1,
         2,
