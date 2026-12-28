@@ -1362,6 +1362,16 @@ recorded here explicitly. `[triage]`
 - **Status:** open
 - **Effort:** S · **Source:** a reader of the check before 0.30.0
 
+### KEEL-B69 — The bindings sheet has no place for other sizes
+
+- **Cause / evidence:** the doctrine (§6) and the `apply-method` skill tell a project that wants other
+  sizes to say so in its bindings. `method-bindings.md` has no row for it, and `keel bind-check` says
+  nothing of a section made up for it.
+- **Change:** an optional row **Sizes** in both sheets, with one example, such as the full method from
+  five pull requests.
+- **Status:** open
+- **Effort:** S · **Source:** a reader of the published texts before 0.30.0
+
 ## Retire / fold candidates
 
 Features the audit sentenced. Each names its replacement; nothing is removed without one.

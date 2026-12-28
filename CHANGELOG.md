@@ -46,14 +46,14 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 
 - **The size of the work decides how much of the method it gets** (ADR-0022). Doctrine §6 and the
   `apply-method` skill carry one table of three sizes: nothing for a question or a fix whose answer
-  is known; the design page and its reader for one pull request that holds a choice; the page, the
-  spec, its pre-mortem and the series review from two pull requests, a shared contract or a
-  chokepoint. It replaces five conditions: the number of pull requests goes from five to two, and
-  crossing a boundary and a lifetime beyond a quarter are no longer conditions. The condition on a
-  contract is wider: it was "additive-only on a shared contract with many consumers", and is a
-  shared format or contract with other consumers. A single short artifact is no longer outside the
-  method by rule: a short text that leaves a choice open takes the design page. A project that wants
-  other sizes says so in its bindings.
+  is known; the design page and its reader for one pull request that leaves a choice open or changes
+  what someone sees or uses today; the page, the spec, its pre-mortem and the series review from two
+  pull requests, a shared contract or a chokepoint. It replaces five conditions: the number of pull
+  requests goes from five to two, and crossing a boundary and a lifetime beyond a quarter are no
+  longer conditions. The condition on a contract is wider: it was "additive-only on a shared
+  contract with many consumers", and is a shared format or contract with other consumers. A single
+  short artifact is no longer outside the method by rule: a short text that leaves a choice open
+  takes the design page. A project that wants other sizes says so in its bindings.
 - **The design page is the artifact of phase 1, Decide**, beside the ADR, which is written where
   the trade-offs are not obvious. The phase is left when `keel check-design` passes and does not
   say `owner: yes`. There are still eight phases. The kit's own README puts the page before the
