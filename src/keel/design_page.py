@@ -309,9 +309,16 @@ class Page:
 
     @property
     def answered(self) -> list[Row]:
-        """The rows of "Answers" whose answer and date are both filled."""
+        """The rows of "Answers" whose answer is filled and whose date has a digit."""
+        return [row for _, row, dated in self.given if dated]
+
+    @property
+    def given(self) -> list[tuple[int, Row, bool]]:
+        """The rows with an answer and a date: the number, the row, and whether a digit is there."""
         return [
-            row for row in self.answers or () if len(row) == 3 and all(_filled(c) for c in row[1:])
+            (number, row, any(char.isdigit() for char in row[2]))
+            for number, row in enumerate(self.answers or (), 1)
+            if len(row) == 3 and all(_filled(cell) for cell in row[1:])
         ]
 
     @property
@@ -648,7 +655,10 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
     found += [('P6', finding) for finding in changed]
     return DesignReport(
         violations=tuple(Violation(where, message, check) for check, (where, message) in found),
-        warnings=tuple(Warning('P6', message) for message in (*_check_files(page, saved), *unread)),
+        warnings=(
+            *_check_dates(page),
+            *(Warning('P6', message) for message in (*_check_files(page, saved), *unread)),
+        ),
         words=page.words,
         questions=tuple(page.questions),
         unanswered=tuple(page.unanswered),
@@ -873,6 +883,17 @@ def _check_answers(page: Page) -> Iterable[Finding]:
     if page.answers is None and page.strays[ANSWERS]:
         yield _no_table(ANSWERS)
     yield from _check_widths(page, ANSWERS)
+
+
+def _check_dates(page: Page) -> Iterable[Warning]:
+    """A warning for each answer that does not count because its date is not a date."""
+    for number, _, dated in page.given:
+        if not dated:
+            yield Warning(
+                RULES[ANSWERS],
+                f'WARN: {_row(ANSWERS, number)}: the date has no digit, so the answer does not '
+                'count: write the day the owner answered.',
+            )
 
 
 def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Finding]:
