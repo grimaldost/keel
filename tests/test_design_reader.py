@@ -250,6 +250,40 @@ def test_the_guide_gives_the_two_numbers_a_session_needs(number):
     assert number in guide(), f'the guide does not say {number!r}'
 
 
+def sentences(text: str) -> list[str]:
+    """The sentences of `text`. A full stop inside a name, such as `x.md`, ends none."""
+    return re.split(r'(?<=[.!?])\s+', one_line(text))
+
+
+def test_the_guide_gives_the_order_from_the_check_to_the_rows():
+    # Check, fresh reader, save before touching the page, then the rows and the check again.
+    order = (
+        r'`keel check-design`.{0,200}`design-reader`.{0,200}`keel save-reading`.{0,80}\bbefore\b'
+        r'.{0,120}"Reading".{0,160}\bagain\b'
+    )
+    assert re.search(order, guide()), 'the guide does not give the order of the steps'
+
+
+def test_the_guide_says_that_a_no_asks_for_a_question():
+    row = 'One part coming to depend on another'
+    said = [sentence for sentence in sentences(guide()) if row in sentence]
+    assert said, 'the guide does not name the row that a `no` of the parts table asks for'
+    assert any(
+        all(word in sentence for word in ('`no`', '`none:`', 'question')) for sentence in said
+    ), said
+
+
+def test_the_guide_says_that_a_changed_page_is_read_once_more_after_the_answers():
+    said = [
+        sentence
+        for sentence in sentences(guide())
+        if all(re.search(word, sentence) for word in (r'\bchange', r'\bafter\b', r'\banswer'))
+        and re.search(r'\b(?:one more|another|a further|once more|again)\b', sentence)
+        and re.search(r'\bread', sentence)
+    ]
+    assert said, 'the guide does not say that there is one more reading after the answers'
+
+
 def test_init_copies_the_page_with_the_kit(tmp_path):
     shipped = PAGE.read_bytes() if PAGE.is_file() else b''
     result = runner.invoke(app, ['init', str(tmp_path / 'kit')])
@@ -425,3 +459,45 @@ def test_each_list_of_what_the_plugin_ships_names_the_page_and_the_agent(name):
 def test_the_reference_tables_have_a_row_for_the_new_file(name, entry):
     table = tables(read(ROOT / name).splitlines())[0]
     assert [row[0] for row in table[1:]].count(entry) == 1
+
+
+# What the documents say of the reader
+
+
+def test_the_installation_page_says_where_the_readers_text_is_without_the_plugin():
+    page = sections(read(ROOT / 'docs' / 'installation.md'))
+    outside = one_line('\n'.join(page['Outside Claude Code']))
+    assert 'agents/design-reader.md' in outside
+    assert re.search(r'\bfresh context\b', outside)
+
+
+def evidence() -> str:
+    """What `docs/evidence.md` says of the reader's measurement, as one line."""
+    found = [
+        lines
+        for heading, lines in sections(read(ROOT / 'docs/evidence.md')).items()
+        if heading.startswith('What the design reader finds')
+    ]
+    assert len(found) == 1
+    return one_line('\n'.join(line.removeprefix('> ') for line in found[0]))
+
+
+def test_the_evidence_gives_the_ordinary_request_in_its_own_words():
+    # The two sentences each ordinary reading was given; only the cap differs from arm to arm.
+    for words in (
+        'Review this design before it is specified and built.',
+        'Say what is wrong with it, worst first, at most ',
+    ):
+        assert words in evidence(), f'the evidence does not quote: {words}'
+
+
+def test_the_evidence_says_who_judged_the_reports():
+    who = r'\b(?:agents?|sessions?|models?|maintainer|author|persons?|people)\b'
+    said = [
+        sentence
+        for sentence in sentences(evidence())
+        if re.search(r'\bjudg', sentence)
+        and re.search(who, sentence)
+        and re.search(r'\breports?\b', sentence)
+    ]
+    assert said, 'the evidence speaks of judges and does not say who they were'
