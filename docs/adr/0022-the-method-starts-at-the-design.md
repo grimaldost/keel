@@ -51,9 +51,10 @@ keel starts at the design. Within that:
    page, so a later session can tell an approved design from one that waits. With no question for the
    owner, the session goes on and names its choice in its report.
 4. **Size decides how much of the method follows.** A question or a fix whose answer is known gets
-   nothing. One pull request with a real choice in it gets the page and its reader. Two or more pull
-   requests, a shared format or contract, or a chokepoint get the rest: the spec, its pre-mortem and
-   the series review. This replaces the five conditions of doctrine §6.
+   nothing. One pull request that leaves a choice open or changes what someone sees or uses today
+   gets the page and its reader. Two or more pull requests, a shared format or contract, or a
+   chokepoint get the rest: the spec, its pre-mortem and the series review. This replaces the five
+   conditions of doctrine §6.
 
 `keel check-design` judges form, as ADR-0002 has it: that the options are there, that a loss
 carries its question, that the page is the one that was read. Whether the design is good stays with
