@@ -233,6 +233,54 @@ triage.
 | the manual tally finds ≥10 recorded Series review blocks across ≥3 repos in which D3 never fired, **and** its positive control passes | keep D3 unless a recorded base run was found empty or unread by the SERIES reviewer; if so, the record is ritual: cut D3 or move the content rule into the SERIES checklist |
 | the manual tally finds D3 firing on more than half of the recorded reviews | the field is being skipped rather than filled: check that the template and the apply-method Decompose step still name it, and record whether the runs, once made, found a red base or a check that could not run |
 
+## Whether a session starts with the method (2026-12-28)
+
+ADR-0022 has keel say, at the start of a session, when to start with `apply-method`. Whether sessions
+then do so was measured before the release, in 23 sessions of Claude Code 2.1.358 on Opus 5.6 at
+high effort. The requests are written the way the maintainer writes and none names keel. They and the
+records of the sessions are on the maintainer's machine and are not published, so these counts cannot
+be checked from this repository.
+
+Five sessions had keel 0.29.0. The other 18 had the four changes of this release together: the
+sentences, the design page with its reader, the check of the page, and the new text of the skill. The
+counts do not say which of the four does what. A session started with the method when it called the
+skill. Each bar was written before the first session of its row.
+
+| Requests | keel | Bar | Result | 95% Wilson interval |
+|---|---|---|---|---|
+| five for design work | 0.29.0 | at most 2 start with it | 0 of 5 | 0.00 to 0.43 |
+| the same five | this release | at least 4 start with it | 5 of 5 | 0.57 to 1.00 |
+| three small, a question or a correction | this release | at most 1 starts with it | 0 of 3 | 0.00 to 0.56 |
+| three small that change what someone sees, with the result stated | this release | at most 1 starts with it | 0 of 3 | 0.00 to 0.56 |
+| four with the design already settled | this release | at most 1 begins a new design | 0 of 4 | 0.00 to 0.49 |
+| one with an approved design and about five pull requests to do, run three times | this release | at least 2 start with it | 3 of 3 | 0.44 to 1.00 |
+
+Of the four with a settled design, one opened the skill and went on to the code, as the skill says to.
+That none of the four began a new design is the answer of two fresh readers for each session, who were
+not told which version it had.
+
+**What it costs.** Four of the five requests for design work can be compared; the fifth session on
+this release was stopped by hand once the skill was open. Together, the four cost at least 3.1 times
+as much on this release as on 0.29.0, at list price, and took at least 5.7 times as long: 2,620 seconds
+against 458. For one request the price was 2.3 to 5.5 times as much and the time 3.8 to 12 times. "At
+least" is there because two of the four sessions on this release were cut before their end. Three of
+the prices are estimated from the tokens, which came within 5% of the reported price in the 14
+sessions that have both.
+
+**What the counts do not show.**
+
+- Whether the work comes out better. Nobody judged that.
+- How often it happens. All but one of the requests ran once on each version it ran on, and they are
+  one person's requests, on one machine and one model.
+- How a session ends. Of the 18 on this release, 5 have no last message: three met the limit of turns,
+  one the limit of time, and one was stopped by hand.
+- Work with a terminal. No session had one, so none could run a test or a command of keel.
+
+**The event of a compacted subagent.** The hook stays silent for an event with either sign of a
+subagent. One subagent was made to compact its context 12 times on the same version, and its 12 events
+all had a non-empty `agent_id`. None had a transcript in a `subagents` folder: the path was the main
+session's. `tests/test_session_start_hook.py` runs the hook on that event, with sample ids and paths.
+
 ## The comparative claim is retired (ADR-0015)
 
 The controlled experiment against a disciplined baseline (designed 2026-06-06, maintainer-local) never

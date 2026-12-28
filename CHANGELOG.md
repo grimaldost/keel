@@ -13,7 +13,8 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   in `hooks/`. At `startup`, `clear` and `compact` it adds to the context when to start with the
   `apply-method` skill, that an approved design skips the page, and what needs none of it. The text
   is meant for main sessions. `KEEL_SESSION_START=0` turns it off, and the hook needs `uv`, which
-  it runs with `--no-config`, so that what a session's folder pins for `uv` does not stop it.
+  it runs with `--no-config`, so that what a session's folder pins for `uv` does not stop it. A
+  request for design work costs more with this release: `docs/evidence.md` has the counts.
 
 ## [0.29.0] - 2026-12-27
 
