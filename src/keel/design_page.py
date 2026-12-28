@@ -19,6 +19,8 @@ from pathlib import Path
 from keel.check_ready import (
     _EMPTY_CELL_RE,
     _FENCE_RE,
+    _INLINE_SPAN_RE,
+    _PLACEHOLDER_RE,
     _anchor_shaped,
     _field,
     _field_lines,
@@ -75,16 +77,6 @@ VERSION_READ = 'Current version read'
 LABELS: Mapping[str, str] = {VALUES: PARTS, DECISIONS: PARTS, VERSION_READ: CHANGES}
 NOTHING_CHANGES = 'Nothing in use changes.'
 MARK_RE = re.compile(r'\(recommended\)', re.IGNORECASE)
-PATHS = '<paths>'
-PLACEHOLDERS = (
-    '<name>',
-    '<What is wrong today, for whom, with the evidence. No solution here.>',
-    '<The steps, in order, as someone using it sees them.>',
-    '<each default, and whose it is; a personal limit, path or preference is never a default>',
-    '<each by link, followed or asked to change; or none>',
-    PATHS,
-    '<The problem reproduced before and after, and the number that accepts the result.>',
-)
 
 WORD_LIMIT = 1500
 _REASON_WORDS = 3
@@ -172,6 +164,41 @@ def _mask_comments(text: str) -> str:
     return text
 
 
+# Text in angle brackets, or a tag: from `<` and a letter to the next `>` of its paragraph that is
+# not the end of an arrow, with no `<` between.
+_BRACKETS_RE = re.compile(r'(?<!\\)</?(?=[^\W\d_])(?:[^<>\n]|(?<=[-=])>|\n(?![ \t]*\n))*(?<![-=])>')
+# The elements of HTML: alone or followed by `/`, by `open` or by an attribute with its value.
+_TAG_RE = re.compile(
+    r'</?(a|abbr|address|area|article|aside|audio|b|base|bdi|bdo|blockquote|body|br|button|canvas|'
+    r'caption|center|cite|code|col|colgroup|data|datalist|dd|del|details|dfn|dialog|div|dl|dt|em|'
+    r'embed|fieldset|figcaption|figure|font|footer|form|h[1-6]|head|header|hgroup|hr|html|i|'
+    r'iframe|img|input|ins|kbd|label|legend|li|link|main|map|mark|menu|meta|meter|nav|noscript|'
+    r'object|ol|optgroup|option|output|p|picture|pre|progress|q|rp|rt|ruby|s|samp|script|search|'
+    r'section|select|slot|small|source|span|strike|strong|style|sub|summary|sup|table|tbody|td|'
+    r'template|textarea|tfoot|th|thead|time|title|tr|track|tt|u|ul|var|video|wbr)'
+    r'(?:\s*/|\s+open|\s[^<]*=[^<]*)?\s*>',
+    re.IGNORECASE,
+)
+_SHOWN_RE = re.compile(rf'{_INLINE_SPAN_RE.pattern}|{_BRACKETS_RE.pattern}|&nbsp;')
+
+
+def _to_fill(found: str) -> bool:
+    """Whether what `_BRACKETS_RE` found is text to be written: no tag, web or mail address."""
+    return re.match(r'</|<\S*(?:://|@)\S*>$', found) is None and _TAG_RE.fullmatch(found) is None
+
+
+def _text(line: str) -> str:
+    """What a line shows: without tags other than `<img>`, text in brackets and `&nbsp;`."""
+
+    def shown(match: re.Match[str]) -> str:
+        found = match.group()
+        tag = _TAG_RE.fullmatch(found)
+        blank = tag.group(1).lower() != 'img' if tag else found[0] != '`' and _to_fill(found)
+        return ' ' if blank else found
+
+    return _SHOWN_RE.sub(shown, line).strip()
+
+
 # One to six `#` and a space, after three spaces at most, with or without closing marks.
 _HEADING_RE = re.compile(r' {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$')
 _ITEM_RE = re.compile(r'\s*(?:[-*+]|\d+[.)])\s')
@@ -239,7 +266,7 @@ class Page:
     values: str
     decisions: str
     current: str
-    placeholders: tuple[str, ...]
+    unfinished: tuple[str, ...]  # the marks of unfinished text, and the text in angle brackets
     words: int
 
     @property
@@ -356,7 +383,8 @@ def parse_page(text: str) -> Page:
     In the six sections that hold a table, each line is part of a table that is read, or stray when
     a person could take it for part of one, or text. Nothing else drops a line.
     """
-    shown = _mask_comments('\n'.join(text.splitlines())).split('\n')
+    written = '\n'.join(text.splitlines())
+    shown = _mask_comments(written).split('\n')
     # Fenced text is an example: it fills a section, counts as words and is part of the list that it
     # stands in, and no heading, label or table is read from it.
     live = _mask_code('\n'.join(shown)).split('\n')
@@ -368,19 +396,29 @@ def parse_page(text: str) -> Page:
     misplaced: list[tuple[str, int]] = []
     held: dict[str, list[str]] = {name: [] for name in LABELS}
     nothing_changes = False
+    unfinished: list[str] = []
+    prose = ''  # with a blank line around each cell and heading, and above each item
     words = 0
     heading = label = ''  # the section and the label that the line is under
     under = ''  # the table directly above the line: 'read', 'misplaced', or none
     rows: list[Row] = []  # of the table being read; those of a table of values go nowhere
     dashes = last_stray = -1
-    for i, line in enumerate(live):
+    for i, (line, as_written) in enumerate(zip(live, written.split('\n'), strict=True)):
         bare = line.strip()
         title = _HEADING_RE.match(line)
         if title is not None and len(title.group(1)) == 2:
             heading = _straight(title.group(2))
             sections.setdefault(heading, False)
-        elif heading and shown[i].strip():
+        elif heading and (_text(line) if bare else shown[i].strip()):
             sections[heading] = True
+        if heading != ANSWERS:
+            marks = _PLACEHOLDER_RE.finditer(as_written)
+            unfinished += [m.group() for m in marks if in_text[i][m.start() :][:1].strip()]
+            row = bare.startswith('|')
+            said = '\n\n'.join(_cells(in_text[i])) if row else in_text[i]
+            below = '\n' if row or title is not None else ''
+            above = '\n' if below or _ITEM_RE.match(line) else ''
+            prose += f'{above}{said}{below}\n'
         if heading not in (READING, ANSWERS):
             words += len(shown[i].split())
         named = next((name for name in LABELS if _field_lines(line, name)), '')
@@ -418,7 +456,7 @@ def parse_page(text: str) -> Page:
             # The version read is a claim about files, and an example in code makes none.
             source = live if label == VERSION_READ else shown
             held[label].append(_field(line, label) if named else source[i])
-    prose = _one_line(' '.join(in_text))
+    unfinished += [found for found in _BRACKETS_RE.findall(prose) if _to_fill(found)]
     return Page(
         sections=sections,
         tables={name: tuple(tables[name]) if name in tables else None for name in HEADERS},
@@ -428,7 +466,7 @@ def parse_page(text: str) -> Page:
         values=_one_line(' '.join(held[VALUES])),
         decisions=_one_line(' '.join(held[DECISIONS])),
         current=_one_line(' '.join(held[VERSION_READ])),
-        placeholders=tuple(found for found in PLACEHOLDERS if found in prose),
+        unfinished=tuple(dict.fromkeys(_one_line(found) for found in unfinished)),
         words=words,
     )
 
@@ -445,8 +483,8 @@ def _key(cell: str) -> str:
 
 
 def _filled(cell: str) -> bool:
-    """Whether a cell says something; a dash alone does not."""
-    return _EMPTY_CELL_RE.fullmatch(cell) is None
+    """Whether a cell says something; a dash or a tag alone does not."""
+    return _EMPTY_CELL_RE.fullmatch(_text(cell)) is None
 
 
 def _begins(cell: str, *words: str) -> bool:
@@ -457,7 +495,7 @@ def _begins(cell: str, *words: str) -> bool:
 
 def _reason(cell: str, word: str) -> str | None:
     """What a cell says after `none:` or `refused:`, or None when it does not begin with it."""
-    match = re.match(rf'{word}:(.*)', _key(cell), re.IGNORECASE)
+    match = re.match(rf'{word}:(.*)', _key(_text(cell)), re.IGNORECASE)
     return match.group(1) if match is not None else None
 
 
@@ -475,7 +513,7 @@ def _count_words(text: str) -> int:
 
 
 def _is_question(cell: str) -> bool:
-    return any(mark in cell for mark in '?\uff1f\u061f') and _reason(cell, 'none') is None
+    return any(mark in _text(cell) for mark in '?\uff1f\u061f') and _reason(cell, 'none') is None
 
 
 def _question_fault(cell: str) -> str:
@@ -701,7 +739,7 @@ def _quoted(names: Iterable[str]) -> str:
 
 
 def _check_text(page: Page) -> Iterable[Finding]:
-    """P1: the eight headings, each with text, and no placeholder of the template."""
+    """P1: the eight headings, each with text, and nothing left to be written."""
     for heading in HEADINGS:
         if heading not in page.sections:
             yield (
@@ -710,11 +748,11 @@ def _check_text(page: Page) -> Iterable[Finding]:
             )
         elif not page.sections[heading] and heading not in (READING, ANSWERS):
             yield f'"{heading}"', 'nothing is written under the heading: write the section.'
-    for placeholder in page.placeholders:
+    for found in page.unfinished:
         yield (
             'the page',
-            f"the template's placeholder {placeholder} is still there: write what it asks for in "
-            'its place.',
+            f'`{found}` stands for something not written yet: write what is missing or, when it is '
+            'only quoted, put it in code.',
         )
 
 
@@ -746,11 +784,7 @@ def _check_changes(page: Page) -> Iterable[Finding]:
             f'`{NOTHING_CHANGES}`',
         )
     reason = '' if page.changes else _reason(page.current, 'none') or ''
-    if not (
-        _names_a_path(page.current)
-        or PATHS in page.current
-        or _count_words(reason) >= _REASON_WORDS
-    ):
+    if not (_names_a_path(page.current) or _count_words(reason) >= _REASON_WORDS):
         yield (
             f'"{CHANGES}"',
             f'the line `{VERSION_READ}:` names no path: name the files you read as they are today, '
