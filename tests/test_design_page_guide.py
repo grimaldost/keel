@@ -27,3 +27,16 @@ def test_the_guide_says_the_finding_cell_holds_the_number_alone():
 
 def test_the_guide_says_how_long_the_reason_after_none_is():
     assert 'a reason of three words or more' in guide()
+
+
+@pytest.mark.parametrize(
+    'clause',
+    [
+        'the folder that the row **Design page** of the method bindings names',
+        'With no such row, or no bindings, where the project keeps its specs, else `docs/design/`',
+        "Outside a repository, the session's working folder",
+        'In a public repository, tell the owner before committing a page',
+    ],
+)
+def test_the_guide_says_where_a_page_goes(clause):
+    assert clause in guide().partition('Place: ')[2]

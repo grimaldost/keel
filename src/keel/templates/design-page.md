@@ -3,6 +3,10 @@ The design page: what a change is for and how it works, read by a fresh reader b
 specifies or builds it. Filled, it is one to two pages. The check of the page warns above 1,500
 words, not counting comments, "Reading" and "Answers".
 
+Place: the folder that the row **Design page** of the method bindings names. With no such row, or no
+bindings, where the project keeps its specs, else `docs/design/`. Outside a repository, the
+session's working folder. In a public repository, tell the owner before committing a page.
+
 Language: write it in the language its owner reads. These stay in English, because the check reads
 them: the headings, the column headers, the labels `Current version read:`, `**Values shipped:**`
 and `**Earlier decisions on where these parts live:**`, and the fixed words `yes`, `no`,
