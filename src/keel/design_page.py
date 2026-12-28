@@ -18,10 +18,10 @@ from pathlib import Path
 
 from keel.check_ready import (
     _EMPTY_CELL_RE,
+    _FENCE_RE,
     _anchor_shaped,
     _field,
     _field_lines,
-    _mask_fenced,
     _mask_inline_spans,
     _plain_cell,
 )
@@ -106,6 +106,46 @@ def _straight(text: str) -> str:
     return _one_line(text).replace('\u2019', "'")
 
 
+# The marker of a list item that has text on its line, and what continues no paragraph above it.
+_MARKER_RE = re.compile(r' {0,3}(?:[-*+]|\d{1,9}[.)]) {1,4}(?=\S)')
+_NO_TEXT_RE = re.compile(r' {4}| {0,3}(?:[-*+] |\d+[.)] |[#>|<]|```|~~~|[-*_= ]*$)')
+
+
+def _mask_code(text: str) -> str:
+    """Blank each block of fenced code, as `_mask_fenced` does, and follow the lists it stands in.
+
+    A fence opens and closes at the depth of the text of its list item, or up to three columns
+    deeper. A line that stands less far in ends the item and its block, unless it goes on with the
+    paragraph above it. Where the depth of an item is in doubt the line ends it, so that a fence
+    below stands too deep, opens nothing and hides nothing.
+    """
+    out: list[str] = []
+    items: list[int] = []  # the column where the text of each open item begins
+    fence = ''  # the mark that opened the block
+    in_text = False  # whether the line above is text
+    for line in text.split('\n'):
+        wide = line.expandtabs(4)
+        indent = len(wide) - len(wide.lstrip(' '))
+        in_text = in_text and _NO_TEXT_RE.match(wide.lstrip(' ')) is None
+        while wide.strip() and items and indent < items[-1] and not in_text:
+            items.pop()
+            fence = ''
+        rest = wide[min(items[-1] if items else 0, indent) :]
+        while not fence and (marker := _MARKER_RE.match(rest)):
+            items.append((items[-1] if items else 0) + marker.end())
+            rest = rest[marker.end() :]
+        match = _FENCE_RE.match(rest)
+        mark, after = match.group(2, 3) if match is not None and not match.group(1) else ('', '')
+        if fence or (mark and not (mark[0] == '`' and '`' in after)):
+            out.append('')
+            closes = fence and mark.startswith(fence) and not after.strip()
+            fence = '' if closes else fence or mark
+        else:
+            out.append(line)
+        in_text = bool(out[-1].strip()) and _NO_TEXT_RE.match(rest) is None
+    return '\n'.join(out)
+
+
 def _mask_comments(text: str) -> str:
     """Space-fill each HTML comment, so that every line keeps its number and its length.
 
@@ -114,7 +154,7 @@ def _mask_comments(text: str) -> str:
     to the end. After other text, one that is still open at a blank line or at a row is text.
     """
     for _ in range(text.count('<!--')):  # each turn takes one mark out
-        prose = _mask_inline_spans(_mask_fenced(text)).split('\n')
+        prose = _mask_inline_spans(_mask_code(text)).split('\n')
         number = next((i for i, line in enumerate(prose) if '<!--' in line), None)
         if number is None:
             break
@@ -316,7 +356,7 @@ def parse_page(text: str) -> Page:
     shown = _mask_comments('\n'.join(text.splitlines())).split('\n')
     # Fenced text is an example: it fills a section, counts as words and is part of the list that it
     # stands in, and no heading, label or table is read from it.
-    live = _mask_fenced('\n'.join(shown)).split('\n')
+    live = _mask_code('\n'.join(shown)).split('\n')
     in_text = _mask_inline_spans('\n'.join(live)).split('\n')
     owners = {header: heading for heading, header in HEADERS.items()}
     sections: dict[str, bool] = {}
