@@ -92,9 +92,9 @@ it is not.
   the agent's file and nowhere else; a page goes to the owner exactly when one of its tables holds a
   question.
 - Every main session pays for 76 words of context, at its start and after each compaction.
-- Work of one pull request with a real choice pays for a page and at least one reading (twelve
-  readings took 79 to 150 seconds and ended at 92,575 to 168,784 tokens of context;
-  `docs/evidence.md`).
+- Work of one pull request that leaves a choice open or changes what someone sees or uses today
+  pays for a page and at least one reading (twelve readings took 79 to 150 seconds and ended at
+  92,575 to 168,784 tokens of context; `docs/evidence.md`).
 - The full method now applies from two pull requests. A project that wants the old threshold writes
   it in its bindings.
 - keel ships its first hook, which needs `uv` on the machine, as its gates already do.
