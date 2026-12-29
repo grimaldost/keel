@@ -14,12 +14,13 @@ wager, designed to and so far observed to, never measured to beat a disciplined 
 (see [`docs/evidence.md`](docs/evidence.md)).
 
 keel ships that method two ways: a **Claude Code plugin** (the `apply-method` and `work-register`
-skills, the `pre-mortem-review` subagent, a `/keel-check-ready` command for a person to run the
-gate, and the template kit — see [`docs/plugin-reference.md`](docs/plugin-reference.md)) and a
-**`keel` CLI** (the deterministic gates — see [`docs/cli-reference.md`](docs/cli-reference.md)).
+skills, the `pre-mortem-review` and `design-reader` subagents, a `/keel-check-ready` command for a
+person to run the gate, a session-start hook, and the template kit with its design page — see
+[`docs/plugin-reference.md`](docs/plugin-reference.md)) and a **`keel` CLI** (the deterministic
+gates — see [`docs/cli-reference.md`](docs/cli-reference.md)).
 
-The plugin also ships one session-start hook: three sentences, meant for main sessions, on when to
-start with `apply-method`. It needs `uv`, and `KEEL_SESSION_START=0` turns it off.
+The session-start hook adds three sentences, meant for main sessions, on when to start with
+`apply-method`. It needs `uv`, and `KEEL_SESSION_START=0` turns it off.
 
 ## Install
 

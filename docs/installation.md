@@ -8,8 +8,9 @@
 ```
 
 Installs the `apply-method` and `work-register` skills, the `/keel-check-ready` command, the
-`pre-mortem-review` agent, a session-start hook and the template kit. Each entry point, its
-argument and what it does, and the hook: `docs/plugin-reference.md`.
+`pre-mortem-review` and `design-reader` agents, a session-start hook and the template kit, the
+design page among it. Each entry point, its argument and what it does, and the hook:
+`docs/plugin-reference.md`.
 
 The hook adds three sentences at the start of a session, meant for main sessions, on when to start
 with `apply-method`. It needs `uv`. To turn it off, set the environment variable
@@ -70,7 +71,11 @@ uv tool install "git+https://github.com/grimaldost/keel@v<version>"
 ```
 
 The plugin-cache form in that file works only where the Claude Code plugin is installed. The
-plugin's skills, command and agent reach another harness only through
+plugin's skills, command and agents reach another harness only through
 [toolframe](https://github.com/grimaldost/toolframe)'s adapter, which loads Claude Code plugins
 under other harnesses and delivers them from the plugin folder; keel ships no copy of them for any
 other harness.
+
+The design reader's text is the published file `agents/design-reader.md`, and it can be given to any
+fresh context. With only the CLI, take it from the repository at the tag you installed:
+`https://github.com/grimaldost/keel/blob/v<version>/agents/design-reader.md`.

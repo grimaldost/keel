@@ -1308,6 +1308,16 @@ recorded here explicitly. `[triage]`
 - **Status:** open
 - **Effort:** S · **Source:** the independent reading of keel#119
 
+### KEEL-B65 — A design reader that joins its text with the ordinary request
+
+- **Cause / evidence:** the ordinary request found some defects that the text of
+  `agents/design-reader.md` missed. The request and the counts are in `docs/evidence.md`, "What the
+  design reader finds and what it does not".
+- **Change:** a reader that joins the two texts, or a run of both, as a new design with a measurement
+  of its own, on designs that nobody has read.
+- **Status:** open
+- **Effort:** M · **Source:** the measurement of the reader (ADR-0022)
+
 ## Retire / fold candidates
 
 Features the audit sentenced. Each names its replacement; nothing is removed without one.

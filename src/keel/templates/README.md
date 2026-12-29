@@ -20,6 +20,7 @@ The method (§7) needs five slots filled in any project. Each maps to a template
 
 | Upgrade | Template |
 |---|---|
+| Design page, read before anything is specified by the plugin's `design-reader` agent | `design-page.md` |
 | DoR gate | `definition-of-ready.md` |
 | Pre-mortem | `pre-mortem-prompt.md` |
 | Close the loop | `reflection-triage.md` |
