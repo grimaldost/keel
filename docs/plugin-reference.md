@@ -19,6 +19,25 @@ Claude Code also lists the command under the plugin's namespace, `/keel:keel-che
 On harnesses other than Claude Code these entry points arrive through toolframe's adapter, and
 `docs/harness-portability.md` says what each keeps, changes or loses on opencode (ADR-0020).
 
+## The session-start hook
+
+`hooks/hooks.json` declares one hook, which is not an entry point: nobody calls it. At `startup`,
+`clear` and `compact` it adds three sentences to the context: when to start with `apply-method`,
+that an approved design skips the page, and what needs none of it (ADR-0022). `resume` and `fork`
+keep the text they already have.
+
+- It is meant for main sessions. The script stays silent for an event that has either sign of a
+  subagent: a non-empty `agent_id`, or a transcript in a `subagents` folder. On Claude Code 2.1.358
+  the event of a compacted subagent had the first sign and not the second (`docs/evidence.md`).
+- A session that a series runner starts is a main session and gets the text, whose last sentence
+  covers it. A runner that does not want it sets `KEEL_SESSION_START=0` for its workers.
+- `KEEL_SESSION_START=0` turns the hook off.
+- It needs `uv` on `PATH`: the hook runs `hooks/session_start.py` with
+  `uv run --no-project --no-config`. `--no-config` keeps a `.python-version` or a `uv.toml` in the
+  folder where the session starts from stopping the hook before the script runs.
+
+Whether it reaches another harness is not measured (`docs/harness-portability.md`).
+
 ## Where the 0.22.0 commands went
 
 0.22.0 deleted three commands that none of the maintainer's sessions ran in the 2026-07-26..09-26

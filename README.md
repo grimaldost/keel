@@ -18,6 +18,9 @@ skills, the `pre-mortem-review` subagent, a `/keel-check-ready` command for a pe
 gate, and the template kit — see [`docs/plugin-reference.md`](docs/plugin-reference.md)) and a
 **`keel` CLI** (the deterministic gates — see [`docs/cli-reference.md`](docs/cli-reference.md)).
 
+The plugin also ships one session-start hook: three sentences, meant for main sessions, on when to
+start with `apply-method`. It needs `uv`, and `KEEL_SESSION_START=0` turns it off.
+
 ## Install
 
 Plugin:

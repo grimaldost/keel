@@ -23,6 +23,7 @@
 | [0019](0019-closing-the-july-agent-surface-eval-branches.md) | closing the July agent-surface eval branches (the equivalence verdict is folded in) | Accepted |
 | [0020](0020-surfaces-reach-other-harnesses-through-the-adapter.md) | keel's surfaces reach other harnesses through toolframe's adapter (no per-harness copy in keel) | Accepted |
 | [0021](0021-keel-keeps-a-work-register.md) | keel keeps a program's work register (narrows ADR-0003 on three clauses) | Accepted |
+| [0022](0022-the-method-starts-at-the-design.md) | the method starts at the design (narrows ADR-0003 on what keel ships, and doctrine §6 on when the method applies) | Accepted |
 
 Status: Proposed | Accepted | Superseded by ADR-NNNN. Never edit an Accepted decision —
 supersede it.
