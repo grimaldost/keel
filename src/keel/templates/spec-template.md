@@ -7,6 +7,7 @@
 - **Profile:** code
 - **Audience:** <who/what reads this>
 - **Requirements:** none | <path to the register, e.g. docs/requirements/orders.md>
+- **Design:** none | <path to the design page, e.g. docs/design/orders.md>
 - **Output artifact(s):** <paths>
 
 *`Kind:` and `Profile:` are resolved, not menus. `Kind:` is decomposition shape — `series`, or

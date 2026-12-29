@@ -1318,6 +1318,48 @@ recorded here explicitly. `[triage]`
 - **Status:** open
 - **Effort:** M · **Source:** the measurement of the reader (ADR-0022)
 
+### KEEL-B66 — What a bad design page still gets past `keel check-design`
+
+- **Cause / evidence:** a reader who tried to pass bad pages found these, and the check says nothing
+  of them. A finding marked `folded` with the page as it was. An answer that says no, under `owner:
+  answered`. An `Option` answer that names an option to refuse it, two answers to one question, and
+  two questions in one cell with one answer. After the reading, a change to the steps, to the number
+  that accepts the result, or to what an option loses. `Nothing in use changes.` under a row that
+  says something goes, and `yes and no` in a cell that begins with `yes`. In a spec, a second page in
+  the field `Design:`, and a field in a comment, which is read when it stands above the real one. A
+  table that GitHub does not show as one, such as four headers over three cells of dashes. And a
+  fence that nothing closes is reported as the headings it hides, "missing", though the writer sees
+  them. A comment with a pipe in it, inside a cell, passes, and GitHub ends the cell at that pipe.
+- **Change:** a warning for a `folded` of the latest reading when the hash is the one it was saved
+  with; the answers printed after `owner: answered`; a second hash, of the whole page, that only
+  warns; the two contradictions refused; every page of the field read, and its comments not; a header
+  and its dashes held to one count of cells; and a message that names the line of the open fence.
+- **Status:** open
+- **Effort:** M · **Source:** a reader set to pass bad pages, after the check was built
+
+### KEEL-B67 — An answer the owner gave is asked for again
+
+- **Ordering:** comes before KEEL-B66.
+- **Cause / evidence:** two causes. An `Option` answer of "A", for an option
+  named "A. One command: …", is refused with a message that says to ask the owner which one it is.
+  And an answer whose question was shortened in "Answers" does not count, and nothing says that the
+  row matches no question of the page.
+- **Change:** the message lists the names of the options and says to write the option as its first
+  cell has it; and a warning names each answered row that answers no question of the page.
+- **Status:** open
+- **Effort:** S · **Source:** a reader of the check before 0.30.0
+
+### KEEL-B68 — Three refusals of `check-design` and `save-reading` that do not say what differs
+
+- **Cause / evidence:** a table whose header is in bold is reported as no table with that header. A
+  label written as a heading, such as `### Values shipped`, is reported as a list that is missing.
+  And a second clean reading with the same words as the first is refused as already saved, even when
+  the page changed in between.
+- **Change:** emphasis ignored in a header; the exact form of the label in the message; and the
+  repeated text refused only when the hash of the page is the same.
+- **Status:** open
+- **Effort:** S · **Source:** a reader of the check before 0.30.0
+
 ## Retire / fold candidates
 
 Features the audit sentenced. Each names its replacement; nothing is removed without one.
