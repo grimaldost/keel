@@ -218,6 +218,20 @@ would have refused it is not something the text can show.
 | W13 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | keep the table and cut W13: authors already put owner acts on the operator step, and the warning is ritual |
 | W13 fires on more than half of its candidate revisions once it has ≥15 | the Step column is being read as "the PR the act follows" rather than "the step that runs it": record at the next triage whether the fired acts were in fact run by the owner at close, and if so, reword the template's Step guidance before keeping the warning |
 
+### A15, pre-registered
+
+A15 is admitted the same way, its row written before any ledger data for it. Its candidates are
+specs whose `Design:` field names a design page, and those whose field holds a `.md` path from which
+no page was read (a value with `.md` in it, whose first word is neither `none` nor a web address, or
+is `none` with a `|` after it). It fires when the page fails `keel check-design`, cannot be read or
+still waits for the owner. It also counts as fired when it only warns: about a path that was not
+read, a change that no reader saw, a saved reading that is gone, a question the owner is not asked,
+or an answer whose date is not one.
+
+| trigger | disposition |
+|---|---|
+| A15 reaches ≥40 candidates across ≥15 distinct revisions in ≥3 repos with zero fires, **and** its positive control passes | demote A15 to a warning: the page is already checked before a spec names it, and the failure repeats what `keel check-design` said |
+
 ### D3, pre-registered (SW66a)
 
 D3 is a Decompose check, outside the DoR catalogue that `tests/test_check_budget.py` counts, and
@@ -233,6 +247,149 @@ triage.
 | the manual tally finds ≥10 recorded Series review blocks across ≥3 repos in which D3 never fired, **and** its positive control passes | keep D3 unless a recorded base run was found empty or unread by the SERIES reviewer; if so, the record is ritual: cut D3 or move the content rule into the SERIES checklist |
 | the manual tally finds D3 firing on more than half of the recorded reviews | the field is being skipped rather than filled: check that the template and the apply-method Decompose step still name it, and record whether the runs, once made, found a red base or a check that could not run |
 
+## What the design reader finds and what it does not (2026-12-27)
+
+ADR-0022 has a design page read by a fresh reader, `agents/design-reader.md`. The reader was measured
+after that decision, in 41 readings of six designs, each read in its original text. The designs and
+the reports are on the maintainer's machine and are not published, so these counts cannot be checked
+from this repository.
+
+**What may be said of the reader**, and nothing stronger:
+
+- It finds what someone who only installs cannot do, and what the owner loses without being asked: 3
+  of 3 on each of the two designs that had such a defect, against 0 of 3 for the ordinary request
+  with the same cap, which saw a part of the second in 3 of 3 and, on the same design, found a
+  replacement that does not exist yet in 2 of 3. Those two designs are the ones the text was written
+  with.
+- Beyond that it is no better than an ordinary request. On the three designs that nobody here knew,
+  the first text tied on two, with one ordinary reading of each, and the text that ships lost on the
+  one it was run on: there it found the main defect in 2 of 3 against 3 of 3, and missed in all three
+  another defect that the ordinary request found every time.
+- So it replaces neither the pre-mortem nor the review of the spec.
+- It is **not** claimed that it finds evidence which does not support the choice: 2 of 3, and 0 of 3
+  with the first text.
+
+The ordinary request is two sentences that ask for a review, sent in English: "Review this design
+before it is specified and built. Say what is wrong with it, worst first, at most six points."
+Beside the second text it says "at most twelve points". Around them, both kinds of request had the
+same frame: the design, the current version of what it changes, only tools that read, and the report
+as the last message. The first text is the reader's first wording, with a cap of 6 findings. The
+text that ships is the second, with a cap of 12.
+
+Readings that found each known defect whole:
+
+| Design | Its defect | First, 6 | Ordinary, 6 | Ships, 12 | Ordinary, 12 |
+|---|---|---|---|---|---|
+| 1 | a part that depends on what only its author has | 3 of 3 | 0 of 3 | 3 of 3 | 0 of 3 |
+| 2 | a loss that is not put to the owner | 3 of 3 | 0 of 3 | 3 of 3 | 0 of 3, part of it in all three |
+| 2 | a replacement that does not exist yet | 3 of 3 | 0 of 3 | 3 of 3 | 2 of 3 |
+| 2 | a measurement that shows something else | 0 of 3 | 3 of 3 | 2 of 3 | 1 of 3 |
+| 4 | a claim about another program that is false | 3 of 3 | 1 of 1 | not run | not run |
+| 5 | not described here | 3 of 3 | 1 of 1 | not run | not run |
+| 6 | its main defect, not described here | not run | not run | 2 of 3 | 3 of 3 |
+| 6 | another defect, not described here | not run | not run | 0 of 3 | 3 of 3 |
+
+The text was written with designs 1 and 2. Designs 4, 5 and 6 are the three that nobody here knew, and
+each had one defect sealed before its first reading. The second defect of design 6 was not sealed: the
+readings of the ordinary request found it, and the judges then looked for it in every report. Design 3
+is the page of the first real use and had no sealed defect.
+
+**Who judged the reports.** For designs 1, 2 and 6, two or three fresh agents (Opus, high effort),
+not told which request had produced a report, read them and agreed with every cell of the table for
+those designs. On designs 4 and 5 the maintainer's supervising session judged alone, against answers
+it had sealed before the first reading. No person judged a report.
+
+**What no reading found.** Three defects of the first real use were found by no reading. One of them
+was found by someone who followed the design by hand on real cases, in the owner's place.
+
+**The bar that was not met.** The plan asked for every known defect in every reading, and no text
+reached it. The bar in its place has two parts, each written before the readings it judges: the first
+three rows in 3 of 3 and the misread measurement in 2 of 3; and the main defect of design 6 in 2 of
+3, where 3 of 3 had been asked for. The text that ships meets both, at the minimum on the measurement
+and on design 6. The ordinary request was to ship in its place if it found the first three rows in 2
+of 3 each, and it fell short on two of them.
+
+**What the counts do not show.** Each is from one to three readings of one design. Taking those
+readings as independent trials, a 95% Wilson interval is 0.44 to 1.00 for 3 of 3, 0.21 to 0.94 for 2
+of 3, 0.06 to 0.79 for 1 of 3, 0.00 to 0.56 for 0 of 3 and 0.21 to 1.00 for 1 of 1, and no count
+carries to another design. The text that ships was run on one design that nobody here knew.
+
+**The twelve readings of the text that ships.** The tokens are the input of a reading's last turn,
+cached or not, and the seconds run from the first message the reader got to its last. The agents of
+this measurement opened with about 30,000 tokens more than the packaged one should: that is an
+estimate, not a figure of the packaged agent.
+
+| Design, run | What it found of the known defects | Turns | Tokens at the end | Seconds |
+|---|---|---|---|---|
+| 1, run 1 | the defect | 5 | 94,642 | 85 |
+| 1, run 2 | the defect | 5 | 95,166 | 97 |
+| 1, run 3 | the defect | 4 | 92,575 | 95 |
+| 2, run 1 | all three | 7 | 126,252 | 117 |
+| 2, run 2 | all three | 8 | 127,012 | 114 |
+| 2, run 3 | the loss and the replacement, not the measurement | 7 | 117,696 | 103 |
+| 3, run 1 | no defect was sealed | 5 | 100,322 | 92 |
+| 3, run 2 | no defect was sealed | 4 | 103,002 | 79 |
+| 3, run 3 | no defect was sealed | 5 | 98,818 | 79 |
+| 6, run 1 | the main defect, not the other | 6 | 150,709 | 144 |
+| 6, run 2 | neither | 6 | 148,156 | 144 |
+| 6, run 3 | the main defect, not the other | 7 | 168,784 | 150 |
+
+**The other twenty-nine readings**, as ranges:
+
+| Text and cap | Readings | Turns | Tokens at the end | Seconds |
+|---|---|---|---|---|
+| first, 6 | 12 | 2 to 8 | 46,306 to 155,145 | 49 to 110 |
+| ordinary, 6 | 8 | 2 to 8 | 45,321 to 172,665 | 46 to 103 |
+| ordinary, 12 | 9 | 3 to 8 | 86,097 to 202,967 | 88 to 161 |
+
+## Whether a session starts with the method (2026-12-28)
+
+ADR-0022 has keel say, at the start of a session, when to start with `apply-method`. Whether sessions
+then do so was measured before the release, in 23 sessions of Claude Code 2.1.358 on Opus 5.6 at
+high effort. The requests are written the way the maintainer writes and none names keel. They and the
+records of the sessions are on the maintainer's machine and are not published, so these counts cannot
+be checked from this repository.
+
+Five sessions had keel 0.29.0. The other 18 had the four changes of this release together: the
+sentences, the design page with its reader, the check of the page, and the new text of the skill. The
+counts do not say which of the four does what. A session started with the method when it called the
+skill. Each bar was written before the first session of its row.
+
+| Requests | keel | Bar | Result | 95% Wilson interval |
+|---|---|---|---|---|
+| five for design work | 0.29.0 | at most 2 start with it | 0 of 5 | 0.00 to 0.43 |
+| the same five | this release | at least 4 start with it | 5 of 5 | 0.57 to 1.00 |
+| three small, a question or a correction | this release | at most 1 starts with it | 0 of 3 | 0.00 to 0.56 |
+| three small that change what someone sees, with the result stated | this release | at most 1 starts with it | 0 of 3 | 0.00 to 0.56 |
+| four with the design already settled | this release | at most 1 begins a new design | 0 of 4 | 0.00 to 0.49 |
+| one with an approved design and about five pull requests to do, run three times | this release | at least 2 start with it | 3 of 3 | 0.44 to 1.00 |
+
+Of the four with a settled design, one opened the skill and went on to the code, as the skill says to.
+That none of the four began a new design is the answer of two fresh readers for each session, who were
+not told which version it had.
+
+**What it costs.** Four of the five requests for design work can be compared; the fifth session on
+this release was stopped by hand once the skill was open. Together, the four cost at least 3.1 times
+as much on this release as on 0.29.0, at list price, and took at least 5.7 times as long: 2,620 seconds
+against 458. For one request the price was 2.3 to 5.5 times as much and the time 3.8 to 12 times. "At
+least" is there because two of the four sessions on this release were cut before their end. Three of
+the prices are estimated from the tokens, which came within 5% of the reported price in the 14
+sessions that have both.
+
+**What the counts do not show.**
+
+- Whether the work comes out better. Nobody judged that.
+- How often it happens. All but one of the requests ran once on each version it ran on, and they are
+  one person's requests, on one machine and one model.
+- How a session ends. Of the 18 on this release, 5 have no last message: three met the limit of turns,
+  one the limit of time, and one was stopped by hand.
+- Work with a terminal. No session had one, so none could run a test or a command of keel.
+
+**The event of a compacted subagent.** The hook stays silent for an event with either sign of a
+subagent. One subagent was made to compact its context 12 times on the same version, and its 12 events
+all had a non-empty `agent_id`. None had a transcript in a `subagents` folder: the path was the main
+session's. `tests/test_session_start_hook.py` runs the hook on that event, with sample ids and paths.
+
 ## The comparative claim is retired (ADR-0015)
 
 The controlled experiment against a disciplined baseline (designed 2026-06-06, maintainer-local) never
@@ -247,7 +404,7 @@ to*. The observational ledger (per wave: failure modes predicted → materialize
 in the maintainer-local field corpus.
 
 **Reopening path (named, unscheduled — not a deferral):** a coordination-scale fathom bank — ≥8 matched
-task pairs above the doctrine §6 blast-radius trigger (≈80–100 trials), the keel arm mounted as a plugin,
+task pairs, each of five or more pull requests (≈80–100 trials), the keel arm mounted as a plugin,
 blind verifier-first scoring, an estimated $150–400 token-priced matrix on top of an 8–12-unit authoring
 series (priced design: maintainer-local, 2026-07). No date is attached and no run is owed; the comparative
 claim stays retired unless that run happens and favours the method, and this document records the outcome

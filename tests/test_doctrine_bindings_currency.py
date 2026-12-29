@@ -6,6 +6,9 @@ skills that exist nowhere, orphaned when the series orchestrator was replaced by
 guard pins the fix: the doctrine row is role-generic, the concrete tool
 appears only as an 'e.g.' in the bindings sheet, and keel-on-keel answers the new slot (the
 kit's own rule: a slot left unbound is a method-not-fully-applied warning).
+
+The last test holds the sizes table, which says how much of the method a piece of work gets, to one
+text in its two homes: the doctrine, and the skill that a session reads.
 """
 
 from pathlib import Path
@@ -54,3 +57,22 @@ def test_keel_answers_the_capacity_dispatch_slot():
     assert 'Capacity dispatch' in _read('docs/method-bindings.md'), (
         'keel-on-keel bindings do not answer the Capacity dispatch slot'
     )
+
+
+def _sizes_table(rel: str) -> list[list[str]]:
+    """The cells of each line of the page's sizes table, its header and its separator included."""
+    lines = _read(rel).splitlines()
+    starts = [i for i, line in enumerate(lines) if line.startswith('| The work |')]
+    assert len(starts) == 1, f'{rel} has {len(starts)} sizes tables'
+    rows: list[list[str]] = []
+    for line in lines[starts[0] :]:
+        if not line.startswith('|'):
+            break
+        rows.append([cell.strip() for cell in line.strip().strip('|').split('|')])
+    return rows
+
+
+def test_the_doctrine_and_the_skill_have_the_same_sizes_table():
+    doctrine = _sizes_table('docs/doctrine.md')
+    assert len(doctrine) > 2, 'the sizes table of the doctrine has no row'
+    assert _sizes_table('skills/apply-method/SKILL.md') == doctrine

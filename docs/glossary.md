@@ -4,7 +4,7 @@ The working vocabulary keel's docs, gates, and templates use. One line each; the
 stay the source of truth.
 
 - **Part A / Part B** — the DoR gate's two halves: deterministic well-formedness checks a script
-  asserts (A0–A13, R1) vs. correctness externalized to a blind reviewer's recorded certification
+  asserts (A0–A15, R1) vs. correctness externalized to a blind reviewer's recorded certification
   (B1, B2). ADR-0002.
 - **program / series / task; wave** — the three nested scopes of `concepts.md`: a *task* is one
   briefed, gated unit of work, inside a series one single-concern PR; a *series* is the governed
@@ -43,7 +43,7 @@ stay the source of truth.
   register and never edited by hand.
 - **legend** (of a work register) — what a code stands for: the name of the series, the question or
   the label behind it.
-- **A0…A13, R1, B1, B2, W1…W13** — the individual checks `keel check-ready` runs (the W-letters are
+- **A0…A15, R1, B1, B2, W1…W13** — the individual checks `keel check-ready` runs (the W-letters are
   WARN-only: they report, they never fail the gate); the authoritative list is
   `definition-of-ready.md`'s "Reference: what `check_spec_ready` asserts" block. Every finding the
   gate emits names its check in a field (`Violation.check`, `Warning.check`), never as a message
@@ -56,6 +56,10 @@ stay the source of truth.
   series' checks on the base (`Base gate run:`). A separate catalogue from the DoR letters because
   it is a separate gate, at a boundary `check-ready` runs before.
   These codes are written the same way as those of the entry above.
+- **P1…P6** — the checks of a design page (`design-page.md`), run by `keel check-design`: its
+  headings, its parts, what changes, what else is the owner's, its options and its saved
+  readings (`docs/cli-reference.md`, "The design page"). A separate catalogue, because the page
+  is read before there is a spec.
 - **DESIGN pass / SERIES pass** — the two blind pre-mortems: the first reads the spec and closes
   Specify (B1/B2), the second reads the GENERATED series against the spec and closes Decompose
   (D1-D3). Same reviewer contract, different artifact.

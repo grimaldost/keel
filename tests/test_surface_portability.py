@@ -26,7 +26,7 @@ from tests.test_plugin_manifest import frontmatter
 ROOT = Path(__file__).resolve().parents[1]
 DOC_PATH = 'docs/harness-portability.md'
 DOC = ROOT / DOC_PATH
-SURFACE_DIRS = (ROOT / 'agents', ROOT / 'commands', ROOT / 'skills')
+SURFACE_DIRS = (ROOT / 'agents', ROOT / 'commands', ROOT / 'hooks', ROOT / 'skills')
 
 AGENT_KEYS = '## Agent front matter'
 COMMAND_KEYS = '## Command front matter'
@@ -136,7 +136,7 @@ def test_every_plugin_variable_in_the_surfaces_has_its_row():
     files = sorted(
         path for directory in SURFACE_DIRS for path in directory.rglob('*') if path.is_file()
     )
-    assert files, 'agents/, commands/ and skills/ enumerated empty'
+    assert files, 'agents/, commands/, hooks/ and skills/ enumerated empty'
     used = {
         name
         for path in files

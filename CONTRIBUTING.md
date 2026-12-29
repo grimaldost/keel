@@ -14,9 +14,9 @@ keel improves by dogfooding its own "close the loop" principle on itself.
 4. **Record** in `CHANGELOG.md` under `## [Unreleased]`; the release cut **bumps SemVer**
    ("Release discipline" below). *Machine-enforced:* railform's changelog gate, in CI's
    `railform` job, charges every commit of a PR that touches a shipped-kit path
-   (`src/keel/templates/**`, `docs/doctrine.md`, `agents/**`, `skills/**`, `commands/**`; the
-   rows are `changelog.records` in `railform.toml`) to `CHANGELOG.md`: the commit adds an entry line
-   there, or carries the trailer `Changelog: none (<reason>)`. The version-site check proves the
+   (`src/keel/templates/**`, `docs/doctrine.md`, `agents/**`, `skills/**`, `commands/**`,
+   `hooks/**`; the rows are `changelog.records` in `railform.toml`) to `CHANGELOG.md`: the commit
+   adds an entry line there, or carries the trailer `Changelog: none (<reason>)`. The version-site check proves the
    eight sites agree, never that any of them moved — this is the complement, and an unrecorded
    promotion is uncountable. The check is per commit, so a PR that records its promotion in one
    commit but ships it in another needs the trailer on the second.
@@ -75,7 +75,7 @@ on 2026-10-19, once linted a spec for exactly that over-claim):
 
 ## Body budgets
 
-Five budgets cover the four shipped bodies that are dispatched or read **in full** every time they are used, and each has
+Six budgets cover five shipped bodies that are dispatched or read **in full** every time they are used, and each has
 only ever grown — one clause per finding. Each now carries a number, enforced by
 `tests/test_body_budgets.py`:
 
@@ -86,14 +86,19 @@ only ever grown — one clause per finding. Each now carries a number, enforced 
 | The bundled agent wrapper (`agents/pre-mortem-review.md`) | 550 | identity + dispatch + output contract only (ADR-0017); the directives live in the template |
 | The Definition-of-Ready sheet's PROSE (`src/keel/templates/definition-of-ready.md` minus its fenced reference block) | 950 | read end-to-end at adoption and by every reviewer. Set at the measured size |
 | Each entry of that sheet's reference block, per check | 61 | the block's length is a function of the CHECK CATALOGUE, not of prose discipline — a test makes a new letter mandatory there — so capping the sheet as one body made every check the gate gains cost prose budget forever. Capped per line instead, at the measured maximum: the catalogue grows only when paid for (Gate health 3b), and a line may not sprawl |
+| The method playbook (`skills/apply-method/SKILL.md`), front matter included | 1,227 | read whole by every session that designs a change or runs the method. Set at the size it had before the design steps came in, so that they displaced text |
+
+One more body has a cap outside this table: the design reader (`agents/design-reader.md`), 450 words
+of directives, in `tests/test_design_reader.py`. Its text was measured, so that test also pins the
+file's hash: it changes only with a new measurement.
 
 The DoR caps are deliberately set where the body actually is, not where it should end up: the
 remaining candidates (Part-B prose beyond the reference block, the certification framing, the
 operator close) are held behind a measurement that has not run, and a cap chosen to force an
 unlicensed cut would be a verdict dressed as a budget. The split into prose-and-block is a
-re-aim, not a raise: the sheet measures 948 prose words and 698 block words today, and the
-block half is now bounded per entry rather than in total, because a lookup table whose length
-the check catalogue determines cannot also be a prose budget without one of the two winning.
+re-aim, not a raise: the block half is bounded per entry rather than in total, because a lookup
+table whose length the check catalogue determines cannot also be a prose budget without one of the
+two winning.
 
 The rule the caps enforce: **a promotion that adds prose to one of these bodies names the one it
 displaces or merges into**, in the CHANGELOG entry that ships it. That rule was already stated and
@@ -223,7 +228,7 @@ is not:
 | No home-directory path lands in a tracked file | enforced | railform's `railform-private-refs` hook through `.githooks/pre-commit`, once the clone is armed, and the `checks` job in CI |
 | Private names do not land in a tracked file | absent | not a project gate here: that check takes an environment's egress hook, which railform does not ship |
 | The hook wrappers match what `railform adopt` renders, and the adopted parts have not drifted | enforced | railform's `railform-hooks-check` hook through `.githooks/pre-commit`, once the clone is armed, and the `hooks` job in CI |
-| The four capped bodies stay within budget | enforced | `tests/test_body_budgets.py` |
+| The five capped bodies stay within budget | enforced | `tests/test_body_budgets.py` |
 | A shipped-kit change carries a CHANGELOG entry, a release heading moves the version forward, and a contract-surface change wants the `(consumer-affecting)` marker (advisory) | enforced; the marker is advisory | railform's changelog gate, the `changelog` job of the `railform` job in CI, on every PR (rows in `railform.toml`) |
 | The eight version sites agree | enforced | `railform version-sites`, in the `checks` job on every leg; `tests/test_plugin_manifest.py` checks that the two structured patterns read the field their parser reads |
 | A release tag is annotated and sits on its release PR's merge commit (from v0.22.0) | enforced | railform's release check, through `.github/workflows/railform-tag-watch.yml` on a tag push and daily |
@@ -231,4 +236,4 @@ is not:
 | The generated series' review is recorded before execution (`keel decompose-check`) | available, operator-run | `keel decompose-check` (D1-D3), tested in `tests/test_decompose_check.py` with its own positive-control corpus — the Decompose phase's exit gate, run at the 3→4 boundary by the operator or the orchestrator, not by this repo's CI (which has no series to review) |
 | All method-binding slots filled (`keel bind-check`) | available, operator-run | `keel bind-check` (ADR-0018), tested in `tests/test_bindings.py` — a CLI gate run at phase start, not wired into this repo's CI |
 | Wave cost drift (`keel budget-drift`) | absent | a documented stub that exits 2; its disposition is removal, sequenced behind a bound orchestrator's live measurement window (backlog KEEL-B30) |
-| An edit-time invariant hook | absent | consciously unbound (`docs/method-bindings.md`); the empty `hooks.json` placeholder that claimed the slot was deleted (KEEL-B29) |
+| An edit-time invariant hook | absent | consciously unbound (`docs/method-bindings.md`); the plugin's one hook runs at session start and checks no edit |

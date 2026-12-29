@@ -5,6 +5,76 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [0.30.0] - 2026-12-29
+
+### Added
+
+- **Three sentences at the start of a main session** (ADR-0022). The plugin ships its first hook,
+  in `hooks/`. At `startup`, `clear` and `compact` it adds to the context when to start with the
+  `apply-method` skill, that an approved design skips the page, and what needs none of it. The text
+  is meant for main sessions. `KEEL_SESSION_START=0` turns it off, and the hook needs `uv`, which
+  it runs with `--no-config`, so that what a session's folder pins for `uv` does not stop it. A
+  request for design work costs more with this release: `docs/evidence.md` has the counts.
+- **The design page and its reader** (ADR-0022). The template `design-page.md` is one page that
+  states a design before anyone specifies or builds it, with exact headings and table headers.
+  The agent `design-reader` reads it, with `Read`, `Grep` and `Glob`, and returns its findings
+  under a `DESIGN-READING:` line. Both bindings sheets gain the row **Design page**, where the
+  page is kept, and the guide at the top of the template says where a page goes when no binding
+  names a folder. The guide also gives the order from the first check to the rows of "Reading",
+  what a `no` in a table asks for and when a changed page is read once more. What the reader
+  finds and what it does not is in `docs/evidence.md`.
+- **`keel check-design` and `keel save-reading`** (consumer-affecting). The first checks the form of
+  a design page against P1-P6, a catalogue of its own: its headings and tables, with no line left
+  out that could be a row of one and nothing still to be written; a question or a reason wherever
+  something is lost; a real choice of options; and a saved reading whose findings each have their
+  row. It warns about a question that stands where the owner is not asked, and about an answer whose
+  date has no digit, which does not count. On a page that passes, its last lines say whether the
+  owner is needed and which answers are missing. The second saves the reader's report beside the
+  page, verbatim, under two hashes, so that a change to a part, a loss, a dependency or a shipped
+  value after the last reading is seen; it refuses a page that already has the report's rows. Exit
+  codes: 0; 1 for violations or a refused report; 2 when it cannot run.
+- **A spec names its design page, and `keel check-ready` holds it to the page's checks: A15**
+  (consumer-affecting). Both spec templates gain the header field `- **Design:** none | <path>`.
+  When it names a `.md` file, each violation of that page fails the spec under A15 with the page's
+  own id in the text, and so do a page that cannot be read and one that waits for the owner's
+  answers. A spec whose `Design:` field already names an ordinary Markdown design will fail; `none`
+  turns the check off, and writing it in a certified spec changes the hash of the spec, so
+  `check-ready` warns that the certified text changed. A `.md` path in another form, such as a
+  Markdown link or one after `none |`, gives a warning. A spec with no such field is judged as
+  before.
+
+### Changed
+
+- **The size of the work decides how much of the method it gets** (ADR-0022). Doctrine §6 and the
+  `apply-method` skill carry one table of three sizes: nothing for a question or a fix whose answer
+  is known; the design page and its reader for one pull request that leaves a choice open or changes
+  what someone sees or uses today; the page, the spec, its pre-mortem and the series review from two
+  pull requests, a shared contract or a chokepoint. It replaces five conditions: the number of pull
+  requests goes from five to two, and crossing a boundary and a lifetime beyond a quarter are no
+  longer conditions. The condition on a contract is wider: it was "additive-only on a shared
+  contract with many consumers", and is a shared format or contract with other consumers. A single
+  short artifact is no longer outside the method by rule: a short text that leaves a choice open
+  takes the design page. A project that wants other sizes says so in its bindings.
+- **The design page is the artifact of phase 1, Decide**, beside the ADR, which is written where
+  the trade-offs are not obvious. The phase is left when `keel check-design` passes and does not
+  say `owner: yes`. There are still eight phases. The kit's own README puts the page before the
+  spec.
+- **The `apply-method` skill starts at the design.** Its description speaks of designing a change,
+  whether or not anyone names a method. Of the phrases that named it, "apply my method" stays, with
+  the quality gates; "my dev method" and "the method" leave. Its body gains the sizes and five
+  steps, from settling the purpose to the owner's answer on the page. The thesis, the list of the
+  kit's files, the reason for the series review, the list of what an experiment's spec holds and the
+  deploy note leave the body for the documents that already hold them. The skill gets a word budget
+  of 1,227, its size before this change, in `tests/test_body_budgets.py` and CONTRIBUTING.
+  The skill has the pre-mortem saved before its findings are folded, where it said after the last
+  fold, and so does `docs/getting-started.md`: a spec whose body changed with the fold gets the
+  warning of `check-ready` about an earlier revision, until another pass reads it or the warning is
+  accepted.
+
+  Who installed the `keel` command updates it together with the plugin: `keel` 0.29.0 has no
+  `check-design`, and its `check-ready` passes a spec whose design waits for the owner. The skill
+  uses a `keel` on PATH only when its version is the skill's own.
+
 ## [0.29.0] - 2026-12-27
 
 ### Added

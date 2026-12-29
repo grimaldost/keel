@@ -2,9 +2,10 @@
 
 - **Date:** YYYY-MM-DD
 - **Status:** draft | ready (DoR passed) | in progress | done
-- **Kit:** 0.29.0
+- **Kit:** 0.30.0
 - **Kind:** series
 - **Audience:** <who/what reads this>
+- **Design:** none | <path to the design page, e.g. docs/design/orders.md>
 - **Output artifact(s):** <paths>
 
 *`Kind:` and `Profile:` are resolved, not menus. `Kind:` is decomposition shape — `series`, or

@@ -19,6 +19,13 @@ from keel.bindings import check_bindings
 from keel.budget_drift import check_budget_drift
 from keel.check_ready import _read_spec_text, check_spec_ready, spec_hash
 from keel.decompose_check import check_decomposition
+from keel.design_page import (
+    WORD_LIMIT,
+    ReadingRefusedError,
+    check_design,
+    describe,
+    save_reading,
+)
 from keel.errors import format_error
 from keel.gate_ledger import (
     is_suite_row,
@@ -836,12 +843,40 @@ def _read_pass_source(source: str) -> str:
                     what=f'No SubagentHandback in the transcript: {source}.',
                     why='From a transcript the pass is the `message` of the last SubagentHandback '
                     'tool_use input, and this file holds none.',
-                    fix='Pass the transcript of the pre-mortem subagent, or save its returned '
-                    'message to a file and pass that.',
+                    fix='Pass the transcript of the subagent that did the pass, or save its '
+                    'returned message to a file and pass that.',
                 )
             )
         text = found
     return text.replace('\r\n', '\n')
+
+
+def _pass_or_exit(source: str, command: str) -> str:
+    """The pass `_read_pass_source` gives, or the exit of a command that cannot go on without it."""
+    try:
+        return _read_pass_source(source)
+    except _SaveRefusedError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1) from exc
+    except UnicodeDecodeError as exc:
+        typer.echo(
+            format_error(
+                what=f'The pass is not UTF-8: {source}.',
+                why=f'{command} reads the pass as UTF-8 bytes and cannot decode it ({exc}).',
+                fix='Save the pass as UTF-8, or pass the subagent transcript; a Windows '
+                'PowerShell pipe re-encodes stdin unless $OutputEncoding is UTF-8.',
+            )
+        )
+        raise typer.Exit(code=2) from exc
+    except OSError as exc:
+        typer.echo(
+            format_error(
+                what=f'The pass cannot be read: {source}.',
+                why=f'{command} needs a readable file, `-` or a transcript ({exc}).',
+                fix='Pass the file the pass was returned in, or the subagent transcript.',
+            )
+        )
+        raise typer.Exit(code=2) from exc
 
 
 def _last_handback(transcript: str) -> str | None:
@@ -892,30 +927,7 @@ def save_premortem_cmd(
     except FileNotFoundError as exc:
         typer.echo(str(exc))
         raise typer.Exit(code=2) from exc
-    try:
-        text = _read_pass_source(source)
-    except _SaveRefusedError as exc:
-        typer.echo(str(exc))
-        raise typer.Exit(code=1) from exc
-    except UnicodeDecodeError as exc:
-        typer.echo(
-            format_error(
-                what=f'The pass is not UTF-8: {source}.',
-                why=f'save-premortem reads the pass as UTF-8 bytes and cannot decode it ({exc}).',
-                fix='Save the pass as UTF-8, or pass the subagent transcript; a Windows '
-                'PowerShell pipe re-encodes stdin unless $OutputEncoding is UTF-8.',
-            )
-        )
-        raise typer.Exit(code=2) from exc
-    except OSError as exc:
-        typer.echo(
-            format_error(
-                what=f'The pass cannot be read: {source}.',
-                why=f'save-premortem needs a readable file, `-` or a transcript ({exc}).',
-                fix='Pass the file the pass was returned in, or the subagent transcript.',
-            )
-        )
-        raise typer.Exit(code=2) from exc
+    text = _pass_or_exit(source, 'save-premortem')
     # SW86c: a bare name is written beside the spec. The test reads the text as typed, since
     # `Path` drops the `./` that asks for the current folder.
     path = Path(target) if os.path.dirname(target) else spec.parent / target
@@ -956,6 +968,55 @@ def save_premortem_cmd(
         )
         raise typer.Exit(code=2) from exc
     typer.echo(f'saved {shown} (Spec-hash: {digest})')
+
+
+@app.command('save-reading')
+def save_reading_cmd(
+    page: Path,
+    source: str = typer.Argument(
+        ..., help="The reader's report: a file, `-` for stdin, or a subagent transcript (.jsonl)."
+    ),
+) -> None:
+    """Save a design reader's report verbatim beside its page, under the page's two hashes."""
+    report = _pass_or_exit(source, 'save-reading')
+    try:
+        saved = save_reading(page, report)
+    except ReadingRefusedError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=1) from exc
+    except OSError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=2) from exc
+    typer.echo(
+        f'saved {os.path.abspath(page.with_name(saved.name))} '
+        f'(reading {saved.number}, findings: {len(saved.findings)})'
+    )
+
+
+@app.command('check-design')
+def check_design_cmd(page: Path) -> None:
+    """Check the form of a design page (P1-P6) and say whether it waits for the owner."""
+    try:
+        found = check_design(page)
+    except OSError as exc:
+        typer.echo(str(exc))
+        raise typer.Exit(code=2) from exc
+    for violation in found.violations:
+        typer.echo(describe(violation))
+    typer.echo(f'words: {found.words}')
+    if found.words > WORD_LIMIT:
+        typer.echo(
+            f'WARN: the page has more than {WORD_LIMIT:,} words, not counting comments, "Reading" '
+            'and "Answers": make it shorter.'
+        )
+    for warning in found.warnings:
+        typer.echo(warning.message)
+    if not found.passed:
+        raise typer.Exit(code=1)
+    # The last lines of a page that passes, whoever decides: a caller reads them from the end.
+    typer.echo(f'owner: {found.owner}')
+    for owed in found.unanswered:
+        typer.echo(owed)
 
 
 def _read_input(source: str) -> bytes:

@@ -1,119 +1,95 @@
 ---
 name: apply-method
-description: Apply the keel method — the author's externalized development method — to a project. Use when the user wants to set up the method in a new repo, plan or run a governed multi-PR series, check whether a spec is ready to decompose (Definition of Ready), wire the quality gates, close the reflection loop, or asks "apply my method / my dev method / the method". Routes to the playbook, the templates, and the per-project bindings. Do NOT use for one-off scripts or single short artifacts — the method is overhead below the coordination threshold (see "When not to").
+description: Designs a change before anyone specifies or builds it, and runs the keel method on it. Starts with a one-page design that a fresh reader attacks; for two or more pull requests, goes on to the spec, its pre-mortem and the gates. Use when a request leaves a choice open ("how should this work", "I want it to", "let's build", "is there a better way to"), changes what someone sees or uses today, moves or removes a part, or needs more than one pull request, whether or not anyone names a method; and when a design is approved and its next step is due. Also for "apply my method", setting it up in a repository, wiring the quality gates, checking if a spec is ready, running a governed series, or closing its reflection loop. Not for a question, a fix whose answer is already known, a throwaway script, or a task whose brief or spec already settles the design. The conversation that turns a vague idea into a design belongs to a brainstorming skill (e.g. humblepowers), which this one calls when the purpose is not settled.
 ---
 
 # Apply the method
 
-This skill ships with keel 0.29.0 — authoritative doctrine is the **installed** keel's
-`docs/doctrine.md`; if this copy's version lags `keel --version`, your plugin cache is stale
-(reinstall) and this text may trail the substance it routes to.
+This skill ships with keel 0.30.0. Doctrine: `${CLAUDE_PLUGIN_ROOT}/docs/doctrine.md`. Templates:
+`${CLAUDE_PLUGIN_ROOT}/src/keel/templates/`. Those paths are the plugin's; files you create live in the
+project. Use a `keel` on PATH only when `keel --version` is this skill's version; otherwise say so, and
+run `uvx --from ${CLAUDE_PLUGIN_ROOT} keel` in its place.
 
-The method externalizes discipline out of an agent's in-session judgment into
-durable artifacts (ADRs, numbered spec sections, the PR DAG) and deterministic
-machines (gates, hooks, the orchestrator). Full thesis and the 8 phases:
-`${CLAUDE_PLUGIN_ROOT}/docs/doctrine.md`. Toolkit (the packaged source):
-`${CLAUDE_PLUGIN_ROOT}/src/keel/templates/`.
+## How much of the method
 
-**Paths:** files inside the plugin are addressed as `${CLAUDE_PLUGIN_ROOT}/…` (they do
-NOT exist in the consumer's project); files you create or bind live in the consumer's
-project by their project-relative path. Run the CLI from the bundle with
-`uvx --from ${CLAUDE_PLUGIN_ROOT} keel …` unless a persistent `keel` is on PATH.
+| The work | What it gets |
+|---|---|
+| A question, a fix whose answer is already known, a throwaway script | nothing: do it |
+| One pull request that leaves a choice open or changes what someone sees or uses today | the design page and its reader, then the code |
+| Two or more pull requests; a shared format or contract with other consumers; a chokepoint imported by about 50 modules or more | the page and its reader, an ADR where the trade-offs are not obvious, the spec and its pre-mortem, the series review |
 
-## When NOT to use
+The first row wins over the others and takes what fits none; between the last two, the larger wins. One
+pull request in the last row is `Kind: single-change`, with no series review. A project's bindings may
+set other sizes.
 
-A throwaway script or a single short artifact is below the threshold where
-coordination cost pays. Implement it directly. Apply the method when the work clears
-the blast-radius trigger in `${CLAUDE_PLUGIN_ROOT}/docs/doctrine.md` §6 (≥5 PRs, a chokepoint
-imported by ≥~50 modules, additive-on-a-shared-contract, a boundary crossing, or a
->1-quarter lifetime).
+An approved design skips the page and takes the row's next step. A page is approved when
+`keel check-design` prints `owner: answered` or `owner: no`; a design agreed without a page, when the
+owner said so. A subagent, and a session whose brief settles the design, follow the brief and report
+back any choice it leaves open.
+
+## Design
+
+1. Purpose or limits not clear: settle them first, with the brainstorming skill where one is
+   installed. If its page passes `keel check-design`, go to step 5.
+2. Open the current version of everything the work changes. Write the page from
+   `keel show design-page`, in the folder its paragraph "Place:" gives. In a public repository, tell the
+   owner before committing it.
+3. Run `keel check-design` until only a reading is missing. Dispatch `design-reader` with the page's
+   path and the paths of step 2, and nothing about what you suspect. With no such agent, give a fresh
+   one the text of `${CLAUDE_PLUGIN_ROOT}/agents/design-reader.md`.
+4. `keel save-reading <page> <source>` before editing the page; `<source>` is the reader's transcript or
+   a file with its report. Fold each finding, or refuse it with a reason. When `keel check-design` says
+   the page changed, send it to another fresh reader; two readings are the most before the owner
+   answers, and one more after, if the page changed since the last.
+5. `keel check-design <page>`. On `owner: no`, go on, and name the choice and any refused finding in one
+   line of your report, where the owner can veto them. On `owner: yes`, show the owner the page without
+   its Reading table, how many findings were folded, the refused ones with reasons, the questions and
+   the page's full path, and wait. When the answer comes, in this session or a later one, write each
+   answer and the `Option` row in its Answers table, dated, and run the check again: go on only at
+   `owner: answered` (`owner: no`, if no question is left). If they pick another option, or veto the
+   choice in your report, fill the `Option` row, rewrite the tables for theirs, move `(recommended)` to
+   it and go back to step 3.
 
 ## Setting up the method in a new project
 
-1. Read `${CLAUDE_PLUGIN_ROOT}/docs/doctrine.md` (thesis + the 8 phases + mechanism map).
-2. Run `uvx --from ${CLAUDE_PLUGIN_ROOT} keel init <target>` to copy the full template kit
-   into the target project — ADR + spec templates, the DoR and DoD gates, the review
-   checklist, reflection-triage, the series/budget skeleton, method-bindings, the
-   pre-mortem prompt, and the kit's own README.
-3. Fill the `method-bindings.md` that step 2 just copied **into `<target>`** (the project's
-   own copy, NOT the packaged template under `${CLAUDE_PLUGIN_ROOT}`) — bind each slot (ADR
-   home, spec format, gates, review checklist, reflection sink) to a concrete mechanism.
-   Any unbound slot = method not fully applied.
+Run `keel init <target>` to copy the template kit, then fill the `method-bindings.md` it put in
+`<target>`, never the packaged one: bind every slot to a concrete mechanism of the project.
 
 ## Running a change under the method
 
-**Entry: read the bindings first.** The project's `method-bindings.md` names its established
-formats — spec format, ADR home, gate commands, review checklist; match those, not the packaged
-templates. If the file is absent but prior method artifacts exist (earlier specs, an ADR log), the
-established format IS the binding: locate a prior spec (glob for it, e.g. `docs/**/spec*.md`), bind
-the slots from what you find, and write the missing `method-bindings.md` so the next round reads a
-record instead of re-globbing. Run `keel init` only when the kit itself is absent.
+**Entry: read the bindings first.** The project's `method-bindings.md` names its formats, ADR home, gate
+commands and review checklist; match those, not the packaged templates. Where it is absent but
+earlier specs or an ADR log exist, the established format IS the binding: find a prior spec, bind the
+slots from it, and write the file.
 
-Where the machine has a work register, the `work-register` skill says what to record at each of
-these steps.
+With a work register, the `work-register` skill says what to record at each step.
 
-Follow the phases; the gates are the load-bearing part:
+- **Specify → DoR gate.** Name the page in the spec's `Design:` field. Iterate the shape with
+  `keel check-ready <spec> --structure-only`. Then dispatch the bundled `pre-mortem-review` subagent, a
+  non-author, pasting the output of `keel vocabulary` for the spec's folder unless it reports
+  `not bound` or an error. Save its output verbatim with
+  `keel save-premortem <spec> <source> --as <spec-stem>.premortem[-r<N>].md` before you fold it: a bare
+  file name lands beside the spec, and `<source>` is the subagent transcript or a file rather than
+  stdin, which a PowerShell pipe re-encodes unless `$OutputEncoding` is UTF-8. Fold the findings, record
+  the certification block, `Post-fold coherence:` included, naming that file (B2). Decompose only
+  when the full `keel check-ready` passes.
+- **Decompose → the series gate.** One PR per spec section; score each PR → model tier. Run the series'
+  blocking checks once on the base (`convoy_gate`, or the project's gate commands), save the output
+  beside the spec as `<spec-stem>.base-gate.md` and record it as `- **Base gate run:** <path>`: a usage
+  error or a missing command is a finding, and each check of new behaviour is red on the base. Then
+  dispatch the same `pre-mortem-review` agent, in a separate dispatch, on the GENERATED series (the
+  PR prompts, their DAG and their checks) read against the spec; paste `keel vocabulary` again unless
+  it reports `not bound` or an error, and name the save path in the dispatch. Save with
+  `keel save-premortem <spec> <source> --as <spec-stem>.series-premortem.md`, record `Series reviewer:`,
+  `Series verdict:` and `Series artifact:` under `### Series review`, and run `keel decompose-check <spec>`.
+- **Route & Budget.** Fill the `[budget]` block in `series-toml-skeleton.md`.
+- **Implement → Gate → Review → DoD gate.** Merge only when `definition-of-done.md` is fully checked. On
+  the last PR, run every blocking check once on the commit that merges.
+- **Reflect.** Run `reflection-triage.md`: sweep the sink's open rows, promote recurring traps, and
+  **land** each promotion by the template's landing rule, which ends the series.
 
-- **Specify → DoR gate.** Iterate the spec's shape with
-  `keel check-ready <spec> --structure-only` (Part A only). Then run the
-  `pre-mortem-prompt.md` pass with a non-author reviewer — dispatch the bundled
-  `pre-mortem-review` subagent, pasting the output of `keel vocabulary` for the spec's folder beside
-  the spec unless that output reports `not bound` or an error (then paste nothing, and the
-  reviewer raises no noun findings) — fold the findings back in, save its returned output verbatim
-  with `keel save-premortem <spec> <source> --as <spec-stem>.premortem[-r<N>].md` after the last
-  fold the pass read (it writes the `Spec-hash:` header; a bare file name, here and in the series
-  save below, lands beside the spec; pass the subagent transcript or a file as `<source>` rather
-  than `-` for stdin, since a Windows PowerShell pipe re-encodes stdin unless `$OutputEncoding` is
-  UTF-8), and record the certification block, `Post-fold coherence:` included,
-  naming that file (B2). The full `keel check-ready` passes only once that certification is
-  recorded (Part A + Part B, B1) — a spec is not ready to decompose until it does.
-- **Decompose → the series gate.** One PR per spec section (`spec-template.md` has the PR↔section
-  manifest). Score each PR → model tier. Then run the SERIES pass: the same `pre-mortem-review`
-  agent, in a separate dispatch, pointed at the GENERATED series (the PR prompts, their DAG and
-  their checks) read against the spec,
-  because that artifact is the one the spec pass never saw; paste the output of `keel vocabulary`
-  for the spec's folder beside what you send unless it reports `not bound` or an error (then
-  paste nothing), and name the save path `<spec-stem>.series-premortem.md` in the dispatch, since
-  the pass's first line must carry it. Save its returned output verbatim with
-  `keel save-premortem <spec> <source> --as <spec-stem>.series-premortem.md` and record
-  `Series reviewer:`, `Series verdict:` and `Series artifact:` under `### Series review` in the
-  certification block. Before that pass, run
-  the series' blocking checks once on the base (`convoy_gate`, or the project's gate commands run
-  there), save the run beside the spec as a repo-relative file (`<spec-stem>.base-gate.md`, a copy
-  of the gate's output, never an absolute path outside the repository) and record it as
-  `- **Base gate run:** <path>`: the record gives each check's name, exit code and reason, a usage
-  error or missing command is a finding, and each check of new behaviour is shown red on the base.
-  `keel decompose-check <spec>` passes only once the review and the run are recorded (D1-D3).
-- **Route & Budget.** Fill the `[budget]` block in `series-toml-skeleton.md`;
-  the drift gate watches the wave.
-- **Implement → Gate → Review → DoD gate.** Merge only when
-  `definition-of-done.md` is fully checked (deterministic gates + blocking review). At series
-  close, on the last PR, its per-section gate asks for one run of every blocking check on the commit
-  that merges.
-- **Reflect.** Run `reflection-triage.md` — sweep the sink's open rows, then promote
-  recurring traps to a checklist item, a guardrail, or a spec-template/DoR change, and
-  **land** each per the template's landing rule (apply in-context, or hand off to the
-  method's feedback intake when you ran from the installed plugin). The series is not
-  done reflecting until every promotion has landed.
+A design, experiment or triage round runs a **subset** of the phases: name the skipped ones. A
+measurement spec has its own validity bar, in `pre-mortem-profiles.md`.
 
-## Not every round runs all 8 phases
-
-A design, experiment, or triage round maps to a **subset** of the phases, named explicitly — e.g. an
-experiment round runs Decide + Specify (with the measurement validity bar as its DoR) and skips
-Decompose / Implement / Gate. Name the skipped phases; don't fake them. A **measurement / experiment
-spec** is a recognized artifact with its own validity bar — the eval/experiment DoR items
-(`definition-of-ready.md`): estimand + unit of analysis, reps / power & the minimum effect worth
-detecting, blinding + held-constant factors, a correctness oracle distinct from "ran green", and a
-pre-registered analysis plan.
-
-## Source-of-truth boundary
-
-Orchestration mechanics (`series.toml` schema, hooks, model tiers) belong to
-the series orchestrator (e.g. convoy, when installed) — link to its docs,
-don't restate them here. This skill and the templates are the method layer;
-the orchestrator is the orchestration layer. Without one, the series tables
-still work as manual checklists.
-
----
-*Deploy: this skill lives in `skills/apply-method/` within the keel plugin. It is
-active whenever the keel plugin is installed in Claude Code.*
+Orchestration mechanics (`series.toml`, hooks, model tiers) belong to the series orchestrator (e.g.
+convoy); without one, the tables work as manual checklists.

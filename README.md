@@ -14,9 +14,13 @@ wager, designed to and so far observed to, never measured to beat a disciplined 
 (see [`docs/evidence.md`](docs/evidence.md)).
 
 keel ships that method two ways: a **Claude Code plugin** (the `apply-method` and `work-register`
-skills, the `pre-mortem-review` subagent, a `/keel-check-ready` command for a person to run the
-gate, and the template kit — see [`docs/plugin-reference.md`](docs/plugin-reference.md)) and a
-**`keel` CLI** (the deterministic gates — see [`docs/cli-reference.md`](docs/cli-reference.md)).
+skills, the `pre-mortem-review` and `design-reader` subagents, a `/keel-check-ready` command for a
+person to run the gate, a session-start hook, and the template kit with its design page — see
+[`docs/plugin-reference.md`](docs/plugin-reference.md)) and a **`keel` CLI** (the deterministic
+gates — see [`docs/cli-reference.md`](docs/cli-reference.md)).
+
+The session-start hook adds three sentences, meant for main sessions, on when to start with
+`apply-method`. It needs `uv`, and `KEEL_SESSION_START=0` turns it off.
 
 ## Install
 
@@ -35,12 +39,15 @@ uvx --from git+https://github.com/grimaldost/keel keel --help
 
 ## Quickstart
 
-- `keel init ./my-kit` — drop the template kit (DoR, DoD, checklists, spec/ADR templates) into a project.
+- `keel init ./my-kit` — drop the template kit (the design page, spec/ADR templates, DoR, DoD, checklists) into a project.
+- `keel check-design page.md` — start at the design: one page, written from `design-page.md` and read by a fresh reader, before any spec or code. The check says whether the owner has a question to answer.
 - `keel check-ready spec.md` — Definition-of-Ready gate: spec well-formedness + a recorded blind pre-mortem.
 - `keel decompose-check spec.md` — Decompose exit gate: a review of the generated series is recorded before anything runs it.
-- In Claude Code, ask to apply the method here: the `apply-method` skill loads, and plan mode
-  shows the phases before anything is edited. The blind pre-mortem is the bundled subagent,
-  `@agent-keel:pre-mortem-review <spec>`.
+- In Claude Code, ask for the change you want: the `apply-method` skill is for work that leaves a
+  choice open or needs more than one pull request, whether or not you name the method. Saying
+  "apply my method" loads it too, and plan mode shows the phases before anything is edited.
+  The reader of the page and the blind pre-mortem are bundled subagents,
+  `@agent-keel:design-reader <page>` and `@agent-keel:pre-mortem-review <spec>`.
 
 The full first loop, with the exact commands in order:
 [`docs/getting-started.md`](docs/getting-started.md).

@@ -214,7 +214,7 @@ regardless, and each declaration is content the pre-mortem can challenge — not
 
 | Phase | Artifact | Entry gate (Ready) | Exit gate (Done) |
 |---|---|---|---|
-| 1 Decide | Numbered ADR | A choice with non-obvious trade-offs is identified | ADR written, numbered, Accepted; alternatives + decision + consequences recorded |
+| 1 Decide | The design page; a numbered ADR where the trade-offs are not obvious | The size of the work asks for a page (§6) | `keel check-design` passes and does not say `owner: yes`; an ADR is numbered, Accepted, and records alternatives, decision and consequences |
 | 2 Specify | Committed spec w/ numbered sections + concept DAG | Relevant ADRs exist; scope bounded | Every concept maps to a module; every invariant touched is named; sections numbered so commits can cite them |
 | 3 Decompose | Wave/PR DAG (`series.toml`) | Spec sections stable | Each PR cites exactly one section; one concern per PR; deps expressed as a DAG; **and a fresh non-author reviewer has certified the generated series against the spec** — the SERIES pass, recorded in the spec's certification block and gated by `keel decompose-check` |
 | 4 Route & Budget | Per-PR complexity score → model tier; wave cost estimate | PR prompts precise enough to score | Each PR has a tier; wave has an estimated cost vs all-Opus baseline |
@@ -232,7 +232,7 @@ links (this doc lives in a different repo).
 
 | Phase | System | `acme-ledger` reference |
 |---|---|---|
-| Decide | ADR log | `docs/adr/` |
+| Decide | the design page + its check (`keel check-design`); ADR log | `docs/design/<date>-<name>.md`; `docs/adr/` |
 | Specify | Spec + prompt template | committed spec + `docs/llm/TASK_PROMPT_TEMPLATE.md` |
 | Decompose | orchestrated series (e.g. convoy) + the series review (`keel decompose-check`) | `docs/llm/PR_ORCHESTRATION.md`, `pr-series/`, `series.toml` |
 | Route & Budget | capacity-dispatch policy | bound in `method-bindings.md` — otherwise the orchestrator's default tier |
@@ -267,21 +267,24 @@ to manual checklists at that scope, never to a broken one.
 ## 6. When to use it (and when not to)
 
 The method is bought with cost and structure — multiple agents, gates, reviews,
-salvage rounds. The trigger is **blast radius, not PR count**: a 4-PR wave on a
-kernel imported by 142 modules earned the full ceremony (field evidence in the
-feedback intake), while a 200-line script does not. Apply
-the method when **any** of these hold — each checkable before you start:
+salvage rounds — so the size of the work decides how much of it applies:
 
-- it spans **≥ 5 PRs / units of work**; or
-- it touches a **chokepoint imported by ≥ ~50 modules** (a high-blast-radius dependency); or
-- it is **additive-only on a shared contract** with many consumers (a public API, a schema,
-  a redaction rule); or
-- it **crosses a layer or module boundary**; or
-- the corpus will be **maintained beyond ~1 quarter**.
+| The work | What it gets |
+|---|---|
+| A question, a fix whose answer is already known, a throwaway script | nothing: do it |
+| One pull request that leaves a choice open or changes what someone sees or uses today | the design page and its reader, then the code |
+| Two or more pull requests; a shared format or contract with other consumers; a chokepoint imported by about 50 modules or more | the page and its reader, an ADR where the trade-offs are not obvious, the spec and its pre-mortem, the series review |
 
-Otherwise it is pure overhead — a throwaway script or a single short artifact below the
-coordination threshold. (This doc was written inline by one writer.) The method applies its
-own scope discipline to itself.
+A project that wants other sizes says so in its bindings.
+
+An approved design skips the page and takes the row's next step: for the last row, the spec and
+its pre-mortem. A page is approved when `keel check-design` prints `owner: answered` or
+`owner: no`; a design agreed without a page, when the owner said so. A task whose brief or spec
+settles the design follows it.
+
+The number of pull requests is not the whole of a size: a wave of 4 PRs on a kernel imported by
+142 modules earned the full ceremony (field evidence in the feedback intake). For the first row
+the method is pure overhead: it applies its own scope discipline to itself.
 
 ## 7. Portability checklist
 

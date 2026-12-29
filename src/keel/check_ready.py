@@ -14,6 +14,7 @@ import subprocess
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import takewhile
 from pathlib import Path
 
 from keel.errors import format_error
@@ -404,6 +405,7 @@ def _candidate_counts(
     cert: str | None,
     structure_only: bool,
     requirement_ids: int,
+    design_candidates: int,
     base_candidates: int,
     offline_candidates: int,
     sibling_candidates: int,
@@ -446,6 +448,7 @@ def _candidate_counts(
         'A11': ranges,
         'A12': ledger_rows,
         'A13': requirement_ids,
+        'A15': design_candidates,
         'R1': int(cert is not None),
         'B1': 0 if structure_only else 1,
         'B2': certified,
@@ -486,7 +489,7 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
 
     A pass means the spec is structurally well-formed AND carries a recorded blind
     pre-mortem certification (ADR-0002); it never passes on structure alone. With
-    ``structure_only`` set, only Part A (A1-A12) runs - the author-loop mode that
+    ``structure_only`` set, only Part A runs - the author-loop mode that
     suppresses the expected B1 PENDING before a pre-mortem is recorded.
     """
     raw = _read_spec_text(spec_path, purpose='check-ready')
@@ -543,6 +546,13 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
     # project) apart from `clean` (a register, and every order accounted for).
     requirement_ids = _declared_requirement_ids(header, spec_path)
     violations += _check_requirements_ledger(header, sections, section_ids, spec_path)
+    design, unread_design = _named_design(header)
+    if design:
+        design_violations, design_warnings = _check_design_page(design, spec_path)
+        violations += design_violations
+        warnings += design_warnings
+    elif unread_design:
+        warnings.append(Warning('A15', _UNREAD_DESIGN))
     cert = _find_section(sections, 'pre-mortem', 'certification')
     # W10 (Part B) asks git only where a commit is recorded and a repository holds the spec.
     base_commit = '' if structure_only else _recorded_base(cert)
@@ -590,6 +600,7 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
 
     candidates = _candidate_counts(
         requirement_ids=requirement_ids,
+        design_candidates=int(bool(design) or unread_design),
         base_candidates=int(base_repository is not None),
         offline_candidates=int(offline_count is not None),
         sibling_candidates=siblings.candidates,
@@ -819,9 +830,9 @@ class _Siblings:
     """Where a `../` path that failed from a linked worktree's toplevel is retried (W12, SW51a).
 
     One per run, shared by the four resolutions W12 reaches: A5's concept rows and the anchor
-    resolution of A6, A11 and A12. B2, D2, A9, A13 and W11 keep the toplevel. `candidates` counts
-    the `../` paths that failed from a linked worktree's toplevel, the shape W12 reads; each one
-    the main worktree resolves adds a warning naming the path and that base.
+    resolution of A6, A11 and A12. B2, D2, A9, A13, A15 and W11 keep the toplevel. `candidates`
+    counts the `../` paths that failed from a linked worktree's toplevel, the shape W12 reads; each
+    one the main worktree resolves adds a warning naming the path and that base.
     """
 
     toplevel: Path
@@ -2241,6 +2252,84 @@ def _check_disposition(
         for ref in refs
         if ref not in numbered
     ]
+
+
+# A path that ends in `.md`, and what may point inside the page: `#heading`, `:12` or `:12-20`.
+_PAGE_PATH_RE = re.compile(r'(.*\.md)(?:#.*|:\d+(?:-\d+)?)?', re.IGNORECASE)
+_UNREAD_DESIGN = (
+    'WARN: the `Design:` field holds a `.md` path and no page was read from it: write the path '
+    'first, bare, or in backticks when it has a space, as in `docs/design/orders.md`, or write '
+    '`none`.'
+)
+
+
+def _design_field(header: str) -> str:
+    """The value of the `Design:` field, with the indented lines right below that open no item."""
+    lines = header.splitlines()
+    at = next((i for i, line in enumerate(lines) if _field_lines(line, 'design')), len(lines))
+    below = takewhile(re.compile(r'\s+(?!(?:[-*+]|\d+[.)])\s)\S').match, lines[at + 1 :])
+    return ' '.join([_field(header, 'design'), *map(str.strip, below)]).strip()
+
+
+def _named_design(header: str) -> tuple[str, bool]:
+    """The design page the header names, or '', and whether its field holds a path not read.
+
+    The path is the first word of the value, or the whole code span that the value begins with. A
+    value that begins with `none` or a web address names no page, whatever follows; any other value
+    with `.md` in it may be a path in a form that this does not read, and gets a warning. So does
+    the menu of the template, `none | <path>`, with a path written in it and `none` still there.
+    """
+    value = _design_field(header)
+    has_path = re.search(r'\.md(?![^\W_])', value, re.IGNORECASE) is not None
+    first, *rest = re.split(r'(?=[\s|])', re.sub(r'[`*]', '', value).strip(), maxsplit=1)
+    if first.rstrip('.,;:').lower() == 'none':
+        return '', has_path and re.match(r'\s*\|(?!\s*<)', ''.join(rest)) is not None
+    if '://' in first:
+        return '', False
+    span = _INLINE_SPAN_RE.match(value)
+    path = span.group(2).strip() if span is not None else first
+    if (match := _PAGE_PATH_RE.fullmatch(path.rstrip('.,;:'))) is not None:
+        return match.group(1), False
+    return '', has_path
+
+
+def _check_design_page(declared: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:
+    """A15: the design page a spec names passes its own checks and does not wait for the owner.
+
+    The path is read from the root of the repository, as a register's is. Each violation of the
+    page is one of A15 with the page's own id in the text; the page's length is not reported here.
+    """
+    from keel.design_page import check_design, describe  # which reads with this module's parsers
+
+    path = _resolve_base(spec_path) / declared
+    how = 'The spec names this file in its `Design:` field, and `none` there turns the check off.'
+    try:
+        page = check_design(path)
+    except OSError as exc:
+        cause = exc.__cause__ or exc
+        reason = getattr(cause, 'strerror', None) or cause
+        return [
+            Violation(
+                declared,
+                f'this design page cannot be read at {path} ({reason}): give the path of a file of '
+                f'UTF-8 text, from the root of the repository. {how}',
+                'A15',
+            )
+        ], []
+    found = [describe(violation) for violation in page.violations]
+    if found:
+        found[-1] = f'{found[-1]} {how}'
+    elif page.unanswered:
+        found = [
+            f'the design waits for the owner, with {len(page.unanswered)} answer(s) missing: '
+            f'`keel check-design {shlex.quote(declared)}` lists them. Write each one under '
+            '"Answers", with its date.'
+        ]
+    warnings = [
+        Warning('A15', f'WARN: {declared}: {warning.message.removeprefix("WARN: ")}')
+        for warning in page.warnings
+    ]
+    return [Violation(declared, message, 'A15') for message in found], warnings
 
 
 _SOLO_SECTION_RE = re.compile(r'^\*{0,2}(§\d+)\*{0,2}$')

@@ -4,6 +4,7 @@ The portable kit (`src/keel/templates/`, emitted by `keel init`):
 
 | Template | Purpose |
 |---|---|
+| `design-page.md` | The one-page design, written before anyone specifies or builds: the problem, the parts and who writes what each one reads, what changes or goes away, what else is the owner's, the options and how the result will be known (ADR-0022). The plugin's `design-reader` agent reads it, and `keel check-design` checks its form. |
 | `adr-template.md` | One numbered decision; names the invariant it creates. |
 | `spec-template.md` | DoR-ready-by-construction spec (Non-goals, Invariants touched, concept→module map, PR↔section manifest). |
 | `definition-of-ready.md` | Exit gate of Specify: Part A (deterministic) + Part B (certified by a non-author reviewer). |
