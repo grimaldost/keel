@@ -404,7 +404,7 @@ to*. The observational ledger (per wave: failure modes predicted → materialize
 in the maintainer-local field corpus.
 
 **Reopening path (named, unscheduled — not a deferral):** a coordination-scale fathom bank — ≥8 matched
-task pairs above the doctrine §6 blast-radius trigger (≈80–100 trials), the keel arm mounted as a plugin,
+task pairs, each of five or more pull requests (≈80–100 trials), the keel arm mounted as a plugin,
 blind verifier-first scoring, an estimated $150–400 token-priced matrix on top of an 8–12-unit authoring
 series (priced design: maintainer-local, 2026-07). No date is attached and no run is owed; the comparative
 claim stays retired unless that run happens and favours the method, and this document records the outcome

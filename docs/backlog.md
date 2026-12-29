@@ -1089,6 +1089,8 @@ recorded here explicitly. `[triage]`
   ones never fire, and both are failures; the suite's explicit negative space is a genuine strength
   and it is testable. `apply-method` is the only routing surface keel owns, and its negative space
   ("Do NOT use for one-off scripts… below the coordination threshold") has never been measured.
+- **Since then:** the description quoted here was replaced under ADR-0022. The new one is to be
+  measured, before and after the change, on requests that name no method, in the release that ships it.
 - **Change:** a trigger dataset with a sealed holdout, scored for recall on prompts that should
   route into the method and specificity on near-misses that should not. Small, and it is the one
   measurement that says whether the router works at all.
@@ -1359,6 +1361,16 @@ recorded here explicitly. `[triage]`
   repeated text refused only when the hash of the page is the same.
 - **Status:** open
 - **Effort:** S · **Source:** a reader of the check before 0.30.0
+
+### KEEL-B69 — The bindings sheet has no place for other sizes
+
+- **Cause / evidence:** the doctrine (§6) and the `apply-method` skill tell a project that wants other
+  sizes to say so in its bindings. `method-bindings.md` has no row for it, and `keel bind-check` says
+  nothing of a section made up for it.
+- **Change:** an optional row **Sizes** in both sheets, with one example, such as the full method from
+  five pull requests.
+- **Status:** open
+- **Effort:** S · **Source:** a reader of the published texts before 0.30.0
 
 ## Retire / fold candidates
 

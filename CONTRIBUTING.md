@@ -75,7 +75,7 @@ on 2026-10-19, once linted a spec for exactly that over-claim):
 
 ## Body budgets
 
-Five budgets cover the four shipped bodies that are dispatched or read **in full** every time they are used, and each has
+Six budgets cover five shipped bodies that are dispatched or read **in full** every time they are used, and each has
 only ever grown — one clause per finding. Each now carries a number, enforced by
 `tests/test_body_budgets.py`:
 
@@ -86,14 +86,19 @@ only ever grown — one clause per finding. Each now carries a number, enforced 
 | The bundled agent wrapper (`agents/pre-mortem-review.md`) | 550 | identity + dispatch + output contract only (ADR-0017); the directives live in the template |
 | The Definition-of-Ready sheet's PROSE (`src/keel/templates/definition-of-ready.md` minus its fenced reference block) | 950 | read end-to-end at adoption and by every reviewer. Set at the measured size |
 | Each entry of that sheet's reference block, per check | 61 | the block's length is a function of the CHECK CATALOGUE, not of prose discipline — a test makes a new letter mandatory there — so capping the sheet as one body made every check the gate gains cost prose budget forever. Capped per line instead, at the measured maximum: the catalogue grows only when paid for (Gate health 3b), and a line may not sprawl |
+| The method playbook (`skills/apply-method/SKILL.md`), front matter included | 1,227 | read whole by every session that designs a change or runs the method. Set at the size it had before the design steps came in, so that they displaced text |
+
+One more body has a cap outside this table: the design reader (`agents/design-reader.md`), 450 words
+of directives, in `tests/test_design_reader.py`. Its text was measured, so that test also pins the
+file's hash: it changes only with a new measurement.
 
 The DoR caps are deliberately set where the body actually is, not where it should end up: the
 remaining candidates (Part-B prose beyond the reference block, the certification framing, the
 operator close) are held behind a measurement that has not run, and a cap chosen to force an
 unlicensed cut would be a verdict dressed as a budget. The split into prose-and-block is a
-re-aim, not a raise: the sheet measures 948 prose words and 698 block words today, and the
-block half is now bounded per entry rather than in total, because a lookup table whose length
-the check catalogue determines cannot also be a prose budget without one of the two winning.
+re-aim, not a raise: the block half is bounded per entry rather than in total, because a lookup
+table whose length the check catalogue determines cannot also be a prose budget without one of the
+two winning.
 
 The rule the caps enforce: **a promotion that adds prose to one of these bodies names the one it
 displaces or merges into**, in the CHANGELOG entry that ships it. That rule was already stated and
@@ -223,7 +228,7 @@ is not:
 | No home-directory path lands in a tracked file | enforced | railform's `railform-private-refs` hook through `.githooks/pre-commit`, once the clone is armed, and the `checks` job in CI |
 | Private names do not land in a tracked file | absent | not a project gate here: that check takes an environment's egress hook, which railform does not ship |
 | The hook wrappers match what `railform adopt` renders, and the adopted parts have not drifted | enforced | railform's `railform-hooks-check` hook through `.githooks/pre-commit`, once the clone is armed, and the `hooks` job in CI |
-| The four capped bodies stay within budget | enforced | `tests/test_body_budgets.py` |
+| The five capped bodies stay within budget | enforced | `tests/test_body_budgets.py` |
 | A shipped-kit change carries a CHANGELOG entry, a release heading moves the version forward, and a contract-surface change wants the `(consumer-affecting)` marker (advisory) | enforced; the marker is advisory | railform's changelog gate, the `changelog` job of the `railform` job in CI, on every PR (rows in `railform.toml`) |
 | The eight version sites agree | enforced | `railform version-sites`, in the `checks` job on every leg; `tests/test_plugin_manifest.py` checks that the two structured patterns read the field their parser reads |
 | A release tag is annotated and sits on its release PR's merge commit (from v0.22.0) | enforced | railform's release check, through `.github/workflows/railform-tag-watch.yml` on a tag push and daily |

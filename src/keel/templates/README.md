@@ -31,11 +31,12 @@ The method (§7) needs five slots filled in any project. Each maps to a template
 
 ## Using the kit in a new project
 
-1. Copy `adr-template.md`, `spec-template.md`, the two gate checklists, and
-   `review-checklist.md` into the project's docs.
+1. Copy `design-page.md`, `adr-template.md`, `spec-template.md`, the two gate
+   checklists, and `review-checklist.md` into the project's docs.
 2. Fill `method-bindings.md` — bind each slot to a concrete mechanism (CI command,
    script, agent).
-3. Wire the gates: DoR before decomposition, DoD before merge.
+3. Wire the gates: the design page before the spec, DoR before decomposition, DoD
+   before merge.
 4. The `apply-method` skill (in the keel plugin) walks an agent through this.
 
 Source of truth for orchestration (`series.toml`, hooks, model tiers) stays with
