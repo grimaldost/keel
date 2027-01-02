@@ -19,8 +19,8 @@ run `uvx --from ${CLAUDE_PLUGIN_ROOT} keel` in its place.
 | Two or more pull requests; a shared format or contract with other consumers; a chokepoint imported by about 50 modules or more | the page and its reader, an ADR where the trade-offs are not obvious, the spec and its pre-mortem, the series review |
 
 The first row wins over the others and takes what fits none; between the last two, the larger wins. One
-pull request in the last row is `Kind: single-change`, with no series review. A project's bindings may
-set other sizes.
+pull request in the last row is `Kind: single-change`, with no series review. A project's bindings (**Sizes**)
+may set others.
 
 An approved design skips the page and takes the row's next step. A page is approved when
 `keel check-design` prints `owner: answered` or `owner: no`; a design agreed without a page, when the
