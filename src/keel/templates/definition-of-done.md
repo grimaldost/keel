@@ -17,7 +17,9 @@ observes, and nothing constrained what a gate must observe.
 - [ ] Every durable artifact the spec / its ADRs reference is **tracked in version control** —
       `git ls-files --error-unmatch <path>` succeeds for each referenced path. A file can exist
       on disk and pass every content gate while a stray `.gitignore` rule silently drops it from
-      the merge; no content check sees tracking. (A project MAY harden this into a guardrail
+      the merge; no content check sees tracking. Where "Place:" in `design-page.md` keeps
+      working documents out of git, a file of that folder may cite another one there, and a tracked
+      document names the folder only in the line that says where they stay. (A project MAY harden this into a guardrail
       script; this line is the project-agnostic floor. A design-only round that names the DoD
       phase skipped defers this predicate to the next execution round's gate.)
 - [ ] **A red companion is a committed artifact the gate executes** — not a transcript in a notes

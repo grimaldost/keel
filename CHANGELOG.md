@@ -7,6 +7,21 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 
 ## [Unreleased]
 
+### Added
+
+- **A row for other sizes in the bindings sheet** (KEEL-B69). The doctrine and the `apply-method`
+  skill send a project that wants other sizes to its bindings, and the sheet had no place for them.
+  The row **Sizes** is optional and comes filled with the table as it is: `keel bind-check` passes a
+  sheet that leaves it so, and one from before the row. The skill names the row before its table of
+  sizes, where a session picks one.
+- **Where the page, the spec and their reviews stay when a project's documents may name no other
+  tool.** They name keel word for word, and no text said what to do. "Place:" in `design-page.md` now
+  does: the line of the project's instructions, else a question to its owner; a local folder that git
+  ignores, `docs/design-local/` when the project has none, checked in each tree before a file goes
+  there; a copy before a worktree goes; and what the repository gets instead. Both spec templates and
+  the bindings sheet point to it, and the Definition of Done lets the files of that folder cite one
+  another.
+
 ### Changed
 
 - **An `Option` answer that names no option is shown the names** (KEEL-B67). The P5 of
