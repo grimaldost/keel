@@ -11,8 +11,8 @@ console-script executable.
 | `keel spec-hash <spec>` | Print the canonical certification hash (the spec minus its certification section and its header `Status:` line — an `## Amendment` section is NOT removed, so an amendment still moves the hash; `spec-template.md` holds the amendment's form, at the end of its certification section; B2 recomputes without it to tell an addition from an edit, W7; when the body did change and an `## Amendment`, or the latest `### Amendment review` subsection of the certification, carries a `- **Edits sections:** §N, …` line, W5 names that declared edit, and says it is recorded, not verified) — what a saved pre-mortem artifact records as `Spec-hash:` (B2) | 0 ok, 2 not-runnable | **real** |
 | `keel check-anchors <spec>...` | Report each spec's stale anchors, read-only, for a project's CI to bind. It prints each A6, A11, A12, W3, W6 and W12 finding of `keel check-ready --structure-only` on the same spec, taken from that gate's own run, so the masking of fenced examples, the fold ledger and waived anchors, and the resolution of `../` siblings from a linked worktree (W12), are the same; it reports no R1 or other finding that is not an anchor's. An error prints as `<spec>: <check> <coordinate>: <message>` and a warning (W3, W6, W12) as `<spec>: <check>: <message>`, its coordinate inside the message. A spec with none prints `<spec>: no anchor findings`, and the last line counts them as `keel <version> — N of M specs read, K anchor findings`, with `, U unreadable` appended when a spec could not be read. It does not run B1, so an uncertified spec reads like a certified one, and it writes no gate-ledger line. Every spec is read even when an earlier one cannot be. Bind it in CI to see anchors rot; bind `keel check-ready` on changed specs to block on them | 0 every spec read, findings or not; 2 a spec was not found or is not UTF-8 text | **real** |
 | `keel save-premortem <spec> <source> --as <path>` | Save a pre-mortem pass as B2's artifact: writes `<path>` as `Spec-hash: <keel spec-hash of spec>`, one blank line, then the pass byte for byte with CRLF turned to LF and nothing else changed. `<source>` is a subagent transcript (a `.jsonl` file, whose pass is the `message` of the input of its last `SubagentHandback` tool_use block), a file holding the returned message, or `-` for stdin; prefer the transcript or a file, since a Windows PowerShell pipe re-encodes stdin unless `$OutputEncoding` is UTF-8. The source is read as bytes and decoded as UTF-8, and the file is written as UTF-8 with LF. A `<path>` with no folder part names a file beside the spec; one with a folder part, `./<name>` included, resolves from the current folder. Every message that names the target gives its absolute path. It refuses, writing nothing, when `<path>` exists, when the pass's first line does not contain `<path>`'s file name (the save path the pass names, SW12), or when a transcript holds no `SubagentHandback` | 0 saved, 1 refused, 2 not-runnable (an unreadable spec or source, a source that is not UTF-8) | **real** |
-| `keel save-reading <page> <source>` | Save a design reader's report beside its page, as `<page-stem>.reading.md` for the first reading and `<page-stem>.reading-r<N>.md` for reading N. The number is one more than the highest one saved, up to 999. The file is `Parts-hash: <sha256>` and `Answers: <sha256>`, the page's two hashes ("The design page", below), one blank line, then the report verbatim with CRLF turned to LF. `<source>` is a subagent transcript (`.jsonl`), a file holding the returned message, or `-` for stdin, read as `keel save-premortem` reads it. Refused, with nothing written: a report whose last non-empty line is not `DESIGN-READING: <n> findings` (or `1 finding`), whose count is not that of its numbered findings (the lines that begin with `R1. `, `R2. `, each number once), whose text is already saved under the page's two hashes as they are now, or in a file that has lost its hashes, or that cannot be written as UTF-8; a page that lacks a table or a list that the hash covers; and a page whose "Reading" already has a row with the number the report would get | 0 saved, 1 refused, 2 the page or the source cannot be read, or the file cannot be written | **real** |
-| `keel check-design <page>` | Check the form of a design page against P1-P6, together with its saved readings. Prints one line per violation (the id, the place, what to do), then `words: <n>` and any `WARN:` line; on a page that passes, the last lines say whether the owner is needed. What each rule asserts is in "The design page", below | 0 the page passes, 1 violations, 2 the page cannot be read | **real** |
+| `keel save-reading <page> <source>` | Save a design reader's report beside its page, as `<page-stem>.reading.md` for the first reading and `<page-stem>.reading-r<N>.md` for reading N. The number is one more than the highest one saved, up to 999. The file is `Parts-hash: <sha256>`, `Answers: <sha256>` and `Page-hash: <sha256>`, the page's three hashes ("The design page", below), one blank line, then the report verbatim with CRLF turned to LF. `<source>` is a subagent transcript (`.jsonl`), a file holding the returned message, or `-` for stdin, read as `keel save-premortem` reads it. Refused, with nothing written: a report whose last non-empty line is not `DESIGN-READING: <n> findings` (or `1 finding`), whose count is not that of its numbered findings (the lines that begin with `R1. `, `R2. `, each number once), whose text is already saved under the page's hashes as they are now (the first two, for a reading saved without `Page-hash:`), or in a file that has lost its hashes, or that cannot be written as UTF-8; a page that lacks a table or a list that the hash covers; and a page whose "Reading" already has a row with the number the report would get | 0 saved, 1 refused, 2 the page or the source cannot be read, or the file cannot be written | **real** |
+| `keel check-design <page>` | Check the form of a design page against P1-P6, together with its saved readings. Prints one line per violation (the id, the place, what to do), then `words: <n>` and any `WARN:` line; on a page that passes, then a `note:` line when the text changed after the latest reading, the filled rows of "Answers", and last the lines that say whether the owner is needed. What each rule asserts is in "The design page", below | 0 the page passes, 1 violations, 2 the page cannot be read | **real** |
 | `keel re-anchor <spec> [--check] [--body] [--by-content <git-ref>]` | Repoint drifted anchors from the snippets that identify them. The fold ledger by default — it sits inside the span `spec-hash` removes, so the repair cannot invalidate the certification it serves; a line counts as ledger only when the file's own text and the text with fences masked both say so, and it is visible in the latter, and a row skipped for that reason is not reported (KEEL-B64); `--body` also rewrites prose anchors and says that the hash moves, and is refused on a spec that carries a recorded certification (CERTIFIED or CONDITIONAL-CERTIFY), read on the file's own text or with fences masked (both can miss it: KEEL-B64): drift after certification goes through an `## Amendment`. A weak snippet off its claimed line, a range anchor, or a snippet on no line is reported and left alone. `--by-content <git-ref>` repairs from the tree instead of the snippet: it reads the line each anchor cited AS OF that ref and repoints to where that content sits now, so the snippet-less (and unbackticked) row the template emits is repairable, and a range moves both ends. A line inside a hunk changed or deleted since the ref is reported, never guessed at, and so is a run that cannot read the ref at all: outside a git repository, with a ref that names no commit, or with no runnable git, each row says which | 0 ok, 2 refused or not runnable | **real** |
 | `keel new-spec <target> [--force]` | Stamp `spec-template.md` to a new spec path (the author on-ramp) | 0 ok, 2 exists | **real** |
 | `keel gate-health [--since] [--repo]` | Read back the local hit-rate ledger: per check, applicable runs / candidates, distinct revisions and repos with an opportunity / distinct revisions it fired on / causes / fire rate (revisions fired on over revisions with an opportunity), split by author-loop vs full-gate runs. Rows keel's own test suite wrote are left out and counted | 0 | **real** |
@@ -98,9 +98,23 @@ How a page is read:
   code gives none, nor does one inside a web address.
 - HTML comments are not read: a section that holds only a comment is empty. Text in a code block
   fills a section, and no heading, table or mark is read from it. In a list item, a block stands as
-  far in as the item's text, or up to three columns more, and ends with the item.
-- In "Reading", the cell "Finding" holds the finding's number alone, `R1`. `folded` needs no
-  reason; `refused:` needs one, of any length.
+  far in as the item's text, or up to three columns more, and ends with the item. A block that
+  nothing closes hides what is below it. When that is a heading of the template that stands nowhere
+  else, one P1 names the line on which the block opens, and the heading is not reported as missing;
+  when it is not, a `WARN:` line names it.
+- Two contradictions give a `WARN:` line: `Nothing in use changes.` under a table that has rows, and
+  a cell of the last column of the parts table, or of "Does the replacement work today?", that says
+  both `yes` and `no`. That is a cell that begins with one of the two, joined by `and`, `or` or `/`
+  to the other, and ends there or goes on with punctuation: `yes, no change needed` is not one.
+- GitHub shows two things in another way than they are read here, in the tables of the six sections
+  and of the two lists, and each gives a `WARN:` line: a table whose line of dashes does not have
+  the header's count of cells is no table there, and a pipe in a comment ends the cell unless it is
+  written `\|`.
+- In "Reading", the cell "Finding" holds the finding's number alone, `R1`. `folded` needs no reason;
+  `refused:` needs one, of any length. A `WARN:` line names the findings of the latest reading that
+  are `folded` on a page whose text is as that reader read it: make the change, or write `refused:`
+  and the reason. When the change was made in another file, name its path in "What was done": a path
+  in one of those rows silences the warning.
 - What is missing is one violation, of the rule that owns it. A missing or empty section is P1, and
   the rule that reads it stays silent; a table with another header is its own rule's (P5 for
   "Answers"). A missing table leaves the page with no hash, and P6 says nothing of that. A list
@@ -110,9 +124,8 @@ How a page is read:
 
 What it does not see: a loss written as prose, in code, or in a table of another form outside the
 six sections. That is for the reader and the owner to see. The path after `Current version read:` is
-a proof of form: the check does not open it. Nor does it see what an answer says; a finding marked
-`folded` with nothing changed; or, after the reading, a change to the steps, to the number that
-accepts the result, or to what an option gains and loses.
+a proof of form: the check does not open it. Nor does it judge what an answer says, which it only
+shows; or whether what changed after the reading is what a finding marked `folded` asked for.
 
 **The hash** covers the rows of the parts table, of "What changes or goes away" and of "What else is
 the owner's", the two lists under the parts table, and the name of the recommended option. A list
@@ -121,14 +134,26 @@ tables. A change to any of this after the only reading is a P6: send the page to
 When two readings or more are saved it is a `WARN:` line instead, to put in the message to the owner
 or in the session's report, unless an answer was written or changed since the latest one.
 
+**The hash of the text**, `Page-hash:` in a saved reading, covers the whole page but its comments,
+"Reading" and "Answers", with each run of white space as one space. When it changed after the latest
+reading and the one above, `Parts-hash:`, did not, as after a change to the steps, to the number
+that accepts the result, or to what an option gains and loses, a page that passes gives one line:
+
+`note: the steps, the options or the measure are not as reading 1 read them; no other reading is needed.`
+
+It has the number of that reading, it is no warning, and `keel check-ready` does not pass it on. A
+reading saved before this hash existed still counts, and gives neither this line nor the warning on
+`folded`.
+
 **Saving a reading.** Save the report before you touch the page, and only then write its rows: the
 hash is that of the page as it stands at the save. The command refuses a page that already has the
 rows. An edit made before the save that wrote no row is not seen, so saving first is yours to do.
 A reading whose file is gone gives a `WARN:` line, when a higher number is saved or "Reading" has
 rows for it.
 
-**Who decides.** On a page that passes, the last lines are one of these, and the exit code is 0 for
-all three:
+**Who decides.** On a page that passes, each row of "Answers" with an answer and a date is shown, in
+order, as `answer: <question> -> <answer> (<date>)`: a no, or an option named to be refused, is for
+whoever reads it to see. The last lines are then one of these, and the exit code is 0 for all three:
 
 - `owner: yes`, then everything that is missing, one per line: each question with no answer, in the
   order of the page, and `Option` when that row has no answer, also when the questions are still open;
@@ -137,10 +162,11 @@ all three:
 
 A row of "Answers" counts when its answer is written and its date has a digit, and matches its
 question by the text, so a changed question needs a new answer. A date written without a digit gives
-a `WARN:` line. So does an answer that matches no question of the page, while one of its questions is
-still open; with none open, the row is the record of an earlier question. An `Option` answer whose
-date is empty or has no digit is still missing, and P5 does not read it. With a date that counts, P5
-refuses an answer that names no option, and lists the names.
+a `WARN:` line. So do two filled rows for the same question, or for `Option`. So does an answer that
+matches no question of the page, while one of its questions is still open; with none open, the row
+is the record of an earlier question. An `Option` answer whose date is empty or has no digit is
+still missing, and P5 does not read it. With a date that counts, P5 refuses an answer that names no
+option, and lists the names.
 
 **Length.** `words: <n>` counts the words of the page without its comments, "Reading" and "Answers".
 A word is a run of characters with no white space in it, so the marks of a table count: `|` and
@@ -156,6 +182,11 @@ passes on the page's warnings, except the one about its length. `none`, no field
 first word with `://` in it) or a value with no `.md` turns it off. Any other value with `.md` in it,
 such as a Markdown link, a path in quotes or `none | docs/design/orders.md`, gives a warning under
 A15: no page was read.
+
+A spec has one design page. Another `.md` path after it in the value gives a warning under A15 that
+names both, unless it stands in parentheses, as in `page.md (replaces old.md)`, in a comment or in a
+web address. And the first `Design:` field of the header is the one that is read, also when it
+stands in a comment: there it gives a warning, which says to take it out or to delete it.
 
 ## The gate hit-rate ledger
 

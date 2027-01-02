@@ -547,12 +547,14 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
     requirement_ids = _declared_requirement_ids(header, spec_path)
     violations += _check_requirements_ledger(header, sections, section_ids, spec_path)
     design, unread_design = _named_design(header)
+    design_warnings = _check_design_field(header, design)
     if design:
-        design_violations, design_warnings = _check_design_page(design, spec_path)
+        design_violations, page_warnings = _check_design_page(design, spec_path)
         violations += design_violations
-        warnings += design_warnings
+        design_warnings += page_warnings
     elif unread_design:
-        warnings.append(Warning('A15', _UNREAD_DESIGN))
+        design_warnings.append(Warning('A15', _UNREAD_DESIGN))
+    warnings += design_warnings
     cert = _find_section(sections, 'pre-mortem', 'certification')
     # W10 (Part B) asks git only where a commit is recorded and a repository holds the spec.
     base_commit = '' if structure_only else _recorded_base(cert)
@@ -600,7 +602,7 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
 
     candidates = _candidate_counts(
         requirement_ids=requirement_ids,
-        design_candidates=int(bool(design) or unread_design),
+        design_candidates=int(bool(design or design_warnings)),
         base_candidates=int(base_repository is not None),
         offline_candidates=int(offline_count is not None),
         sibling_candidates=siblings.candidates,
@@ -2263,10 +2265,21 @@ _UNREAD_DESIGN = (
 )
 
 
+# A `.md` path in the text after the page that is read: a code span, or a word.
+_OTHER_PAGE_RE = re.compile(
+    r'`([^`]*[^\s`]\.md)(?![^\W_])[^`]*`|([^\s,;|`*"\'<>()\[\]]+\.md)(?![^\W_])', re.IGNORECASE
+)
+
+
+def _design_line(lines: list[str]) -> int:
+    """The index of the line with the `Design:` field that is read, or the count of the lines."""
+    return next((i for i, line in enumerate(lines) if _field_lines(line, 'design')), len(lines))
+
+
 def _design_field(header: str) -> str:
     """The value of the `Design:` field, with the indented lines right below that open no item."""
     lines = header.splitlines()
-    at = next((i for i, line in enumerate(lines) if _field_lines(line, 'design')), len(lines))
+    at = _design_line(lines)
     below = takewhile(re.compile(r'\s+(?!(?:[-*+]|\d+[.)])\s)\S').match, lines[at + 1 :])
     return ' '.join([_field(header, 'design'), *map(str.strip, below)]).strip()
 
@@ -2291,6 +2304,49 @@ def _named_design(header: str) -> tuple[str, bool]:
     if (match := _PAGE_PATH_RE.fullmatch(path.rstrip('.,;:'))) is not None:
         return match.group(1), False
     return '', has_path
+
+
+def _check_design_field(header: str, page: str) -> list[Warning]:
+    """A15: a warning where a person does not see what is read from the `Design:` field.
+
+    The field is read in a comment too, and only the first path of its value is. `page` is that
+    path, or '' when the field names none.
+    """
+    from keel.design_page import _mask_comments  # which reads with this module's parsers
+
+    found: list[Warning] = []
+    lines = header.splitlines()
+    at = _design_line(lines)
+    shown = _mask_comments('\n'.join(lines)).split('\n')
+    if at < len(lines) and not _field_lines(shown[at], 'design'):
+        found.append(
+            Warning(
+                'A15',
+                f'WARN: the `Design:` field on line {at + 1} stands in a comment, and it is the '
+                'one that is read: take it out of the comment, or delete it.',
+            )
+        )
+    others = _other_pages(_mask_comments(_design_field(header)), page) if page else []
+    if others:
+        found.append(
+            Warning(
+                'A15',
+                f'WARN: the `Design:` field names {", ".join(f"`{path}`" for path in others)} too, '
+                f'and only `{page}` was read, since a spec has one design page: put the other in '
+                'parentheses, or take it out of the field.',
+            )
+        )
+    return found
+
+
+def _other_pages(value: str, page: str) -> list[str]:
+    """The `.md` paths of a value after the page that is read, outside parentheses, each once."""
+    span = _INLINE_SPAN_RE.match(value)
+    rest = value[span.end() :] if span is not None else value.partition(page)[2]
+    while (without := re.sub(r'\([^()]*(?:\)|$)', ' ', rest)) != rest:
+        rest = without
+    paths = [match.group(1) or match.group(2) for match in _OTHER_PAGE_RE.finditer(rest)]
+    return [path for path in dict.fromkeys(paths) if path != page and '://' not in path]
 
 
 def _check_design_page(declared: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:

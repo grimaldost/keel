@@ -22,7 +22,8 @@ something removed with nothing in its place is a `no`, and a replacement that la
 request as the removal is a `yes` that says so. A `no` in the last column of the parts table, or in
 "Does the replacement work today?", asks for a question and not `none:`: in the changes table in its
 own row, and for the parts table in the row "One part coming to depend on another". When nothing in
-use changes, leave that table without a row and write `Nothing in use changes.` under it.
+use changes, leave that table without a row and write `Nothing in use changes.` under it. A pipe in
+a comment ends the cell too.
 
 Options: exactly one carries `(recommended)`, the one the tables above describe, and one of the
 others is much smaller.
@@ -31,14 +32,15 @@ Reading: Run `keel check-design` until only the reading is missing, send the pag
 the `design-reader` agent, and save its report with `keel save-reading` before touching the page;
 then write the rows of "Reading", change the page and run the check again. "Reading" is the number
 of the reading, from 1; "Finding" holds the finding's number alone (`R1`); "What was done" says
-`folded`, or `refused:` and the reason. A reading may bring twelve findings: give your care to the
-first six; the others may be settled with a line each.
+`folded`, or `refused:` and the reason. A `folded` is a change to the page or, when it was made in
+another file, names that file. A reading may bring twelve findings: give your care to the first six;
+the others may be settled with a line each.
 
 Answers: filled when the owner answers. One row per question of the page, in its words, and one row
 `Option` with the choice made, whose answer begins with the option's name as its first cell has it,
 without the mark; the owner's words may follow. A choice that is not on the page is first added to
-"Options". When an answer is a no, change the page to match it: the check sees that the owner
-answered, and not what they said. When the page changed after its latest reading, there is one more
+"Options". When an answer is a no, change the page to match it: the check shows what the owner
+answered, and does not judge it. When the page changed after its latest reading, there is one more
 reading after the owner's answers.
 -->
 

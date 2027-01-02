@@ -761,7 +761,8 @@ def test_the_same_clean_report_is_a_reading_of_a_page_that_changed(desk):
 
 def test_a_change_that_the_hashes_do_not_cover_leaves_the_same_report_refused(desk):
     desk.write(UNREAD).read(0)
-    assert_refused(desk.write(replace(UNREAD, known='Another number.')), report(0))
+    noted = replace(UNREAD, known=f'{UNREAD.known}\n\n<!-- a note -->')
+    assert_refused(desk.write(noted), report(0))
 
 
 def test_a_saved_reading_without_its_hashes_still_refuses_its_text(desk):

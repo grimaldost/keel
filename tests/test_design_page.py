@@ -109,8 +109,9 @@ class Page:
         ('A checklist', 'nothing to install', 'the copy stays by hand'),
     )
     known: str = 'Ten reports built twice, before and after: no old number in the second ten.'
+    # The readings are saved of this same page, so the row says where the change was made.
     reading: Rows = (
-        ('1', 'R1', 'folded into the parts table'),
+        ('1', 'R1', 'folded, in `docs/rules.md`'),
         ('1', 'R2', 'refused: the team already has that page'),
     )
     answers: Rows = ()
@@ -1331,7 +1332,7 @@ def test_such_a_warning_leaves_who_decides_as_it_was(desk, place):
     page = replace(ASKING, answers=ANSWER_ROWS[1:])
     page = {
         'reason': cell(page, 'changes', 1, 3, 'none: nobody uses it, or do they?'),
-        'what-was-done': cell(page, 'reading', 0, 2, 'folded, is that fine?'),
+        'what-was-done': cell(page, 'reading', 0, 2, 'folded in `docs/rules.md`, is that fine?'),
         'text': replace(page, under_changes='\nIs that fine?\n'),
     }[place]
     waiting = desk.write(page).read().check()
@@ -1505,7 +1506,7 @@ def test_a_fixed_word_counts_with_the_emphasis_of_an_underscore(desk):
             (*ANSWERED.changes[0][:2], '_no_, it comes a release later', QUESTION_1),
             (*ANSWERED.changes[1][:2], '_yes_', '_none:_ nobody depends on it'),
         ),
-        reading=(('1', 'R1', '_folded_ into the parts'), ('1', 'R2', '_refused:_ it is there')),
+        reading=(('1', 'R1', '_folded_ in `docs/rules.md`'), ('1', 'R2', '_refused:_ it is there')),
         answers=(*ANSWER_ROWS[:2], ('_Option_', 'One command', DATE)),
     )
     assert_passes(desk.write(page).read().check(), 'answered')
@@ -1939,7 +1940,7 @@ def test_a_second_reading_owes_rows_of_its_own(desk):
     desk.write(SETTLED).read().read(1, 'second')
     assert_fires(desk.check(), 'P6')
     for number, passes in (('3', False), ('2', True)):
-        row = (number, 'R1', 'folded into the list of values')
+        row = (number, 'R1', 'folded, in `docs/rules.md`')
         outcome = desk.write(replace(SETTLED, reading=(*SETTLED.reading, row))).check()
         if passes:
             assert_passes(outcome, 'no')
@@ -1953,14 +1954,14 @@ def test_the_rows_of_a_first_reading_stay_owed_after_a_second(desk):
 
 
 def test_the_rows_may_come_in_any_order(desk):
-    rows = (*SETTLED.reading, ('2', 'R1', 'folded into the options'))
+    rows = (*SETTLED.reading, ('2', 'R1', 'folded, in `docs/rules.md`'))
     desk.write(SETTLED).read().read(1, 'second')
     for order in itertools.permutations(rows):
         assert_passes(desk.write(replace(SETTLED, reading=order)).check(), 'no')
 
 
 def test_twelve_findings_are_twelve_rows(desk):
-    rows = tuple(('1', f'R{number}', 'folded into the parts table') for number in range(1, 13))
+    rows = tuple(('1', f'R{number}', 'folded, in `docs/rules.md`') for number in range(1, 13))
     assert_passes(desk.write(replace(SETTLED, reading=rows)).read(12).check(), 'no')
     for dropped in (0, 9, 11):
         outcome = desk.write(replace(SETTLED, reading=without(rows, dropped))).check()
@@ -2334,7 +2335,10 @@ def test_a_pipe_inside_a_cell_does_not_split_it(desk, value):
             ANSWER_ROWS[1],
             ('Option', f'Keep {value}', '2026-03-02'),
         ),
-        reading=(('1', 'R1', f'folded: {value}'), ('1', 'R2', f'refused: {value} is in use')),
+        reading=(
+            ('1', 'R1', f'folded in `docs/rules.md`: {value}'),
+            ('1', 'R2', f'refused: {value} is in use'),
+        ),
     )
     page = cell(cell(page, 'parts', 0, 3, value), 'owners', 0, 1, f'none: {value} costs nothing')
     assert_passes(desk.write(page).read().check(), 'answered')
@@ -2345,7 +2349,10 @@ def test_accents_in_cells_are_read_and_printed(desk):
     page = replace(
         cell(ASKING, 'changes', 0, 3, question),
         answers=ANSWER_ROWS[1:],
-        reading=(('1', 'R1', 'folded: a seção mudou'), ('1', 'R2', 'refused: não há ação')),
+        reading=(
+            ('1', 'R1', 'folded: a seção mudou em `docs/regras.md`'),
+            ('1', 'R2', 'refused: não há ação'),
+        ),
     )
     page = cell(page, 'parts', 0, 1, 'lê as três páginas')
     desk.write(page).read()
@@ -2482,7 +2489,7 @@ def reading_name(number: int) -> str:
     return 'page.reading.md' if number == 1 else f'page.reading-r{number}.md'
 
 
-def test_a_reading_is_saved_verbatim_under_its_two_lines(desk):
+def test_a_reading_is_saved_verbatim_under_its_three_lines(desk):
     text = report(2, 'a seção → “três”')
     before = desk.write(SETTLED).page.read_bytes()
     outcome = desk.save(text)
@@ -2490,7 +2497,7 @@ def test_a_reading_is_saved_verbatim_under_its_two_lines(desk):
     assert set(desk.files()) == {'page.md', 'page.reading.md'}
     assert desk.page.read_bytes() == before
     assert desk.header('Parts-hash') != desk.header('Answers')
-    rest = desk.saved().split('\n', 2)[2]
+    rest = desk.saved().split('\n', 3)[3]
     assert rest.endswith(text)
     assert not rest.removesuffix(text).strip()
 
@@ -3090,11 +3097,7 @@ def reference() -> str:
         pytest.param((r'\bedit', r'\bno row\b', r'\bse(?:e|en|es)\b'), id='an-edit'),
         pytest.param((r'\bproof of form\b',), id='the-version-read'),
         pytest.param((r'\banswer says\b',), id='what-an-answer-says'),
-        pytest.param((r'`folded`', r'\bchang'), id='a-finding-folded-and-nothing-changed'),
-        pytest.param(
-            (r'\bsteps\b', r'\bnumber\b', r'\bgains\b', r'\bloses\b'),
-            id='a-change-after-the-reading',
-        ),
+        pytest.param((r'`folded`', r'\bchang'), id='what-a-finding-folded-changed'),
     ],
 )
 def test_the_reference_says_what_the_check_does_not_see(words):
