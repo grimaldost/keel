@@ -270,7 +270,10 @@ SHORTENED = 'May the old file go?'
 def test_an_answer_to_a_question_in_other_words_warns_and_names_the_row(desk):
     outcome = desk.write(cell(ANSWERED, 'answers', 0, 0, SHORTENED)).read().check()
     assert_passes(outcome, 'yes', [QUESTION_1], warns=True)
-    assert_warns_once(outcome, '"Answers", row 1', 'no question of the page', 'word for word')
+    warning = assert_warns_once(outcome, '"Answers", row 1', 'no question of the page')
+    assert 'word for word' in warning and '`Option`' in warning
+    # Followed to the letter, it would turn an old answer into one to a question that changed.
+    assert 'changed after the answer has to be asked again' in warning
 
 
 def test_each_answer_that_answers_no_question_is_a_warning(desk):
@@ -283,16 +286,17 @@ def test_each_answer_that_answers_no_question_is_a_warning(desk):
 
 
 @pytest.mark.parametrize('page', [ANSWERED, SETTLED], ids=['every-one-answered', 'no-question'])
-def test_an_answer_to_an_earlier_question_is_a_record_when_none_is_open(desk, page):
+def test_an_answer_to_an_earlier_question_is_a_record_when_nothing_is_owed(desk, page):
     rows = ((SHORTENED, 'Yes.', DATE), *page.answers)
     outcome = desk.write(replace(page, answers=rows)).read().check()
     assert_passes(outcome, 'answered' if page.answers else 'no')
 
 
-def test_an_answer_to_an_earlier_question_is_a_record_when_only_option_is_open(desk):
-    rows = ((SHORTENED, 'Yes.', DATE), *ANSWER_ROWS[:2])
-    outcome = desk.write(replace(ANSWERED, answers=rows)).read().check()
-    assert_passes(outcome, 'yes', ['Option'])
+@pytest.mark.parametrize('name', ['Options', 'Option chosen', 'Option:', 'The option', SHORTENED])
+def test_a_row_that_matches_nothing_warns_while_option_is_owed(desk, name):
+    outcome = desk.write(cell(ANSWERED, 'answers', 2, 0, name)).read().check()
+    assert_passes(outcome, 'yes', ['Option'], warns=True)
+    assert_warns_once(outcome, '"Answers", row 3', '`Option`')
 
 
 @pytest.mark.parametrize('column', [1, 2], ids=['no-answer', 'no-date'])
@@ -755,8 +759,43 @@ def test_the_same_clean_report_is_a_reading_of_a_page_that_changed(desk):
     assert desk.header('Parts-hash', 'page.reading-r2.md') == desk.header(
         'Parts-hash', 'page.reading-r3.md'
     )
-    # Back to what the first one read, the page has that reading already.
-    assert_refused(desk.write(replace(UNREAD, changes=ASKING.changes)), report(0))
+    # Back to what the first one read, which is not what the latest did.
+    desk.write(replace(UNREAD, changes=ASKING.changes)).read(0)
+    assert desk.saved('page.reading-r4.md') == desk.saved()
+    assert_refused(desk, report(0))
+
+
+def test_the_words_of_any_clean_reading_are_refused_while_the_page_is_as_it_was(desk):
+    desk.write(UNREAD).read(0).read(0, 'second')
+    assert_refused(desk, report(0))
+
+
+def test_a_report_with_findings_is_never_a_second_reading(desk):
+    desk.write(SETTLED).read().read(0, 'second')
+    assert_refused(desk.write(with_part(SETTLED, 'Collector')), report())
+    desk.read(0, 'third')
+    assert_refused(desk.write(SETTLED), report())
+
+
+def test_a_clean_reading_with_the_words_of_an_earlier_one_warns_and_names_both(desk):
+    desk.write(UNREAD).read(0).read(0, 'second')
+    assert_passes(desk.check(), 'no')
+    desk.write(with_part(UNREAD, 'Collector')).read(0)
+    outcome = desk.check()
+    assert_passes(outcome, 'no', warns=True)
+    assert_warns_once(outcome, 'reading 3 has the words of reading 1', 'another reader')
+    gate = check_ready(desk.folder, 'page.md')
+    assert (gate.outcome.code, gate.fired) == (0, {'A15'}), gate.outcome.output
+    assert_warns_once(gate.outcome, 'page.md', 'reading 3 has the words of reading 1')
+
+
+def test_two_saved_readings_that_cannot_be_read_have_no_words_in_common(desk):
+    desk.write(UNREAD).read(0).read(0, 'second')
+    for name in ('page.reading.md', 'page.reading-r2.md'):
+        (desk.folder / name).write_bytes(b'\xe7')
+    outcome = desk.check()
+    assert_fires(outcome, 'P6')
+    assert not outcome.reading_warnings, outcome.output
 
 
 def test_a_change_that_the_hashes_do_not_cover_leaves_the_same_report_refused(desk):

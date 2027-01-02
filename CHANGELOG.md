@@ -13,10 +13,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   `keel check-design` lists the page's options and says to write the one chosen as its first cell
   has it, or to add to "Options" what the owner chose instead. It said to ask the owner which one it
   was, when the answer was already there and only written in another form.
-- **An answer that matches no question of the page gives a warning** (KEEL-B67). While a question of
-  the page is open, `keel check-design` names each answered row of "Answers" that is for none of its
-  questions and says to write the question word for word. Before, the page said `owner: yes` and
-  nothing said why the answer did not count. `keel check-ready` passes the warning on under A15.
+- **An answer that matches no question of the page gives a warning** (KEEL-B67). While an answer is
+  missing, `keel check-design` names each answered row of "Answers" that is neither `Option` nor for
+  a question of the page. It says to write the question word for word, or `Option` for the choice,
+  and that a question that changed after the answer has to be asked again. Before, the page said
+  `owner: yes` and nothing said why the answer did not count. `keel check-ready` passes the warning
+  on under A15.
 - **The message on a missing list gives its label** (KEEL-B68). When "Values shipped" or "Earlier
   decisions on where these parts live" is missing or empty, `keel check-design` and
   `keel save-reading` show the label to write, as in `- **Values shipped:** ...`. A heading with that
@@ -24,12 +26,18 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 
 ### Fixed
 
-- **A table whose header is in bold is read** (KEEL-B68). Emphasis and code marks in the header of a
-  table of the design page make no difference. Such a table was reported as missing, and in
-  "Problem" or "How we will know" it was passed over in silence: a page with one there now fails.
-- **A second reading may have the words of the first** (KEEL-B68). `keel save-reading` refuses a
-  report whose text is already saved only when the page's two hashes are the ones it was saved with.
-  A second reading with no finding, of a page that had changed, was refused as a copy.
+- **A table whose header is in bold is read** (KEEL-B68) (consumer-affecting). Emphasis and code
+  marks in the header of a table of the design page make no difference. Under its own heading such a
+  table was reported as missing, and a page that failed for that alone now passes. Anywhere else on
+  the page it is now a violation, as one with a plain header is: in "Problem", "How we will know" or
+  a list under the parts table it was passed over in silence, and a page with one there now exits
+  with 1.
+- **A second reading may have the words of the first** (KEEL-B68) (consumer-affecting).
+  `keel save-reading` saves a report with no finding whose text is already saved, and exits with 0,
+  when the page changed after its latest reading. It was refused, with exit 1, as a copy.
+  `keel check-design` then gives a warning that names the two readings and says to make sure that
+  another reader wrote the second. A report with findings is still refused whenever its text is
+  already saved, and so is any repeated text while the page is as its latest reader read it.
 
 ## [0.30.0] - 2026-12-29
 

@@ -2650,9 +2650,9 @@ def test_the_same_text_is_not_a_second_reading(desk):
     assert_refused(desk, report())
     assert_refused(desk, report().replace('\n', '\r\n'))
     desk.read(0, 'second')
-    # Not only the latest: any reading already saved of the page as it stands.
-    assert_refused(desk, report())
     assert_refused(desk, report(0, 'second'))
+    # Not only the latest: with findings, any reading already saved, whatever the page is by now.
+    assert_refused(desk.write(with_part(SETTLED, 'Collector')), report())
     # For another page the same text is a reading.
     Desk(desk.folder, 'page-two').write(SETTLED).read()
 
@@ -3062,6 +3062,14 @@ def test_the_changelog_says_what_none_does_to_a_certified_spec():
     on_a15 = [entry for entry in release.split('\n- ') if re.search(r'\bA15\b', entry)]
     owed = ('`none`', 'certified', 'hash')
     assert [entry for entry in on_a15 if all(word in one_line(entry) for word in owed)]
+
+
+@pytest.mark.parametrize('words', ['header is in bold', 'words of the first'])
+def test_the_changelog_marks_the_fixes_that_move_an_exit_code(words):
+    entries = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split('\n- ')
+    (entry,) = [one_line(entry) for entry in entries if words in one_line(entry)]
+    assert '(consumer-affecting)' in entry
+    assert 'bold' not in words or 'anywhere else on the page' in entry.lower()
 
 
 @pytest.mark.parametrize('sheet', ['definition-of-ready.md', 'core/definition-of-ready.md'])
