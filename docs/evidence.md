@@ -390,6 +390,37 @@ subagent. One subagent was made to compact its context 12 times on the same vers
 all had a non-empty `agent_id`. None had a transcript in a `subagents` folder: the path was the main
 session's. `tests/test_session_start_hook.py` runs the hook on that event, with sample ids and paths.
 
+## The count in use, announced (2027-01-02)
+
+The 23 sessions above were opened for the measurement. What counts is whether the maintainer's own
+sessions, in daily work, open keel when nobody names it. In 20 such sessions, begun between 26
+September and 17 November 2026, 4 did, and one of these before its first document or pull request.
+
+keel 0.30.0 reached the maintainer's machine on 29 December 2026, at 11:48 UTC. The count is made
+again on 12 January 2027, two weeks later, by `docs/evidence/usage_count.py`, published before that date:
+
+```
+python docs/evidence/usage_count.py --since 2026-12-29T11:48:00Z
+```
+
+- **Which sessions.** Those that began since then and wrote or edited design documents 5 times or
+  more, or opened 4 pull requests or more, and in which nobody named keel before the first of these.
+  The program holds the exact rule, which is the one of the count of 20.
+- **The bar.** 3 of 4 of them open the `apply-method` skill, over at least 8 sessions. With fewer, the
+  window stays open until there are 8.
+- **Subagents.** The same run counts the subagents that were given the sentences. None should be.
+
+On 2 January 2027 two sessions had begun, and neither was of design or delivery, so none counts yet.
+Each of the 59 session starts of the kinds the hook runs on, in old and new sessions, had the
+sentences, and none of 75 subagents did.
+
+**What the count will not show.** Whether the work comes out better. Nor how a session does that was
+already open when the version arrived: it gets the sentences after its next compaction, and is not
+counted. And the window may need more than two weeks: in the 15 sessions of this size of December
+2026 somebody, or a file, had always named keel first.
+
+The result goes here, whatever it is.
+
 ## The comparative claim is retired (ADR-0015)
 
 The controlled experiment against a disciplined baseline (designed 2026-06-06, maintainer-local) never
