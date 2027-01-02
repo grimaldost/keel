@@ -78,11 +78,11 @@ the expected not-yet-certified failure. Fix what it names; re-run until `OK`.
 
 Run the pre-mortem pass with a reviewer that did NOT author the spec — the bundled
 `pre-mortem-review` agent (or any fresh context given `pre-mortem-prompt.md`). Name in the dispatch
-the path that the pass will be saved to, here `docs/design/my-feature-spec.premortem.md`: the pass
-gives it on its first line, and step 6 refuses a pass that does not. Size the arc by the
+the path that the pass will be saved to: the pass gives it on its first line, and step 6 refuses a
+pass with another file name there. Size the arc by the
 doctrine's round economy: two rounds for a BLOCKER-bearing / shared-contract / fresh-from-catalog
 spec, one pass for a LOW-stakes reversible round. In Claude Code, dispatch it as a native subagent
-— `@agent-keel:pre-mortem-review docs/design/my-feature-spec.md`, or ask Claude to run the
+— `@agent-keel:pre-mortem-review docs/design/my-feature-spec.md, save path docs/design/my-feature-spec.premortem.md`, or ask Claude to run the
 pre-mortem on the spec. Steps 6 and 7 are the caller's protocol, and `definition-of-ready.md` Part B
 is its reference.
 

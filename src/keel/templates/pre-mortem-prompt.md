@@ -144,7 +144,7 @@ parsing prose — do not write the spec yourself. State your reviewer identity a
 token on that same line (the bundled agent states `pre-mortem-review@<keel version>` from its
 identity line), so a cached or stale copy self-announces on every verdict it returns. Your final
 message is the artifact the caller saves verbatim, under the path its first line names
-(`keel save-premortem` refuses it under another; B2); recording the
+(`keel save-premortem` refuses it under another file name; B2); recording the
 `## Pre-mortem certification` block is the caller's step — do not report your own read-only-ness
 as a deviation. The caller folds and records: fold the proposed
 changes back in **from the structured findings list** — apply each `smallest_fix` to its

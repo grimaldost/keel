@@ -65,8 +65,8 @@ slots from it, and write the file.
 With a work register, the `work-register` skill says what to record at each step.
 
 - **Specify → DoR gate.** Name the page in the spec's `Design:` field. Iterate the shape with
-  `keel check-ready <spec> --structure-only`. Then dispatch the bundled `pre-mortem-review` subagent, a
-  non-author, pasting the output of `keel vocabulary` for the spec's folder unless it reports
+  `keel check-ready <spec> --structure-only`. Then dispatch the bundled `pre-mortem-review` subagent, with
+  the save path, pasting the output of `keel vocabulary` for the spec's folder unless it reports
   `not bound` or an error. Save its output verbatim with
   `keel save-premortem <spec> <source> --as <spec-stem>.premortem[-r<N>].md` before you fold it: a bare
   file name lands beside the spec, and `<source>` is the subagent transcript or a file rather than

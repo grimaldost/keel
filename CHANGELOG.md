@@ -9,16 +9,17 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 
 ### Fixed
 
-- **D1 tells one reviewer from two.** `keel decompose-check` missed the same person in both records
-  when one of them had the `(non-author)` that B1's message asks for after the name, and now leaves
-  it out of the comparison. It refused the bundled `pre-mortem-review` agent in both records, though
-  the `apply-method` skill sends that agent twice: the agent now passes in both, when the
-  certification names the file of its own pass and the series review another one. A record that
-  passed because of the suffix fails from now on.
+- **D1 knows one reviewer by two spellings, and the agent that reads twice** (consumer-affecting).
+  `keel decompose-check` missed the same person in both records when one of them had `(non-author)`
+  after the name, which B1's message asked for until 0.28.0: a record that passed because of it now
+  fails. And it refused the bundled `pre-mortem-review` agent in both records, though the
+  `apply-method` skill sends that agent twice. The agent now passes in both, however it is spelled,
+  when the certification names a saved pass of its own and the series review another file. With no
+  such file it fails, also where two spellings of the agent used to pass.
 - **A pass from `pre-mortem-prompt.md` can be saved.** The prompt asks for the save path on the first
   line, as the bundled agent's text already did. A fresh context that was given the prompt alone
-  opened with its findings, and `keel save-premortem` refused the pass. `docs/getting-started.md` says
-  to name that path in the dispatch.
+  opened with its findings, and `keel save-premortem` refused the pass. `docs/getting-started.md` and
+  the skill say to name that path in the dispatch, and the agent's text gives the name for a series.
 
 ## [0.30.0] - 2026-12-29
 

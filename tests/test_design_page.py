@@ -3055,8 +3055,9 @@ def test_the_reference_describes_the_command(command):
 
 
 def test_the_changelog_says_what_none_does_to_a_certified_spec():
-    unreleased = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8').split('\n## [')[1]
-    on_a15 = [entry for entry in unreleased.split('\n- ') if re.search(r'\bA15\b', entry)]
+    changelog = (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
+    release = changelog.partition('\n## [0.30.0]')[2].partition('\n## [')[0]
+    on_a15 = [entry for entry in release.split('\n- ') if re.search(r'\bA15\b', entry)]
     owed = ('`none`', 'certified', 'hash')
     assert [entry for entry in on_a15 if all(word in one_line(entry) for word in owed)]
 

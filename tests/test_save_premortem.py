@@ -338,5 +338,13 @@ def test_the_prompt_asks_for_the_first_line_that_the_save_needs():
 def test_getting_started_names_the_save_path_in_the_dispatch():
     text = (ROOT / 'docs' / 'getting-started.md').read_text(encoding='utf-8')
     step = ' '.join(text.split('## 5. The blind pre-mortem')[1].split('## 6.')[0].split())
-    assert 'docs/design/my-feature-spec.premortem.md' in step
+    example = next(part for part in step.split('`') if part.startswith('@agent-keel:'))
+    assert 'docs/design/my-feature-spec.premortem.md' in example
     assert 'first line' in step
+
+
+def test_the_agent_and_the_prompt_give_the_same_names():
+    agent = (ROOT / 'agents' / 'pre-mortem-review.md').read_text(encoding='utf-8')
+    for name in ('.premortem.md`', '.premortem-r<N>.md`', '.series-premortem.md`'):
+        assert f'`<spec-stem>{name}' in agent
+        assert f'`<spec-stem>{name}' in _prompt_block()

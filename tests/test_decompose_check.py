@@ -427,15 +427,19 @@ def _reviewed_by(tmp_path: Path, certifier: str, series: str, lines: str = '') -
 @pytest.mark.parametrize(
     ('certifier', 'series'),
     [
-        # The forms that B1's message and D1's message ask for, over one person.
+        # B1's message asked for `<name> (non-author)` until 0.28.0, and records still have it.
         ('Ada (non-author)', 'Ada'),
         ('Ada', 'Ada (non-author)'),
         ('**Ada** (Non-Author)', 'ada'),
         ('Ada (a non-author)', 'Ada (non-author)'),
+        ('Ada, non-author', 'Ada'),
+        ('Ada - non-author', 'Ada'),
+        ('Ada (non author)', 'Ada'),
+        ('Ada ( non-author ).', 'Ada'),
+        ('Ada _(non-author, blind)_', 'Ada'),
     ],
-    ids=['as-the-gates-ask', 'the-other-way', 'case-and-emphasis', 'two-suffixes'],
 )
-def test_the_suffix_b1_asks_for_does_not_hide_one_reviewer(tmp_path, certifier, series):
+def test_the_words_non_author_after_a_name_do_not_hide_one_reviewer(tmp_path, certifier, series):
     [violation] = check_decomposition(_reviewed_by(tmp_path, certifier, series)).violations
     assert violation.check == 'D1'
     assert 'is the reviewer who certified the spec' in violation.message
@@ -445,10 +449,11 @@ def test_the_suffix_b1_asks_for_does_not_hide_one_reviewer(tmp_path, certifier, 
     ('certifier', 'series'),
     [
         ('Ada (non-author)', 'Grace (non-author)'),
+        ('a non-author', 'another non-author'),
         # Any other text in parentheses tells two reviewers apart.
         ('a fresh agent (the first)', 'a fresh agent (the second)'),
     ],
-    ids=['two-people', 'another-parenthesis'],
+    ids=['two-people', 'no-name', 'another-parenthesis'],
 )
 def test_two_reviewers_are_still_two(tmp_path, certifier, series):
     result = check_decomposition(_reviewed_by(tmp_path, certifier, series))
@@ -456,27 +461,54 @@ def test_two_reviewers_are_still_two(tmp_path, certifier, series):
 
 
 OWN_FILE = '- **Certification artifact:** sample.premortem.md\n'
-AGENT_NAMES = [
-    'pre-mortem-review@0.30.0',
-    '`keel:pre-mortem-review`',
-    'pre-mortem-review (non-author)',
+# The agent in the forms that people and agents write, two by two.
+AGENT_PAIRS = [
+    ('pre-mortem-review@0.30.0', 'pre-mortem-review@0.30.0'),
+    ('`keel:pre-mortem-review`', 'pre-mortem-review@0.30.0'),
+    ('pre-mortem-review@0.29.0', 'pre-mortem-review@0.30.0'),
+    ('pre-mortem-review (non-author)', 'pre-mortem-review agent'),
+    ('the bundled `pre-mortem-review` agent', 'the bundled `pre-mortem-review` agent'),
+    ('@agent-keel:pre-mortem-review', 'keel `pre-mortem-review` subagent'),
+    (
+        'the bundled `keel:pre-mortem-review` agent (pre-mortem-review@0.24.2), blind',
+        'one `keel:pre-mortem-review` agent (high effort) that read none of the earlier passes',
+    ),
 ]
 
 
-@pytest.mark.parametrize('name', AGENT_NAMES, ids=['identity', 'plugin-name', 'with-the-suffix'])
-def test_the_bundled_agent_may_read_both_each_pass_with_its_file(tmp_path, name):
+@pytest.mark.parametrize(('certifier', 'series'), AGENT_PAIRS)
+def test_the_bundled_agent_may_read_both_each_pass_with_its_file(tmp_path, certifier, series):
     # The skill sends the same agent twice, and every dispatch of it is a fresh reader.
-    result = check_decomposition(_reviewed_by(tmp_path, name, name, OWN_FILE))
+    result = check_decomposition(_reviewed_by(tmp_path, certifier, series, OWN_FILE))
     assert result.passed, [(v.check, v.message) for v in result.violations]
 
 
-@pytest.mark.parametrize('name', AGENT_NAMES, ids=['identity', 'plugin-name', 'with-the-suffix'])
-def test_the_bundled_agent_twice_with_no_file_for_the_first_pass_is_d1(tmp_path, name):
+@pytest.mark.parametrize(('certifier', 'series'), AGENT_PAIRS)
+def test_the_bundled_agent_twice_with_no_file_for_the_first_pass_is_d1(tmp_path, certifier, series):
     # One dispatch written down twice looks like this, so the record has to show the other one.
-    [violation] = check_decomposition(_reviewed_by(tmp_path, name, name)).violations
+    [violation] = check_decomposition(_reviewed_by(tmp_path, certifier, series)).violations
     assert violation.check == 'D1'
     assert '`Certification artifact:`' in violation.message
     assert 'dispatch' in violation.message
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        'none',
+        'n/a',
+        "<the saved pass output's path>",
+        'gone.md',
+        'sample.md',
+        'sample.base-gate.md',
+    ],
+)
+def test_the_bundled_agents_first_file_has_to_be_a_saved_pass(tmp_path, value):
+    name = 'pre-mortem-review@0.30.0'
+    lines = f'- **Certification artifact:** {value}\n'
+    [violation] = check_decomposition(_reviewed_by(tmp_path, name, name, lines)).violations
+    assert violation.check == 'D1'
+    assert 'PREMORTEM-VERDICT:' in violation.message
 
 
 def test_the_bundled_agent_twice_over_one_file_is_one_pass(tmp_path):
