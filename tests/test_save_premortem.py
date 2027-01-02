@@ -314,3 +314,37 @@ def test_the_docs_say_where_a_bare_name_lands():
     assert 'beside the spec' in ' '.join(skill.split()).split('- **Decompose')[0]
     help_text = runner.invoke(app, ['save-premortem', '--help'], env={'COLUMNS': '200'}).output
     assert 'beside the spec' in ' '.join(help_text.replace('│', ' ').split())
+
+
+def _prompt_block() -> str:
+    text = (TEMPLATES / 'pre-mortem-prompt.md').read_text(encoding='utf-8')
+    return ' '.join(text.split('## Prompt')[1].split('```')[1].split())
+
+
+def test_the_prompt_asks_for_the_first_line_that_the_save_needs():
+    # A fresh context gets the prompt and not the bundled agent's own text. A pass that obeyed it
+    # opened with its list, and `save-premortem` refused it.
+    block = _prompt_block()
+    assert 'The first line of your output is' in block
+    for name in (
+        '`<spec-stem>.premortem.md`',
+        '`<spec-stem>.premortem-r<N>.md`',
+        '`<spec-stem>.series-premortem.md`',
+    ):
+        assert name in block
+    assert block.index('The first line of your output is') < block.index('Emit findings as a YAML')
+
+
+def test_getting_started_names_the_save_path_in_the_dispatch():
+    text = (ROOT / 'docs' / 'getting-started.md').read_text(encoding='utf-8')
+    step = ' '.join(text.split('## 5. The blind pre-mortem')[1].split('## 6.')[0].split())
+    example = next(part for part in step.split('`') if part.startswith('@agent-keel:'))
+    assert 'docs/design/my-feature-spec.premortem.md' in example
+    assert 'first line' in step
+
+
+def test_the_agent_and_the_prompt_give_the_same_names():
+    agent = (ROOT / 'agents' / 'pre-mortem-review.md').read_text(encoding='utf-8')
+    for name in ('.premortem.md`', '.premortem-r<N>.md`', '.series-premortem.md`'):
+        assert f'`<spec-stem>{name}' in agent
+        assert f'`<spec-stem>{name}' in _prompt_block()

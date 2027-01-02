@@ -5,6 +5,51 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Changed
+
+- **An `Option` answer that names no option is shown the names** (KEEL-B67). The P5 of
+  `keel check-design` lists the page's options and says to write the one chosen as its first cell
+  has it, or to add to "Options" what the owner chose instead. It said to ask the owner which one it
+  was, when the answer was already there and only written in another form.
+- **An answer that matches no question of the page gives a warning** (KEEL-B67). While an answer is
+  missing, `keel check-design` names each answered row of "Answers" that is neither `Option` nor for
+  a question of the page. It says to write the question word for word, or `Option` for the choice,
+  and that a question that changed after the answer has to be asked again. Before, the page said
+  `owner: yes` and nothing said why the answer did not count. `keel check-ready` passes the warning
+  on under A15.
+- **The message on a missing list gives its label** (KEEL-B68). When "Values shipped" or "Earlier
+  decisions on where these parts live" is missing or empty, `keel check-design` and
+  `keel save-reading` show the label to write, as in `- **Values shipped:** ...`. A heading with that
+  name still makes no list.
+
+### Fixed
+
+- **D1 knows one reviewer by two spellings, and the agent that reads twice** (consumer-affecting).
+  `keel decompose-check` missed the same person in both records when one of them had `(non-author)`
+  after the name, which B1's message asked for until 0.28.0: a record that passed because of it now
+  fails. And it refused the bundled `pre-mortem-review` agent in both records, though the
+  `apply-method` skill sends that agent twice. The agent now passes in both, however it is spelled,
+  when the certification names a saved pass of its own and the series review another file. With no
+  such file it fails, also where two spellings of the agent used to pass.
+- **A pass from `pre-mortem-prompt.md` can be saved.** The prompt asks for the save path on the first
+  line, as the bundled agent's text already did. A fresh context that was given the prompt alone
+  opened with its findings, and `keel save-premortem` refused the pass. `docs/getting-started.md` and
+  the skill say to name that path in the dispatch, and the agent's text gives the name for a series.
+- **A table whose header is in bold is read** (KEEL-B68) (consumer-affecting). Emphasis and code
+  marks in the header of a table of the design page make no difference. Under its own heading such a
+  table was reported as missing, and a page that failed for that alone now passes. Anywhere else on
+  the page it is now a violation, as one with a plain header is: in "Problem", "How we will know" or
+  a list under the parts table it was passed over in silence, and a page with one there now exits
+  with 1.
+- **A second reading may have the words of the first** (KEEL-B68) (consumer-affecting).
+  `keel save-reading` saves a report with no finding whose text is already saved, and exits with 0,
+  when the page changed after its latest reading. It was refused, with exit 1, as a copy.
+  `keel check-design` then gives a warning that names the two readings and says to make sure that
+  another reader wrote the second. A report with findings is still refused whenever its text is
+  already saved, and so is any repeated text while the page is as its latest reader read it.
+
 ## [0.30.0] - 2026-12-29
 
 ### Added
