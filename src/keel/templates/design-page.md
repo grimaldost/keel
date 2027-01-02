@@ -7,6 +7,27 @@ Place: the folder that the row **Design page** of the method bindings names. Wit
 bindings, where the project keeps its specs, else `docs/design/`. Outside a repository, the
 session's working folder. In a public repository, tell the owner before committing a page.
 
+Where the project's documents may name no other tool, this comes first, because this page, the spec
+and every saved reading and review name keel:
+- Follow the line of the project's instructions that says where working documents stay. With no such
+  line, ask the owner of the repository whether these files get an exception or stay out of git, and
+  write the answer as that line, naming no tool, in the file that holds the rule or, with none, in
+  `AGENTS.md`. Until the answer comes, they stay out of git.
+- Out of git, they go to the local folder that the project already has for this or, with none, to
+  `docs/design-local/`, never to a folder with documents of the project. A line of the root
+  `.gitignore` names it. That line is only in the tree where it was written: in each tree, before a
+  file goes there, `git check-ignore <file>` has to print its path. What the project builds from
+  `docs/` has to leave the folder out too.
+- The record of the base gate, the PR prompts and what `keel init` copies, the bindings sheet
+  included, go there as well, and the line that `keel init` adds to `AGENTS.md` comes out after each
+  run of it. A file that git already tracks stays where it is until the owner answers; then copy it
+  to the folder and `git rm` it.
+- Git keeps no copy of that folder. Copy it to the main checkout whenever one of its files changes,
+  and always before removing a worktree that has it; copy it to the worktree of each pull request
+  when that one is made. A search from the root skips it: name it in searches and in each dispatch.
+- The repository gets the result in its own words, in the ADR, the CHANGELOG and the tests, and a
+  pull request names the section it builds and says that the spec is not published.
+
 Language: write it in the language its owner reads. These stay in English, because the check reads
 them: the headings, the column headers, the labels `Current version read:`, `**Values shipped:**`
 and `**Earlier decisions on where these parts live:**`, and the fixed words `yes`, `no`,

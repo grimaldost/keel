@@ -9,6 +9,13 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 
 ### Added
 
+- **Where the page, the spec and their reviews stay when a project's documents may name no other
+  tool.** They name keel word for word, and no text said what to do. "Place:" in `design-page.md` now
+  does: the line of the project's instructions, else a question to its owner; a local folder that git
+  ignores, `docs/design-local/` when the project has none, checked in each tree before a file goes
+  there; a copy before a worktree goes; and what the repository gets instead. Both spec templates and
+  the bindings sheet point to it, and the Definition of Done lets the files of that folder cite one
+  another.
 - **Warnings for what a bad design page got past `keel check-design`** (KEEL-B66). Each is a `WARN:`
   line, which `keel check-ready` passes on under A15, and no page that passed fails for it: a finding
   of the latest reading marked `folded` on a page that is as its reader read it, unless the row names
