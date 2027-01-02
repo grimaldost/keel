@@ -204,7 +204,7 @@ test = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "typer", specifier = ">=0.31.0" }]
+requires-dist = [{ name = "typer", specifier = ">=0.29.4" }]
 
 [package.metadata.requires-dev]
 dev = [

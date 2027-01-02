@@ -12,7 +12,7 @@ classifiers = [
     'Private :: Do Not Upload',
 ]
 dependencies = [
-    'typer>=0.31.0',
+    'typer>=0.29.4',
 ]
 
 [project.scripts]
