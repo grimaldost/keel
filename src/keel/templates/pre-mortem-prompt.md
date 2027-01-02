@@ -104,6 +104,8 @@ Verify the transformation (DC3) — the fold/fix is an unverified, instance-scop
 Counting — does each test-count count pytest ITEMS (post-parametrize), not function defs? Is each
 code construct enumerated by AST, with grep only as a superset pre-filter?
 
+The first line of your output is the path it will be saved to: the one the dispatch names, else `<spec-stem>.premortem.md`, `<spec-stem>.premortem-r<N>.md` in round N, or `<spec-stem>.series-premortem.md` for the SERIES pass.
+
 Emit findings as a YAML list, one entry per failure mode, then the prose. Each mode also names its cheapest disconfirming test (unlike smallest_fix, which prevents the mode, and the stress-tested predictions above, which attack the spec's own claims), so a predicted-but-dead risk is closed by evidence, not left as a worry:
   - id: FM-1
     severity: BLOCKER      # BLOCKER | MAJOR | MINOR
@@ -141,7 +143,8 @@ You are read-only: RETURN your findings, ending with a machine-greppable last li
 parsing prose — do not write the spec yourself. State your reviewer identity after the verdict
 token on that same line (the bundled agent states `pre-mortem-review@<keel version>` from its
 identity line), so a cached or stale copy self-announces on every verdict it returns. Your final
-message is the artifact the caller saves verbatim (`<spec-stem>.premortem.md` for round 1, `<spec-stem>.premortem-r<N>.md` for round N; B2); recording the
+message is the artifact the caller saves verbatim, under the path its first line names
+(`keel save-premortem` refuses it under another file name; B2); recording the
 `## Pre-mortem certification` block is the caller's step — do not report your own read-only-ness
 as a deviation. The caller folds and records: fold the proposed
 changes back in **from the structured findings list** — apply each `smallest_fix` to its
