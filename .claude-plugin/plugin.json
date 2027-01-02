@@ -1,6 +1,6 @@
 {
   "name": "keel",
-  "version": "0.30.0",
+  "version": "0.31.0",
   "description": "The method as a Claude Code plugin: the apply-method and work-register skills, the pre-mortem-review and design-reader agents, a /keel-check-ready command, a session-start hook, and the portable template kit with its design page. Deterministic gates run from the bundled keel CLI via uvx.",
   "author": {
     "name": "Grimaldo Stanzani",

@@ -5,7 +5,7 @@ description: Designs a change before anyone specifies or builds it, and runs the
 
 # Apply the method
 
-This skill ships with keel 0.30.0. Doctrine: `${CLAUDE_PLUGIN_ROOT}/docs/doctrine.md`. Templates:
+This skill ships with keel 0.31.0. Doctrine: `${CLAUDE_PLUGIN_ROOT}/docs/doctrine.md`. Templates:
 `${CLAUDE_PLUGIN_ROOT}/src/keel/templates/`. Those paths are the plugin's; files you create live in the
 project. Use a `keel` on PATH only when `keel --version` is this skill's version; otherwise say so, and
 run `uvx --from ${CLAUDE_PLUGIN_ROOT} keel` instead.
