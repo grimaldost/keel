@@ -134,7 +134,9 @@ def test_a_question_asked_in_two_places_is_listed_once(desk):
     ],
 )
 def test_folded_needs_no_reason_and_refused_does(desk, value, passes):
-    outcome = desk.write(cell(SETTLED, 'reading', 1, 2, value)).read().check()
+    page = cell(SETTLED, 'reading', 1, 2, value)
+    # Changed after the reading, as a finding that is folded asks for.
+    outcome = desk.write(page).read().write(replace(page, steps='1. One command.')).check()
     if passes:
         assert_passes(outcome, 'no')
     else:
@@ -800,7 +802,8 @@ def test_two_saved_readings_that_cannot_be_read_have_no_words_in_common(desk):
 
 def test_a_change_that_the_hashes_do_not_cover_leaves_the_same_report_refused(desk):
     desk.write(UNREAD).read(0)
-    assert_refused(desk.write(replace(UNREAD, known='Another number.')), report(0))
+    noted = replace(UNREAD, known=f'{UNREAD.known}\n\n<!-- a note -->')
+    assert_refused(desk.write(noted), report(0))
 
 
 def test_a_saved_reading_without_its_hashes_still_refuses_its_text(desk):

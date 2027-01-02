@@ -1336,7 +1336,10 @@ recorded here explicitly. `[triage]`
   with; the answers printed after `owner: answered`; a second hash, of the whole page, that only
   warns; the two contradictions refused; every page of the field read, and its comments not; a header
   and its dashes held to one count of cells; and a message that names the line of the open fence.
-- **Status:** open
+- **Status:** **shipped** 2027-01-02 (unreleased), with two deviations from the change above. The two
+  contradictions give a warning and are not refused, so that no page that passes stops passing. And
+  the field `Design:` still names one page, the one that was read before: a second path in it, or a
+  field in a comment, gives a warning.
 - **Effort:** M · **Source:** a reader set to pass bad pages, after the check was built
 
 ### KEEL-B67 — An answer the owner gave is asked for again

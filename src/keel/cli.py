@@ -977,7 +977,7 @@ def save_reading_cmd(
         ..., help="The reader's report: a file, `-` for stdin, or a subagent transcript (.jsonl)."
     ),
 ) -> None:
-    """Save a design reader's report verbatim beside its page, under the page's two hashes."""
+    """Save a design reader's report verbatim beside its page, under the page's hashes."""
     report = _pass_or_exit(source, 'save-reading')
     try:
         saved = save_reading(page, report)
@@ -1013,6 +1013,10 @@ def check_design_cmd(page: Path) -> None:
         typer.echo(warning.message)
     if not found.passed:
         raise typer.Exit(code=1)
+    if found.note:
+        typer.echo(found.note)
+    for question, answer, date in found.answers:
+        typer.echo(f'answer: {question} -> {answer} ({date})')
     # The last lines of a page that passes, whoever decides: a caller reads them from the end.
     typer.echo(f'owner: {found.owner}')
     for owed in found.unanswered:

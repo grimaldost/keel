@@ -106,8 +106,10 @@ _MARKER_RE = re.compile(r' {0,3}(?:[-*+]|\d{1,9}[.)]) {1,4}(?=\S)')
 _NO_TEXT_RE = re.compile(r' {4}| {0,3}(?:[-*+] |\d+[.)] |[#>|<]|```|~~~|[-*_= ]*$)')
 
 
-def _mask_code(text: str) -> str:
+def _read_code(text: str) -> tuple[str, int]:
     """Blank each block of fenced code, as `_mask_fenced` does, and follow the lists it stands in.
+
+    The number is that of the line that opened a block which goes on to the end, or 0.
 
     A fence opens and closes at the depth of the text of its list item, or up to three columns
     deeper. A line that stands less far in ends the item and its block, unless it goes on with the
@@ -117,8 +119,9 @@ def _mask_code(text: str) -> str:
     out: list[str] = []
     items: list[int] = []  # the column where the text of each open item begins
     fence = ''  # the mark that opened the block
+    opened = 0
     in_text = False  # whether the line above is text
-    for line in text.split('\n'):
+    for number, line in enumerate(text.split('\n'), 1):
         wide = line.expandtabs(4)
         indent = len(wide) - len(wide.lstrip(' '))
         in_text = in_text and _NO_TEXT_RE.match(wide.lstrip(' ')) is None
@@ -133,12 +136,17 @@ def _mask_code(text: str) -> str:
         mark, after = match.group(2, 3) if match is not None and not match.group(1) else ('', '')
         if fence or (mark and not (mark[0] == '`' and '`' in after)):
             out.append('')
+            opened = opened if fence else number
             closes = fence and mark.startswith(fence) and not after.strip()
             fence = '' if closes else fence or mark
         else:
             out.append(line)
         in_text = bool(out[-1].strip()) and _NO_TEXT_RE.match(rest) is None
-    return '\n'.join(out)
+    return '\n'.join(out), opened if fence else 0
+
+
+def _mask_code(text: str) -> str:
+    return _read_code(text)[0]
 
 
 def _mask_comments(text: str) -> str:
@@ -213,9 +221,23 @@ def _cells(line: str) -> Row:
     return tuple(_one_line(cell) for cell in re.split(r'(?<!\\)\|', row))
 
 
+_DASHES_RE = re.compile(r'\s*:?-+:?\s*')
+
+
 def _is_dashes(line: str) -> bool:
     """Whether a line is the one under a table's header."""
     return '|' in line and all(re.fullmatch(':?-+:?', cell) for cell in _cells(line))
+
+
+def _has_hidden_pipe(as_written: str, shown: str) -> bool:
+    """Whether a row has a pipe in a comment before its last border, where it ends a cell.
+
+    GitHub drops what comes after the border. `shown` is the row with its comments blank.
+    """
+    row = shown.rstrip()
+    end = len(row) if re.search(r'(?<!\\)\|$', row) else len(as_written)
+    pipes = re.finditer(r'(?<!\\)\|', as_written)
+    return any(shown[pipe.start()] == ' ' for pipe in pipes if pipe.start() < end)
 
 
 def _header_cells(line: str) -> Row:
@@ -252,6 +274,15 @@ class Stray:
 
 
 @dataclass(frozen=True, slots=True)
+class OpenBlock:
+    """A block of code that nothing closes."""
+
+    line: int  # the number, in the file, of the line that opens it
+    heading: str  # the one it stands under
+    hides: tuple[str, ...]  # the headings of the template that stand in it and nowhere else
+
+
+@dataclass(frozen=True, slots=True)
 class Page:
     """A design page: its sections, its tables by heading (None for one that is not there)."""
 
@@ -262,6 +293,12 @@ class Page:
     # place: the section that owns the header, and the number of the line.
     strays: Mapping[str, tuple[Stray, ...]]
     misplaced: tuple[tuple[str, int], ...]
+    # What GitHub shows in another way, each with its section and the number of the line: a line of
+    # dashes, with its count of cells and the header's as GitHub counts them, comments included; and
+    # a row with a pipe in a comment.
+    uneven: tuple[tuple[str, int, int, int], ...]
+    hidden_pipes: tuple[tuple[str, int], ...]
+    open_block: OpenBlock | None
     nothing_changes: bool
     values: str
     decisions: str
@@ -270,6 +307,9 @@ class Page:
     asking: tuple[str, ...]
     unfinished: tuple[str, ...]  # the marks of unfinished text, and the text in angle brackets
     words: int
+    # Without comments, "Reading" and "Answers", with each run of white space as one space, and with
+    # one dash for each cell of a line of dashes.
+    text: str
 
     @property
     def parts(self) -> Rows | None:
@@ -381,9 +421,17 @@ class Page:
         """The hash of the answers that count, in any order, or of the empty text with none."""
         return _digest(sorted(self.counted))
 
+    @property
+    def page_hash(self) -> str:
+        """The hash of the text, which sees what `parts_hash` does not cover."""
+        return _sha256(self.text)
+
 
 def _digest(value: list) -> str:
-    text = json.dumps(value, ensure_ascii=False) if value else ''
+    return _sha256(json.dumps(value, ensure_ascii=False) if value else '')
+
+
+def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode('utf-8')).hexdigest()
 
 
@@ -397,24 +445,30 @@ def parse_page(text: str) -> Page:
     shown = _mask_comments(written).split('\n')
     # Fenced text is an example: it fills a section, counts as words and is part of the list that it
     # stands in, and no heading, label or table is read from it.
-    live = _mask_code('\n'.join(shown)).split('\n')
+    masked, opened = _read_code('\n'.join(shown))
+    live = masked.split('\n')
     in_text = _mask_inline_spans('\n'.join(live)).split('\n')
     owners = {header: heading for heading, header in HEADERS.items()}
     sections: dict[str, bool] = {}
     tables: dict[str, list[Row]] = {}
     strays: dict[str, list[Stray]] = {heading: [] for heading in HEADERS}
     misplaced: list[tuple[str, int]] = []
+    uneven: list[tuple[str, int, int, int]] = []
+    hidden_pipes: list[tuple[str, int]] = []
+    opened_under = ''
     held: dict[str, list[str]] = {name: [] for name in LABELS}
     nothing_changes = False
     asking: list[str] = []
     unfinished: list[str] = []
     prose = ''  # with a blank line around each cell and heading, and above each item
     words = 0
+    text_lines: list[str] = []
     heading = label = ''  # the section and the label that the line is under
     under = ''  # the table directly above the line: 'read', 'misplaced', or none
     rows: list[Row] = []  # of the table being read; those of a table of values go nowhere
     dashes = last_stray = -1
-    for i, (line, as_written) in enumerate(zip(live, written.split('\n'), strict=True)):
+    raw = written.split('\n')
+    for i, (line, as_written) in enumerate(zip(live, raw, strict=True)):
         bare = line.strip()
         title = _HEADING_RE.match(line)
         if title is not None and len(title.group(1)) == 2:
@@ -422,6 +476,8 @@ def parse_page(text: str) -> Page:
             sections.setdefault(heading, False)
         elif heading and (_text(line) if bare else shown[i].strip()):
             sections[heading] = True
+        if i + 1 == opened:
+            opened_under = heading
         if heading != ANSWERS:
             marks = _PLACEHOLDER_RE.finditer(as_written)
             unfinished += [m.group() for m in marks if in_text[i][m.start() :][:1].strip()]
@@ -432,6 +488,7 @@ def parse_page(text: str) -> Page:
             prose += f'{above}{said}{below}\n'
         if heading not in (READING, ANSWERS):
             words += len(shown[i].split())
+            text_lines.append(_DASHES_RE.sub('-', line) if _is_dashes(line) else shown[i])
         named = next((name for name in LABELS if _field_lines(line, name)), '')
         if title is not None or named:
             label = named if LABELS.get(named) == heading else ''
@@ -448,6 +505,10 @@ def parse_page(text: str) -> Page:
         elif has_header and (owner is not None or label in (VALUES, DECISIONS)):
             rows = [] if owner is None else tables.setdefault(owner, [])
             under, dashes = 'read', i + 1
+            under_it = raw[i + 1]
+            counts = len(_cells(under_it)), len(_cells(as_written))
+            if counts[0] != counts[1] or not _is_dashes(under_it):
+                uneven.append((heading, i + 2, *counts))
             if owner == PARTS:
                 label = ''
         else:
@@ -457,6 +518,8 @@ def parse_page(text: str) -> Page:
                 under = ''
             if under == 'read' and bare.startswith('|'):
                 rows.append(_cells(line))
+                if _has_hidden_pipe(as_written, shown[i]):
+                    hidden_pipes.append((heading, i + 1))
             elif under != 'misplaced' and heading in HEADERS:
                 has_pipe = _shows_pipe(line, in_text[i])
                 if has_pipe or under:
@@ -472,11 +535,17 @@ def parse_page(text: str) -> Page:
                 asking.append(label)
             held[label].append(_field(line, label) if named else source[i])
     unfinished += [found for found in _BRACKETS_RE.findall(prose) if _to_fill(found)]
+    in_block = map(_HEADING_RE.match, shown[opened:] if opened else ())
+    hidden = {_straight(title.group(2)) for title in in_block if title and len(title.group(1)) == 2}
+    hides = tuple(name for name in HEADINGS if name in hidden and name not in sections)
     return Page(
         sections=sections,
         tables={name: tuple(tables[name]) if name in tables else None for name in HEADERS},
         strays={name: tuple(found) for name, found in strays.items()},
         misplaced=tuple(misplaced),
+        uneven=tuple(uneven),
+        hidden_pipes=tuple(hidden_pipes),
+        open_block=OpenBlock(opened, opened_under, hides) if opened else None,
         nothing_changes=nothing_changes,
         values=_one_line(' '.join(held[VALUES])),
         decisions=_one_line(' '.join(held[DECISIONS])),
@@ -484,6 +553,7 @@ def parse_page(text: str) -> Page:
         asking=tuple(asking),
         unfinished=tuple(dict.fromkeys(_one_line(found) for found in unfinished)),
         words=words,
+        text=_one_line(' '.join(text_lines)),
     )
 
 
@@ -507,6 +577,18 @@ def _begins(cell: str, *words: str) -> bool:
     """Whether a cell begins with one of the words, whole, whatever its case and emphasis."""
     either = '|'.join(re.escape(word) for word in words)
     return re.match(rf'(?:{either})(?![\w-])', _key(cell), re.IGNORECASE) is not None
+
+
+# `yes` and `no` joined, where the cell ends or goes on with punctuation: in `yes and no one asks`
+# the second word is part of the reason.
+_BOTH_RE = re.compile(
+    r'(?:yes(?: and | or | ?/ ?)no|no(?: and | or | ?/ ?)yes)(?!\w|[-\']\w)\s*(?:$|[^\w\s])',
+    re.IGNORECASE,
+)
+
+
+def _says_both(cell: str) -> bool:
+    return _BOTH_RE.match(_key(cell)) is not None
 
 
 def _reason(cell: str, word: str) -> str | None:
@@ -586,11 +668,29 @@ def _names_a_path(text: str) -> bool:
     )
 
 
+_FILE_RE = re.compile(r'\.[A-Za-z][A-Za-z0-9]*(?:#.*|:\d+(?:-\d+)?)?$')
+_ABBREVIATION_RE = re.compile(r'(?:[^\W\d_]\.)+[^\W\d_]')  # `e.g`
+
+
+def _names_a_file(cell: str) -> bool:
+    """Whether a cell has a word with a file's extension, or a code span with one or with a `/`.
+
+    Stricter than `_names_a_path`: `and/or` is a path there.
+    """
+    in_code = [span.group(2) for span in _INLINE_SPAN_RE.finditer(cell)]
+    words = [word.rstrip('.:') for word in re.split(r'[\s,;()<>*"\']+', _mask_inline_spans(cell))]
+    plain = [word for word in words if '://' not in word and not _ABBREVIATION_RE.fullmatch(word)]
+    return any('/' in code for code in in_code) or any(map(_FILE_RE.search, in_code + plain))
+
+
 # --- the saved readings -------------------------------------------------------
 
 # The number of a reading, in the name of its file and in the rows of "Reading".
 _NUMBER = '[1-9][0-9]{0,2}'
-_SAVED_RE = re.compile(r'Parts-hash: ([0-9a-f]{64})\nAnswers: ([0-9a-f]{64})\n+')
+_SAVED_RE = re.compile(
+    r'Parts-hash: ([0-9a-f]{64})\nAnswers: ([0-9a-f]{64})\n'
+    r'(?:Page-hash: ([0-9a-f]{64})\n|(Page-hash:.*))?\n*'  # the second form is a damaged line
+)
 _FINDING_RE = re.compile(r'^R([0-9]+)\. ', re.MULTILINE)
 _LAST_LINE_RE = re.compile(r'DESIGN-READING: (?:([0-9]+) findings|1 finding)')
 
@@ -604,10 +704,19 @@ class SavedReading:
     text: str | None
 
     @property
-    def hashes(self) -> tuple[str, str] | None:
-        """The page's two hashes when it was read, or None for a file that has lost them."""
+    def hashes(self) -> tuple[str, str, str] | None:
+        """The page's hashes when it was read, or None for a file that has lost them.
+
+        The third, of the whole text, is '' in a reading saved before keel took it, and in one whose
+        third line is damaged.
+        """
         match = _SAVED_RE.match(self.text or '')
-        return (match.group(1), match.group(2)) if match is not None else None
+        return (match.group(1), match.group(2), match.group(3) or '') if match else None
+
+    @property
+    def has_damaged_line(self) -> bool:
+        match = _SAVED_RE.match(self.text or '')
+        return match is not None and match.group(4) is not None
 
     @property
     def report(self) -> str:
@@ -635,6 +744,8 @@ class DesignReport:
     words: int
     questions: tuple[str, ...]
     unanswered: tuple[str, ...]
+    answers: tuple[Row, ...]  # the rows of "Answers" with an answer and a date
+    note: str  # one line of information, which is no warning, or ''
 
     @property
     def passed(self) -> bool:
@@ -680,16 +791,27 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
         violations=tuple(Violation(where, message, check) for check, (where, message) in found),
         warnings=(
             *_check_places(page),
+            *_check_contradictions(page),
+            *_check_shown(page),
             *_check_dates(page),
             *_check_matches(page),
+            *_check_second_answers(page),
             *(
                 Warning('P6', message)
-                for message in (*_check_files(page, saved), *_check_copies(saved), *unread)
+                for message in (
+                    *_check_files(page, saved),
+                    *_check_third_lines(saved),
+                    *_check_copies(saved),
+                    *_check_folded(page, saved),
+                    *unread,
+                )
             ),
         ),
         words=page.words,
         questions=tuple(page.questions),
         unanswered=tuple(page.unanswered),
+        answers=tuple(row for _, row, _ in page.given),
+        note=_note(page, saved),
     )
 
 
@@ -781,9 +903,24 @@ def _quoted(names: Iterable[str]) -> str:
     return ', '.join(f'"{name}"' for name in names)
 
 
+_CLOSE_IT = (
+    'close it under its last line, with a line that has only the marks that open it; or, when that '
+    'line was meant to close a block, close the one above it'
+)
+
+
 def _check_text(page: Page) -> Iterable[Finding]:
     """P1: the eight headings, each with text, and nothing left to be written."""
+    hidden = page.open_block.hides if page.open_block is not None else ()
+    if page.open_block is not None and hidden:
+        yield (
+            f'line {page.open_block.line}',
+            f'the block of code that opens here is never closed, and hides {_quoted(hidden)}: '
+            f'{_CLOSE_IT}.',
+        )
     for heading in HEADINGS:
+        if heading in hidden:
+            continue
         if heading not in page.sections:
             yield (
                 f'"{heading}"',
@@ -941,6 +1078,55 @@ def _check_places(page: Page) -> Iterable[Warning]:
         )
 
 
+def _check_contradictions(page: Page) -> Iterable[Warning]:
+    """A warning where the page says one thing and its contrary in the same place."""
+    for heading, column in ((PARTS, -1), (CHANGES, 2)):
+        for number, row in enumerate(page.tables[heading] or (), 1):
+            if len(row) == len(HEADERS[heading]) and _says_both(row[column]):
+                yield Warning(
+                    RULES[heading],
+                    f'WARN: {_row(heading, number)}: "{HEADERS[heading][column]}" says both `yes` '
+                    'and `no`: begin the cell with the one that holds, and say the rest after it. '
+                    'After that change, a page with one reading needs another.',
+                )
+    if page.nothing_changes and page.changes:
+        yield Warning(
+            RULES[CHANGES],
+            f'WARN: "{CHANGES}": `{NOTHING_CHANGES}` stands under a table that has rows: take out '
+            'the sentence, or the rows when nothing changes.',
+        )
+
+
+def _check_shown(page: Page) -> Iterable[Warning]:
+    """A warning for each line that a person sees in another way than it is read here."""
+    for heading, line, dashes, header in page.uneven:
+        what = (
+            'the line of dashes holds a comment'
+            if dashes == header
+            else f'the count of cells in the line of dashes is {dashes} and in the header {header}'
+        )
+        yield Warning(
+            RULES[heading],
+            f'WARN: "{heading}", line {line}: {what}, so GitHub shows no table: write one `---` '
+            'for each column, and leave both lines with no pipe in a comment and nothing after the '
+            'last border.',
+        )
+    for heading, line in page.hidden_pipes:
+        yield Warning(
+            RULES[heading],
+            f'WARN: "{heading}", line {line}: a comment in this row holds a pipe, and GitHub ends '
+            'the cell there: take the pipe out of the comment, or write it as `\\|`.',
+        )
+    if page.open_block is not None and not page.open_block.hides:
+        heading = page.open_block.heading
+        under = f'"{heading}", ' if heading else ''
+        yield Warning(
+            RULES.get(heading, 'P1'),
+            f'WARN: {under}line {page.open_block.line}: the block of code that opens here is never '
+            f'closed, so all that is below it is code: {_CLOSE_IT}.',
+        )
+
+
 def _check_dates(page: Page) -> Iterable[Warning]:
     """A warning for each answer that does not count because its date is not a date."""
     for number, _, dated in page.given:
@@ -971,6 +1157,32 @@ def _check_matches(page: Page) -> Iterable[Warning]:
             )
 
 
+def _check_second_answers(page: Page) -> Iterable[Warning]:
+    """A warning for each question, and for `Option`, that has an answer in two rows."""
+    rows: dict[str, list[str]] = {}
+    for number, row, _ in page.given:
+        rows.setdefault('Option' if _is_option(row) else _key(row[0]), []).append(str(number))
+    for question, numbers in rows.items():
+        if len(numbers) > 1:
+            what = '`Option`' if question == 'Option' else 'the same question'
+            yield Warning(
+                RULES[ANSWERS],
+                f'WARN: "{ANSWERS}", rows {" and ".join(numbers)}: they all answer {what}: keep '
+                'the row with the answer that holds, and take out the others. When the page '
+                'changed after its latest reading, taking a row out counts as an answer and asks '
+                'for one more reading.',
+            )
+
+
+def _done(page: Page) -> dict[tuple[str, str], list[str]]:
+    """What "What was done" says of each finding: by the number of its reading, and its own."""
+    said: dict[tuple[str, str], list[str]] = {}
+    for row in page.reading or ():
+        reading_number, finding, done = (*row, '', '')[:3]
+        said.setdefault((_key(reading_number), _key(finding)), []).append(done)
+    return said
+
+
 def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Finding]:
     """P6: the page was read, and each finding has a row that folds it or refuses it."""
     where = f'"{READING}"'
@@ -991,10 +1203,7 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
         yield _no_table(READING)
         return
     yield from _check_widths(page, READING)
-    said: dict[tuple[str, str], list[str]] = {}
-    for row in page.reading or ():
-        reading_number, finding, done = (*(_key(cell) for cell in row), '', '')[:3]
-        said.setdefault((reading_number, finding), []).append(done)
+    said = _done(page)
     for reading in readings:
         cells = {
             number: said.get((str(reading.number), f'R{number}')) for number in reading.findings
@@ -1007,7 +1216,7 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
                 'number alone, as in `R1`.',
             )
         for number, done in cells.items():
-            if done is not None and not any(_settles(cell) for cell in done):
+            if done is not None and not any(_settles(_key(cell)) for cell in done):
                 yield (
                     where,
                     f'reading {reading.number}, R{number}: "{HEADERS[READING][2]}" says neither '
@@ -1038,6 +1247,54 @@ def _check_files(page: Page, readings: list[SavedReading]) -> Iterable[str]:
             f'WARN: {which} no file beside the page: restore what is gone, or remove its rows from '
             f'"{READING}" before the next reading is saved.'
         )
+
+
+def _check_folded(page: Page, readings: list[SavedReading]) -> Iterable[str]:
+    """A warning for what the latest reading found and the page says it folded, with no change.
+
+    A row that names a file says where its change was made.
+    """
+    if not readings or (hashes := readings[-1].hashes) is None or hashes[2] != page.page_hash:
+        return
+    said, latest = _done(page), readings[-1]
+    folded = [
+        f'R{number}'
+        for number in latest.findings
+        for done in said.get((str(latest.number), f'R{number}'), ())
+        if _begins(done, 'folded') and not _names_a_file(done)
+    ]
+    if folded:
+        names = ', '.join(dict.fromkeys(folded))
+        yield (
+            f'WARN: "{READING}": reading {latest.number}: {names} marked `folded`, and '
+            'the page is as that reader read it: make the change, or name in '
+            f'"{HEADERS[READING][2]}" the file where it was made, or write `refused:` and the '
+            'reason.'
+        )
+
+
+def _note(page: Page, readings: list[SavedReading]) -> str:
+    """The line on a change since the latest reading that the parts hash does not cover, or ''."""
+    if not readings or (hashes := readings[-1].hashes) is None:
+        return ''
+    parts, _, text = hashes
+    if not text or text == page.page_hash or parts != page.parts_hash:
+        return ''
+    return (
+        f'note: reading {readings[-1].number} saw another text of this page, with the same parts, '
+        'changes, questions and recommended option; no other reading is needed.'
+    )
+
+
+def _check_third_lines(readings: list[SavedReading]) -> Iterable[str]:
+    """A warning for each reading whose `Page-hash:` line holds no hash."""
+    for reading in readings:
+        if reading.has_damaged_line:
+            yield (
+                f'WARN: the `Page-hash:` line of `{reading.name}` is not as `keel save-reading` '
+                'left it, so the reading counts as one without that hash: restore the file or, '
+                'where that cannot be done, take the line out.'
+            )
 
 
 def _check_copies(readings: list[SavedReading]) -> Iterable[str]:
@@ -1072,7 +1329,7 @@ def _check_hash(page: Page, readings: list[SavedReading]) -> tuple[list[Finding]
         ], []
     if not readings or not page.parts_hash or (hashes := readings[-1].hashes) is None:
         return [], []
-    parts, answers = hashes
+    parts, answers, _ = hashes
     if parts == page.parts_hash:
         return [], []
     if len(readings) > 1 and answers == page.answers_hash:
@@ -1131,7 +1388,7 @@ def check_design(path: Path) -> DesignReport:
 
 
 def save_reading(path: Path, report: str) -> SavedReading:
-    """Save a reader's report beside the page at `path`, under the page's two hashes.
+    """Save a reader's report beside the page at `path`, under the page's three hashes.
 
     Raises ReadingRefusedError, with nothing written, for a page or a report that cannot make a
     reading, and OSError when the page cannot be read or the file cannot be written.
@@ -1150,9 +1407,11 @@ def save_reading(path: Path, report: str) -> SavedReading:
     _refuse_other_forms(report)
     saved = _read_saved(path)
     latest = max(saved, key=lambda reading: reading.number, default=None)
-    hashes = (page.parts_hash, page.answers_hash)
-    # Two readers of two states of a page may both find nothing, in the same words.
-    is_new = latest is not None and latest.hashes not in (None, hashes) and not _findings(report)
+    hashes = (page.parts_hash, page.answers_hash, page.page_hash)
+    # Two readers of two states of a page may both find nothing, in the same words. A reading saved
+    # before the third hash says nothing of the rest of the page.
+    unchanged = (None, hashes, (*hashes[:2], ''))
+    is_new = latest is not None and latest.hashes not in unchanged and not _findings(report)
     for reading in saved:
         if reading.report.strip() == report.strip() and not is_new:
             raise ReadingRefusedError(
@@ -1174,7 +1433,10 @@ def save_reading(path: Path, report: str) -> SavedReading:
                 'remove those rows and send the page to a fresh reader.',
             )
         )
-    text = f'Parts-hash: {page.parts_hash}\nAnswers: {page.answers_hash}\n\n{report}'
+    text = (
+        f'Parts-hash: {page.parts_hash}\nAnswers: {page.answers_hash}\n'
+        f'Page-hash: {page.page_hash}\n\n{report}'
+    )
     try:
         written = text.encode('utf-8')
     except UnicodeEncodeError as exc:

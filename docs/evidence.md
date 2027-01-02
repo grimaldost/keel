@@ -226,7 +226,16 @@ no page was read (a value with `.md` in it, whose first word is neither `none` n
 is `none` with a `|` after it). It fires when the page fails `keel check-design`, cannot be read or
 still waits for the owner. It also counts as fired when it only warns: about a path that was not
 read, a change that no reader saw, a saved reading that is gone, a question the owner is not asked,
-or an answer whose date is not one.
+an answer whose date is not one, or one that matches no question.
+
+The list grew on 2027-01-02, before any ledger data for what was added. A spec whose field stands in
+a comment is a candidate too, whatever the field says, and counts as fired. So does one that only
+warns about a second `.md` path in the field, outside parentheses; two answers to one question; a
+cell that says `yes and no`; `Nothing in use changes.` under a row; a table whose line of dashes
+does not match its header; a pipe in a comment inside a cell; a block of code that nothing closes; a
+saved reading whose `Page-hash:` line is damaged; or a finding marked `folded`, in a row that names
+no file, on a page that is as its reader read it. The `note:` line of `keel check-design` does not
+reach A15.
 
 | trigger | disposition |
 |---|---|

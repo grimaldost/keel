@@ -21,9 +21,32 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   there; a copy before a worktree goes; and what the repository gets instead. Both spec templates and
   the bindings sheet point to it, and the Definition of Done lets the files of that folder cite one
   another.
+- **Warnings for what a bad design page got past `keel check-design`** (KEEL-B66). Each is a `WARN:`
+  line, which `keel check-ready` passes on under A15, and no page that passed fails for it: a finding
+  of the latest reading marked `folded` on a page that is as its reader read it, unless the row names
+  the file where the change was made; `Nothing in use changes.` under a table with rows; a cell that
+  says `yes and no`; two filled rows of "Answers" for one question, or for `Option`; a table whose
+  line of dashes does not have the header's count of cells, which GitHub does not show as a table; a
+  pipe in a comment inside a cell; a block of code that nothing closes and that hides no heading;
+  and a saved reading whose `Page-hash:` line is damaged.
+- **`keel check-design` shows the answers** (KEEL-B66). On a page that passes, each filled row of
+  "Answers" is printed as `answer: <question> -> <answer> (<date>)`. The last lines, from `owner:`
+  on, are the same as before.
+- **A saved reading holds a hash of the whole page** (KEEL-B66), `Page-hash:`, on a third line. When
+  the text changed after the latest reading and the hash of the parts did not, `keel check-design`
+  prints one `note:` line, which says that no other reading is needed. Another form of a line of
+  dashes is no change. The readings saved before count as they did. keel 0.30.0 reads the new ones,
+  but does not refuse a second copy of their report.
+- **Two warnings about the `Design:` field of a spec** (KEEL-B66). A15 warns when the field that is
+  read stands in a comment, and when a second `.md` path stands in its value outside parentheses,
+  the target of a link included. The page itself in another spelling and its saved readings give
+  none. The page that is read is the same as before, and no spec that passed fails for it.
 
 ### Changed
 
+- **A block of code that nothing closes is named** (KEEL-B66). Where it hides headings of the design
+  page, one P1 of `keel check-design` gives the line on which it opens, in place of one P1 for each
+  heading, which said that it was missing.
 - **An `Option` answer that names no option is shown the names** (KEEL-B67). The P5 of
   `keel check-design` lists the page's options and says to write the one chosen as its first cell
   has it, or to add to "Options" what the owner chose instead. It said to ask the owner which one it
@@ -60,10 +83,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   with 1.
 - **A second reading may have the words of the first** (KEEL-B68) (consumer-affecting).
   `keel save-reading` saves a report with no finding whose text is already saved, and exits with 0,
-  when the page changed after its latest reading. It was refused, with exit 1, as a copy.
-  `keel check-design` then gives a warning that names the two readings and says to make sure that
-  another reader wrote the second. A report with findings is still refused whenever its text is
-  already saved, and so is any repeated text while the page is as its latest reader read it.
+  when any text of the page changed after its latest reading and that reading holds `Page-hash:`.
+  For a reading saved without that line, a part, a change, a question, the recommended option or an
+  answer has to have changed. It was refused, with exit 1, as a copy. `keel check-design` then gives
+  a warning that names the two readings and says to make sure that another reader wrote the second.
+  A report with findings is still refused whenever its text is already saved, and so is any repeated
+  text while the page is as its latest reader read it.
 
 ## [0.30.0] - 2026-12-29
 
