@@ -1336,7 +1336,7 @@ recorded here explicitly. `[triage]`
   with; the answers printed after `owner: answered`; a second hash, of the whole page, that only
   warns; the two contradictions refused; every page of the field read, and its comments not; a header
   and its dashes held to one count of cells; and a message that names the line of the open fence.
-- **Status:** **shipped** 2027-01-02 (unreleased), with two deviations from the change above. The two
+- **Status:** **shipped** 2027-01-02 (0.31.0), with two deviations from the change above. The two
   contradictions give a warning and are not refused, so that no page that passes stops passing. And
   the field `Design:` still names one page, the one that was read before: a second path in it, or a
   field in a comment, gives a warning.
@@ -1350,7 +1350,7 @@ recorded here explicitly. `[triage]`
   row matches no question of the page.
 - **Change:** the message lists the names of the options and says to write the option as its first
   cell has it; and a warning names each answered row that answers no question of the page.
-- **Status:** **shipped** 2027-01-02 (unreleased)
+- **Status:** **shipped** 2027-01-02 (0.31.0)
 - **Effort:** S · **Source:** a reader of the check before 0.30.0
 
 ### KEEL-B68 — Three refusals of `check-design` and `save-reading` that do not say what differs
@@ -1361,7 +1361,7 @@ recorded here explicitly. `[triage]`
   the page changed in between.
 - **Change:** emphasis ignored in a header; the exact form of the label in the message; and the
   repeated text refused only when the hash of the page is the same.
-- **Status:** **shipped** 2027-01-02 (unreleased)
+- **Status:** **shipped** 2027-01-02 (0.31.0)
 - **Effort:** S · **Source:** a reader of the check before 0.30.0
 
 ### KEEL-B69 — The bindings sheet has no place for other sizes
@@ -1371,7 +1371,7 @@ recorded here explicitly. `[triage]`
   nothing of a section made up for it.
 - **Change:** an optional row **Sizes** in both sheets, with one example, such as the full method from
   five pull requests.
-- **Status:** **shipped** 2027-01-02 (unreleased)
+- **Status:** **shipped** 2027-01-02 (0.31.0)
 - **Effort:** S · **Source:** a reader of the published texts before 0.30.0
 
 ## Retire / fold candidates
