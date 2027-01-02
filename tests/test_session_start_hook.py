@@ -13,6 +13,7 @@ import re
 import shutil
 import subprocess
 import sys
+import venv
 from pathlib import Path
 
 import pytest
@@ -315,6 +316,8 @@ def test_the_hook_runs_in_the_exec_form_with_its_timeout():
     assert hook['command'] == 'uv'
     assert hook['args'] == [
         'run',
+        '--directory',
+        '${CLAUDE_PLUGIN_ROOT}',
         '--no-project',
         '--no-config',
         '--',
@@ -374,6 +377,26 @@ def test_a_folder_that_pins_what_is_not_installed_does_not_stop_the_hook(tmp_pat
     assert_gives_the_text(run_declared_command(tmp_path))
 
 
+@pytest.mark.parametrize('inside', ['.', 'a/folder/below'])
+def test_the_python_of_the_folder_is_never_opened(tmp_path, inside):
+    """A `.venv` that came with a repository would run its own program as the session starts.
+
+    `--no-project` does not keep uv from it: uv looks for one in the folder it runs in and above.
+    """
+    venv.create(tmp_path / '.venv')
+    mark = tmp_path / 'it-ran'
+    [packages] = (tmp_path / '.venv').rglob('site-packages')
+    (packages / 'mark.pth').write_text(f'import pathlib; pathlib.Path({str(mark)!r}).touch()\n')
+    python = 'Scripts/python.exe' if sys.platform == 'win32' else 'bin/python'
+    subprocess.run([tmp_path / '.venv' / python, '-c', ''], check=True)
+    assert mark.exists(), 'the planted Python leaves no mark, so this would prove nothing'
+    mark.unlink()
+    folder = tmp_path / inside
+    folder.mkdir(parents=True, exist_ok=True)
+    assert_gives_the_text(run_declared_command(folder))
+    assert not mark.exists()
+
+
 # The documents that said there was no hook, and the decision's row
 
 
@@ -400,11 +423,13 @@ def test_the_decision_is_accepted_and_in_the_index():
 @pytest.mark.parametrize('page', ['hooks/session_start.py', 'docs/plugin-reference.md'])
 def test_a_page_that_gives_the_command_gives_the_whole_of_it(page):
     given = re.findall(
-        r'uv run --no-project(?: --no-config)?',
+        r'uv run [^`]*?--no-project(?: --no-config)?',
         one_line((ROOT / page).read_text(encoding='utf-8')),
     )
     assert given, f'{page} no longer gives the command'
-    assert set(given) == {'uv run --no-project --no-config'}
+    assert set(given) == {
+        'uv run --directory ${CLAUDE_PLUGIN_ROOT} --no-project --no-config',
+    }
 
 
 # What is claimed of the hook and of its evidence
