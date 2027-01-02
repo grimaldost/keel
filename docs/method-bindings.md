@@ -29,7 +29,7 @@ asks every consumer to fill — a real one, not the fictional `acme-ledger`.
 
 | | keel |
 |---|---|
-| Gate command | `uv run keel <command>` from the repo root — keel develops against its own tree, so there is no cache path to pin and no bundle to resolve. Where a policy blocks the console script, `uv run python -m keel <command>` is the same entry point without the shim. |
+| Gate command | `uv run keel <command>` from the repo root — keel develops against its own tree, so there is no cache path to pin and no bundle to resolve. Where a policy blocks the console script, `uv run python -P -m keel <command>` is the same entry point without the shim. |
 
 ## Orchestrator
 

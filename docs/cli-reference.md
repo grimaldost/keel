@@ -1,8 +1,8 @@
 # CLI reference
 
 Run via `uvx --from <repo> keel <command>` or, installed, `keel <command>` — or
-`python -m keel <command>` where an application-control policy blocks the
-console-script executable.
+`python -P -m keel <command>` where an application-control policy blocks the
+console-script executable (`-P`, or Python looks for modules in the current folder first).
 
 | Command | Purpose | Exit codes | Status |
 |---|---|---|---|
