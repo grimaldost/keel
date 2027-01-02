@@ -1469,8 +1469,28 @@ def _force_utf8(stream: object) -> None:
         reconfigure(encoding='utf-8', errors='replace')
 
 
+def _open_programs_from_path_only() -> None:
+    """Keep a program in the current folder from running in the place of the one on PATH.
+
+    keel opens `git` by its name, from inside whatever repository it is called in, and Windows looks
+    for such a name in the current folder before PATH unless this variable is set. An entry of PATH
+    that is empty or relative leads back to that folder, so it goes. What keel opens inherits both.
+    Other systems look only on PATH.
+    """
+    if sys.platform == 'win32':
+        os.environ['NoDefaultCurrentDirectoryInExePath'] = '1'
+        folders = os.environ.get('PATH', '').split(os.pathsep)
+        os.environ['PATH'] = os.pathsep.join(f for f in folders if _has_a_root(f.strip('"')))
+
+
+def _has_a_root(folder: str) -> bool:
+    """Whether a folder is the same one wherever keel is called in, as `\\tools` is on a drive."""
+    return os.path.isabs(folder) or folder.startswith(('\\', '/'))
+
+
 def main() -> None:
     """Console-script entry point."""
+    _open_programs_from_path_only()
     _force_utf8(sys.stdout)
     _force_utf8(sys.stderr)
     app()
