@@ -9,6 +9,7 @@ import json
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -28,13 +29,14 @@ PAGE = 'docs/design/a-page.md'
 class Transcript:
     """The records of one session, each a minute after the one before."""
 
-    def __init__(self, day: int = 2):
-        self.day, self.records = day, []
+    def __init__(self, day: int = 2, name: str = ''):
+        self.day, self.name, self.records = day, name or uuid4().hex, []
 
     def add(self, **record) -> 'Transcript':
         minute = len(self.records)
         moment = f'2026-03-{self.day:02d}T10:{minute:02d}:00.000Z'
-        self.records.append({'uuid': f'{self.day}-{minute}', 'timestamp': moment, **record})
+        name = f'{self.day}-{minute}-{self.name}'
+        self.records.append({'uuid': name, 'timestamp': moment, **record})
         return self
 
     def prompt(self, text: str, **more) -> 'Transcript':
@@ -151,6 +153,17 @@ def test_the_count_over_a_window(tmp_path):
         '2; with a session start of their own: 1; given the sentences: 0'
     )
     assert said['result'] == 'none yet, 4 of the 8 sessions it needs'
+
+
+def test_a_copy_of_a_session_counts_once_with_the_longer_one(tmp_path):
+    # A session that was forked leaves two transcripts that begin with the same records.
+    short, long = (Transcript(name='one').prompt('go').documents() for _ in range(2))
+    long.call('Skill', skill=usage_count.SKILL)
+    short.save(tmp_path / 'project', 'a')
+    long.save(tmp_path / 'project', 'b')
+    said = count(tmp_path)
+    assert said['sessions that began in it'].startswith('1;')
+    assert said['opened keel'] == '1 of 1; before the work began: 0'
 
 
 def test_a_subagent_that_got_the_sentences_is_counted(tmp_path):

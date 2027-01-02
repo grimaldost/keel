@@ -405,7 +405,8 @@ python docs/evidence/usage_count.py --since 2026-12-29T11:48:00Z
 
 - **Which sessions.** Those that began since then and wrote or edited design documents 5 times or
   more, or opened 4 pull requests or more, and in which nobody named keel before the first of these.
-  The program holds the exact rule, which is the one of the count of 20.
+  The program holds the exact rule, which is the one of the count of 20. A copy of a session, as a
+  fork leaves, counts once.
 - **The bar.** 3 of 4 of them open the `apply-method` skill, over at least 8 sessions. With fewer, the
   window stays open until there are 8.
 - **Subagents.** The same run counts the subagents that were given the sentences. None should be.

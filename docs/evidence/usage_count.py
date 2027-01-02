@@ -13,6 +13,7 @@ name or a path of a session. It writes nothing. The rule is the one of the count
   `NAMED`, or the path of a `.md` or `.toml` file that holds one. The first 3,000 characters of each
   prompt are read, and each file as it is on the day of the count.
 - The session opened keel when it called the skill `keel:apply-method`, at any moment.
+- A copy of a session, which begins with the same record, counts once, by the longer transcript.
 """
 
 import argparse
@@ -51,6 +52,7 @@ KEYS = ('"tool_use"', '"type":"user"', '"queued_command"', '"SessionStart"')
 class Session:
     """What the count needs of one transcript. Every moment is the record's own text, in UTC."""
 
+    first: str = ''  # the id of its first record
     began: str = ''
     prompts: list[tuple[str, str]] = field(default_factory=list)
     documents: list[str] = field(default_factory=list)
@@ -119,6 +121,7 @@ def read_session(path: Path, *, subagent: bool = False) -> Session:
     for record in _records(path):
         if record.get('isSidechain') and not subagent:
             continue
+        session.first = session.first or record.get('uuid') or ''
         moment = record.get('timestamp') or ''
         if moment and (not session.began or moment < session.began):
             session.began = moment
@@ -163,8 +166,16 @@ def _moment(text: str) -> datetime:
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
-def _touched_since(files: Iterator[Path], since: datetime) -> list[Path]:
-    return sorted(path for path in files if path.stat().st_mtime >= since.timestamp())
+def _sessions(files: Iterator[Path], since: datetime, *, subagents: bool) -> Iterator[Session]:
+    """The session of each transcript written to since then, the copies left out."""
+    touched = [path for path in files if path.stat().st_mtime >= since.timestamp()]
+    seen: set[str] = set()
+    for path in sorted(touched, key=lambda path: path.stat().st_size, reverse=True):
+        session = read_session(path, subagent=subagents)
+        if session.first and session.first in seen:
+            continue
+        seen.add(session.first)
+        yield session
 
 
 def count(projects: Path, since: datetime, until: datetime) -> list[str]:
@@ -173,17 +184,14 @@ def count(projects: Path, since: datetime, until: datetime) -> list[str]:
     def within(session: Session) -> bool:
         return bool(session.began) and since <= _moment(session.began) < until
 
-    main = [read_session(path) for path in _touched_since(projects.glob('*/*.jsonl'), since)]
+    main = _sessions(projects.glob('*/*.jsonl'), since, subagents=False)
     began = [session for session in main if within(session)]
     work = [session for session in began if session.is_work]
     judged = [session for session in work if not session.named]
     opened = [session for session in judged if session.opened]
     first = [session for session in opened if min(session.opened) <= session.work_began]
-    subagents = [
-        session
-        for path in _touched_since(projects.glob('*/*/subagents/**/*.jsonl'), since)
-        if within(session := read_session(path, subagent=True))
-    ]
+    agents = _sessions(projects.glob('*/*/subagents/**/*.jsonl'), since, subagents=True)
+    subagents = [session for session in agents if within(session)]
     lines = [
         f'window: {since:%Y-%m-%d %H:%M} to {until:%Y-%m-%d %H:%M} UTC',
         f'sessions that began in it: {len(began)}; given the sentences: '
