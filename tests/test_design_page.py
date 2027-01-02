@@ -1287,7 +1287,7 @@ def test_a_question_in_a_reason_asks_nothing_and_warns(desk, field, column, head
 @pytest.mark.parametrize(
     'value',
     [
-        pytest.param('folded: the bucket goes too, is that fine?', id='folded'),
+        pytest.param('folded in `docs/rules.md`, is that fine?', id='folded'),
         pytest.param('refused: who would open it?', id='refused'),
         pytest.param('refused: is it read? by whom?', id='two-marks'),
     ],
@@ -1359,7 +1359,7 @@ def test_a_mark_that_asks_nothing_in_these_places_does_not_warn(desk, place, tex
     page = {
         'changes': cell(SETTLED, 'changes', 1, 3, f'none: {text}'),
         'owners': cell(SETTLED, 'owners', 1, 1, f'none: {text}'),
-        'folded': cell(SETTLED, 'reading', 1, 2, f'folded: {text}'),
+        'folded': cell(SETTLED, 'reading', 1, 2, f'folded in `docs/rules.md`: {text}'),
         'refused': cell(SETTLED, 'reading', 1, 2, f'refused: {text}'),
         'text-of-changes': beside_the_table(
             SETTLED, 'What changes or goes away', f'- so {text}\n\nAnd so {text}.'
@@ -2253,7 +2253,7 @@ def test_the_recommended_option_moves_the_hash(hash_of):
         pytest.param(replace(SETTLED, known='Ten reports, none wrong.'), id='how-we-will-know'),
         pytest.param(cell(SETTLED, 'options', 1, 0, 'A list on paper'), id='another-option'),
         pytest.param(cell(SETTLED, 'options', 0, 1, 'one step less'), id='gain'),
-        pytest.param(cell(SETTLED, 'reading', 1, 2, 'folded after all'), id='reading'),
+        pytest.param(cell(SETTLED, 'reading', 1, 2, 'folded, in rules.md'), id='reading'),
         pytest.param(replace(SETTLED, answers=ANSWER_ROWS), id='answers'),
     ],
 )

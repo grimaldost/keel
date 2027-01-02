@@ -221,9 +221,23 @@ def _cells(line: str) -> Row:
     return tuple(_one_line(cell) for cell in re.split(r'(?<!\\)\|', row))
 
 
+_DASHES_RE = re.compile(r'\s*:?-+:?\s*')
+
+
 def _is_dashes(line: str) -> bool:
     """Whether a line is the one under a table's header."""
     return '|' in line and all(re.fullmatch(':?-+:?', cell) for cell in _cells(line))
+
+
+def _has_hidden_pipe(as_written: str, shown: str) -> bool:
+    """Whether a row has a pipe in a comment before its last border, where it ends a cell.
+
+    GitHub drops what comes after the border. `shown` is the row with its comments blank.
+    """
+    row = shown.rstrip()
+    end = len(row) if re.search(r'(?<!\\)\|$', row) else len(as_written)
+    pipes = re.finditer(r'(?<!\\)\|', as_written)
+    return any(shown[pipe.start()] == ' ' for pipe in pipes if pipe.start() < end)
 
 
 def _header_cells(line: str) -> Row:
@@ -280,7 +294,8 @@ class Page:
     strays: Mapping[str, tuple[Stray, ...]]
     misplaced: tuple[tuple[str, int], ...]
     # What GitHub shows in another way, each with its section and the number of the line: a line of
-    # dashes, with its count of cells and the header's, and a row with a pipe in a comment.
+    # dashes, with its count of cells and the header's as GitHub counts them, comments included; and
+    # a row with a pipe in a comment.
     uneven: tuple[tuple[str, int, int, int], ...]
     hidden_pipes: tuple[tuple[str, int], ...]
     open_block: OpenBlock | None
@@ -291,12 +306,10 @@ class Page:
     # The lists under the parts table, and the sections with text in no table, that have a question.
     asking: tuple[str, ...]
     unfinished: tuple[str, ...]  # the marks of unfinished text, and the text in angle brackets
-    # Without comments, "Reading" and "Answers", and with each run of white space as one space.
+    words: int
+    # Without comments, "Reading" and "Answers", with each run of white space as one space, and with
+    # one dash for each cell of a line of dashes.
     text: str
-
-    @property
-    def words(self) -> int:
-        return len(self.text.split())
 
     @property
     def parts(self) -> Rows | None:
@@ -448,12 +461,14 @@ def parse_page(text: str) -> Page:
     asking: list[str] = []
     unfinished: list[str] = []
     prose = ''  # with a blank line around each cell and heading, and above each item
+    words = 0
     text_lines: list[str] = []
     heading = label = ''  # the section and the label that the line is under
     under = ''  # the table directly above the line: 'read', 'misplaced', or none
     rows: list[Row] = []  # of the table being read; those of a table of values go nowhere
     dashes = last_stray = -1
-    for i, (line, as_written) in enumerate(zip(live, written.split('\n'), strict=True)):
+    raw = written.split('\n')
+    for i, (line, as_written) in enumerate(zip(live, raw, strict=True)):
         bare = line.strip()
         title = _HEADING_RE.match(line)
         if title is not None and len(title.group(1)) == 2:
@@ -472,7 +487,8 @@ def parse_page(text: str) -> Page:
             above = '\n' if below or _ITEM_RE.match(line) else ''
             prose += f'{above}{said}{below}\n'
         if heading not in (READING, ANSWERS):
-            text_lines.append(shown[i])
+            words += len(shown[i].split())
+            text_lines.append(_DASHES_RE.sub('-', line) if _is_dashes(line) else shown[i])
         named = next((name for name in LABELS if _field_lines(line, name)), '')
         if title is not None or named:
             label = named if LABELS.get(named) == heading else ''
@@ -489,8 +505,9 @@ def parse_page(text: str) -> Page:
         elif has_header and (owner is not None or label in (VALUES, DECISIONS)):
             rows = [] if owner is None else tables.setdefault(owner, [])
             under, dashes = 'read', i + 1
-            counts = len(_cells(below)), len(_cells(line))
-            if counts[0] != counts[1]:
+            under_it = raw[i + 1]
+            counts = len(_cells(under_it)), len(_cells(as_written))
+            if counts[0] != counts[1] or not _is_dashes(under_it):
                 uneven.append((heading, i + 2, *counts))
             if owner == PARTS:
                 label = ''
@@ -501,6 +518,8 @@ def parse_page(text: str) -> Page:
                 under = ''
             if under == 'read' and bare.startswith('|'):
                 rows.append(_cells(line))
+                if _has_hidden_pipe(as_written, shown[i]):
+                    hidden_pipes.append((heading, i + 1))
             elif under != 'misplaced' and heading in HEADERS:
                 has_pipe = _shows_pipe(line, in_text[i])
                 if has_pipe or under:
@@ -509,10 +528,6 @@ def parse_page(text: str) -> Page:
                     last_stray = i
                 elif heading in (CHANGES, OWNERS) and _asks(in_text[i]) and heading not in asking:
                     asking.append(heading)
-        if under == 'read' and bare.startswith('|'):
-            pipes = re.finditer(r'(?<!\\)\|', as_written)
-            if any(shown[i][pipe.start()] == ' ' for pipe in pipes):
-                hidden_pipes.append((heading, i + 1))
         if label:
             # The version read is a claim about files, and an example in code makes none.
             source = live if label == VERSION_READ else shown
@@ -537,6 +552,7 @@ def parse_page(text: str) -> Page:
         current=_one_line(' '.join(held[VERSION_READ])),
         asking=tuple(asking),
         unfinished=tuple(dict.fromkeys(_one_line(found) for found in unfinished)),
+        words=words,
         text=_one_line(' '.join(text_lines)),
     )
 
@@ -652,12 +668,28 @@ def _names_a_path(text: str) -> bool:
     )
 
 
+_FILE_RE = re.compile(r'\.[A-Za-z][A-Za-z0-9]*(?:#.*|:\d+(?:-\d+)?)?$')
+_ABBREVIATION_RE = re.compile(r'(?:[^\W\d_]\.)+[^\W\d_]')  # `e.g`
+
+
+def _names_a_file(cell: str) -> bool:
+    """Whether a cell has a word with a file's extension, or a code span with one or with a `/`.
+
+    Stricter than `_names_a_path`: `and/or` is a path there.
+    """
+    in_code = [span.group(2) for span in _INLINE_SPAN_RE.finditer(cell)]
+    words = [word.rstrip('.:') for word in re.split(r'[\s,;()<>*"\']+', _mask_inline_spans(cell))]
+    plain = [word for word in words if '://' not in word and not _ABBREVIATION_RE.fullmatch(word)]
+    return any('/' in code for code in in_code) or any(map(_FILE_RE.search, in_code + plain))
+
+
 # --- the saved readings -------------------------------------------------------
 
 # The number of a reading, in the name of its file and in the rows of "Reading".
 _NUMBER = '[1-9][0-9]{0,2}'
 _SAVED_RE = re.compile(
-    r'Parts-hash: ([0-9a-f]{64})\nAnswers: ([0-9a-f]{64})\n(?:Page-hash: ([0-9a-f]{64})\n)?\n*'
+    r'Parts-hash: ([0-9a-f]{64})\nAnswers: ([0-9a-f]{64})\n'
+    r'(?:Page-hash: ([0-9a-f]{64})\n|(Page-hash:.*))?\n*'  # the second form is a damaged line
 )
 _FINDING_RE = re.compile(r'^R([0-9]+)\. ', re.MULTILINE)
 _LAST_LINE_RE = re.compile(r'DESIGN-READING: (?:([0-9]+) findings|1 finding)')
@@ -675,10 +707,16 @@ class SavedReading:
     def hashes(self) -> tuple[str, str, str] | None:
         """The page's hashes when it was read, or None for a file that has lost them.
 
-        The third, of the whole text, is '' in a reading saved before keel took it.
+        The third, of the whole text, is '' in a reading saved before keel took it, and in one whose
+        third line is damaged.
         """
         match = _SAVED_RE.match(self.text or '')
         return (match.group(1), match.group(2), match.group(3) or '') if match else None
+
+    @property
+    def has_damaged_line(self) -> bool:
+        match = _SAVED_RE.match(self.text or '')
+        return match is not None and match.group(4) is not None
 
     @property
     def report(self) -> str:
@@ -762,6 +800,7 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
                 Warning('P6', message)
                 for message in (
                     *_check_files(page, saved),
+                    *_check_third_lines(saved),
                     *_check_copies(saved),
                     *_check_folded(page, saved),
                     *unread,
@@ -864,7 +903,10 @@ def _quoted(names: Iterable[str]) -> str:
     return ', '.join(f'"{name}"' for name in names)
 
 
-_CLOSE_IT = 'close it under its last line, with a line that has only the marks that open it'
+_CLOSE_IT = (
+    'close it under its last line, with a line that has only the marks that open it; or, when that '
+    'line was meant to close a block, close the one above it'
+)
 
 
 def _check_text(page: Page) -> Iterable[Finding]:
@@ -1044,7 +1086,8 @@ def _check_contradictions(page: Page) -> Iterable[Warning]:
                 yield Warning(
                     RULES[heading],
                     f'WARN: {_row(heading, number)}: "{HEADERS[heading][column]}" says both `yes` '
-                    'and `no`: begin the cell with the one that holds, and say the rest after it.',
+                    'and `no`: begin the cell with the one that holds, and say the rest after it. '
+                    'After that change, a page with one reading needs another.',
                 )
     if page.nothing_changes and page.changes:
         yield Warning(
@@ -1057,11 +1100,16 @@ def _check_contradictions(page: Page) -> Iterable[Warning]:
 def _check_shown(page: Page) -> Iterable[Warning]:
     """A warning for each line that a person sees in another way than it is read here."""
     for heading, line, dashes, header in page.uneven:
+        what = (
+            'the line of dashes holds a comment'
+            if dashes == header
+            else f'the count of cells in the line of dashes is {dashes} and in the header {header}'
+        )
         yield Warning(
             RULES[heading],
-            f'WARN: "{heading}", line {line}: the count of cells in the line of dashes is '
-            f'{dashes} and in the header {header}, so GitHub shows no table: write one `---` for '
-            'each column.',
+            f'WARN: "{heading}", line {line}: {what}, so GitHub shows no table: write one `---` '
+            'for each column, and leave both lines with no pipe in a comment and nothing after the '
+            'last border.',
         )
     for heading, line in page.hidden_pipes:
         yield Warning(
@@ -1120,7 +1168,9 @@ def _check_second_answers(page: Page) -> Iterable[Warning]:
             yield Warning(
                 RULES[ANSWERS],
                 f'WARN: "{ANSWERS}", rows {" and ".join(numbers)}: they all answer {what}: keep '
-                'the row with the answer that holds, and take out the others.',
+                'the row with the answer that holds, and take out the others. When the page '
+                'changed after its latest reading, taking a row out counts as an answer and asks '
+                'for one more reading.',
             )
 
 
@@ -1128,8 +1178,8 @@ def _done(page: Page) -> dict[tuple[str, str], list[str]]:
     """What "What was done" says of each finding: by the number of its reading, and its own."""
     said: dict[tuple[str, str], list[str]] = {}
     for row in page.reading or ():
-        reading_number, finding, done = (*(_key(cell) for cell in row), '', '')[:3]
-        said.setdefault((reading_number, finding), []).append(done)
+        reading_number, finding, done = (*row, '', '')[:3]
+        said.setdefault((_key(reading_number), _key(finding)), []).append(done)
     return said
 
 
@@ -1166,7 +1216,7 @@ def _check_findings(page: Page, readings: list[SavedReading]) -> Iterable[Findin
                 'number alone, as in `R1`.',
             )
         for number, done in cells.items():
-            if done is not None and not any(_settles(cell) for cell in done):
+            if done is not None and not any(_settles(_key(cell)) for cell in done):
                 yield (
                     where,
                     f'reading {reading.number}, R{number}: "{HEADERS[READING][2]}" says neither '
@@ -1202,19 +1252,19 @@ def _check_files(page: Page, readings: list[SavedReading]) -> Iterable[str]:
 def _check_folded(page: Page, readings: list[SavedReading]) -> Iterable[str]:
     """A warning for what the latest reading found and the page says it folded, with no change.
 
-    A row that names a file says where the change was made, and silences it.
+    A row that names a file says where its change was made.
     """
     if not readings or (hashes := readings[-1].hashes) is None or hashes[2] != page.page_hash:
         return
     said, latest = _done(page), readings[-1]
     folded = [
-        (f'R{number}', done)
+        f'R{number}'
         for number in latest.findings
         for done in said.get((str(latest.number), f'R{number}'), ())
-        if _begins(done, 'folded')
+        if _begins(done, 'folded') and not _names_a_file(done)
     ]
-    if folded and not any(_names_a_path(done) for _, done in folded):
-        names = ', '.join(dict.fromkeys(name for name, _ in folded))
+    if folded:
+        names = ', '.join(dict.fromkeys(folded))
         yield (
             f'WARN: "{READING}": reading {latest.number}: {names} marked `folded`, and '
             'the page is as that reader read it: make the change, or name in '
@@ -1231,9 +1281,20 @@ def _note(page: Page, readings: list[SavedReading]) -> str:
     if not text or text == page.page_hash or parts != page.parts_hash:
         return ''
     return (
-        f'note: the page changed after reading {readings[-1].number}, but not in its parts, its '
-        'changes, its questions or the option it recommends; no other reading is needed.'
+        f'note: reading {readings[-1].number} saw another text of this page, with the same parts, '
+        'changes, questions and recommended option; no other reading is needed.'
     )
+
+
+def _check_third_lines(readings: list[SavedReading]) -> Iterable[str]:
+    """A warning for each reading whose `Page-hash:` line holds no hash."""
+    for reading in readings:
+        if reading.has_damaged_line:
+            yield (
+                f'WARN: the `Page-hash:` line of `{reading.name}` is not as `keel save-reading` '
+                'left it, so the reading counts as one without that hash: restore the file or, '
+                'where that cannot be done, take the line out.'
+            )
 
 
 def _check_copies(readings: list[SavedReading]) -> Iterable[str]:

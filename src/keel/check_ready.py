@@ -8,6 +8,7 @@ structure alone. See docs/design/2026-06-05-dor-gate-design.md and ADR-0002.
 import fnmatch
 import hashlib
 import os
+import posixpath
 import re
 import shlex
 import subprocess
@@ -547,7 +548,7 @@ def check_spec_ready(spec_path: Path, *, structure_only: bool = False) -> GateRe
     requirement_ids = _declared_requirement_ids(header, spec_path)
     violations += _check_requirements_ledger(header, sections, section_ids, spec_path)
     design, unread_design = _named_design(header)
-    design_warnings = _check_design_field(header, design)
+    design_warnings = _check_design_field(header, design, spec_path)
     if design:
         design_violations, page_warnings = _check_design_page(design, spec_path)
         violations += design_violations
@@ -2265,10 +2266,12 @@ _UNREAD_DESIGN = (
 )
 
 
-# A `.md` path in the text after the page that is read: a code span, or a word.
+# A `.md` path in the text after the page that is read: in a code span, or a word.
 _OTHER_PAGE_RE = re.compile(
-    r'`([^`]*[^\s`]\.md)(?![^\W_])[^`]*`|([^\s,;|`*"\'<>()\[\]]+\.md)(?![^\W_])', re.IGNORECASE
+    r'`([^`]*[^\s`]\.md)(?!\.?[^\W_])[^`]*`|([^\s,;|`*"\'<>()\[\]]+\.md)(?!\.?[^\W_])',
+    re.IGNORECASE,
 )
+_LINK_TARGET_RE = re.compile(r'\]\(\s*<?([^()\s>]+)[^()]*\)')
 
 
 def _design_line(lines: list[str]) -> int:
@@ -2306,7 +2309,7 @@ def _named_design(header: str) -> tuple[str, bool]:
     return '', has_path
 
 
-def _check_design_field(header: str, page: str) -> list[Warning]:
+def _check_design_field(header: str, page: str, spec_path: Path) -> list[Warning]:
     """A15: a warning where a person does not see what is read from the `Design:` field.
 
     The field is read in a comment too, and only the first path of its value is. `page` is that
@@ -2319,14 +2322,20 @@ def _check_design_field(header: str, page: str) -> list[Warning]:
     at = _design_line(lines)
     shown = _mask_comments('\n'.join(lines)).split('\n')
     if at < len(lines) and not _field_lines(shown[at], 'design'):
+        # Out of its comment, it would still be read before the one that a person sees.
+        seen = _design_line(shown)
+        what = (
+            f'and it is the one that is read, not the one on line {seen + 1}: delete it.'
+            if seen < len(shown)
+            else 'and it is the one that is read: take it out of the comment, or delete it.'
+        )
         found.append(
             Warning(
-                'A15',
-                f'WARN: the `Design:` field on line {at + 1} stands in a comment, and it is the '
-                'one that is read: take it out of the comment, or delete it.',
+                'A15', f'WARN: the `Design:` field on line {at + 1} stands in a comment, {what}'
             )
         )
-    others = _other_pages(_mask_comments(_design_field(header)), page) if page else []
+    value = _mask_comments(_design_field(header))
+    others = _other_pages(value, page, spec_path) if page else []
     if others:
         found.append(
             Warning(
@@ -2339,14 +2348,27 @@ def _check_design_field(header: str, page: str) -> list[Warning]:
     return found
 
 
-def _other_pages(value: str, page: str) -> list[str]:
-    """The `.md` paths of a value after the page that is read, outside parentheses, each once."""
+def _other_pages(value: str, page: str, spec_path: Path) -> list[str]:
+    """The `.md` paths of a value after the page that is read, outside parentheses, each once.
+
+    The target of a link is one. The page itself is none, nor is a saved reading of it, written from
+    the root of the repository, from the spec's folder or as a name alone.
+    """
     span = _INLINE_SPAN_RE.match(value)
     rest = value[span.end() :] if span is not None else value.partition(page)[2]
+    rest = _LINK_TARGET_RE.sub(r'] \1 ', rest)
     while (without := re.sub(r'\([^()]*(?:\)|$)', ' ', rest)) != rest:
         rest = without
     paths = [match.group(1) or match.group(2) for match in _OTHER_PAGE_RE.finditer(rest)]
-    return [path for path in dict.fromkeys(paths) if path != page and '://' not in path]
+    root, folder = _resolve_base(spec_path).as_posix(), spec_path.resolve().parent.as_posix()
+
+    def places(path: str) -> set[str]:
+        path = re.sub(r'\.reading(?:-r[1-9]\d{0,2})?(?=\.md$)', '', path.replace('\\', '/'))
+        beside = [posixpath.dirname(read)] if '/' not in path else []
+        return {posixpath.normpath(posixpath.join(at, path)) for at in (root, folder, *beside)}
+
+    read = posixpath.normpath(posixpath.join(root, page.replace('\\', '/')))
+    return [path for path in dict.fromkeys(paths) if '://' not in path and read not in places(path)]
 
 
 def _check_design_page(declared: str, spec_path: Path) -> tuple[list[Violation], list[Warning]]:

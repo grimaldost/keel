@@ -62,7 +62,8 @@ Answers: filled when the owner answers. One row per question of the page, in its
 without the mark; the owner's words may follow. A choice that is not on the page is first added to
 "Options". When an answer is a no, change the page to match it: the check shows what the owner
 answered, and does not judge it. When the page changed after its latest reading, there is one more
-reading after the owner's answers.
+reading after the owner's answers: a P6 or a `WARN:` line says that it changed, and a `note:` line
+asks for nothing.
 -->
 
 # <name>: design

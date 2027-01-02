@@ -109,12 +109,15 @@ How a page is read:
 - GitHub shows two things in another way than they are read here, in the tables of the six sections
   and of the two lists, and each gives a `WARN:` line: a table whose line of dashes does not have
   the header's count of cells is no table there, and a pipe in a comment ends the cell unless it is
-  written `\|`.
+  written `\|`. The cells of the header and of the line of dashes are counted with the comments in
+  them, so a comment after the last border of either breaks the table; after the last border of a
+  row GitHub drops it, and there is no warning.
 - In "Reading", the cell "Finding" holds the finding's number alone, `R1`. `folded` needs no reason;
   `refused:` needs one, of any length. A `WARN:` line names the findings of the latest reading that
   are `folded` on a page whose text is as that reader read it: make the change, or write `refused:`
-  and the reason. When the change was made in another file, name its path in "What was done": a path
-  in one of those rows silences the warning.
+  and the reason. When the change was made in another file, name that file in "What was done": a row
+  with a word that ends in a file extension, or with a code span that has one or a `/`, is not in
+  the warning.
 - What is missing is one violation, of the rule that owns it. A missing or empty section is P1, and
   the rule that reads it stays silent; a table with another header is its own rule's (P5 for
   "Answers"). A missing table leaves the page with no hash, and P6 says nothing of that. A list
@@ -135,15 +138,17 @@ When two readings or more are saved it is a `WARN:` line instead, to put in the 
 or in the session's report, unless an answer was written or changed since the latest one.
 
 **The hash of the text**, `Page-hash:` in a saved reading, covers the whole page but its comments,
-"Reading" and "Answers", with each run of white space as one space. When it changed after the latest
+"Reading" and "Answers", with each run of white space as one space and with no regard to the length,
+the colons or the spaces of a line of dashes. When it changed after the latest
 reading and the one above, `Parts-hash:`, did not, as after a change to the steps, to the number
 that accepts the result, or to what an option gains and loses, a page that passes gives one line:
 
-`note: the page changed after reading 1, but not in its parts, its changes, its questions or the option it recommends; no other reading is needed.`
+`note: reading 1 saw another text of this page, with the same parts, changes, questions and recommended option; no other reading is needed.`
 
 It has the number of that reading, it is no warning, and `keel check-ready` does not pass it on. A
 reading saved before this hash existed still counts, and gives neither this line nor the warning on
-`folded`.
+`folded`. One whose `Page-hash:` line is damaged counts as such a reading, and a `WARN:` line names
+it.
 
 **Saving a reading.** Save the report before you touch the page, and only then write its rows: the
 hash is that of the page as it stands at the save. The command refuses a page that already has the
@@ -186,8 +191,10 @@ A15: no page was read.
 
 A spec has one design page. Another `.md` path after it in the value gives a warning under A15 that
 names both, unless it stands in parentheses, as in `page.md (replaces old.md)`, in a comment or in a
-web address. And the first `Design:` field of the header is the one that is read, also when it
-stands in a comment: there it gives a warning, which says to take it out or to delete it.
+web address. The target of a link is such a path. The page itself is not, however its path is
+written, nor is a saved reading of it. And the first `Design:` field of the header is the one that
+is read, also when it stands in a comment: there it gives a warning, which says to take it out or to
+delete it, or only to delete it when a person sees another `Design:` field in the header.
 
 ## The gate hit-rate ledger
 
