@@ -12,13 +12,14 @@ any session counted, and a change to it makes another count:
   `.md` path that matches `DOCUMENT_RE`), or makes 4 shell calls or more that hold `gh pr create`.
   Its work begins at the first of these.
 - Somebody named keel in it when, before its work begins, a prompt holds one of the words of
-  `NAMED`, or the path of a `.md` or `.toml` file that holds one. A prompt is what a person typed or
-  another session sent, not a notice, a summary or a report of the session's own subagent. Its first
-  3,000 characters are read, and each file as it is on the day of the count.
+  `NAMED`, or the full Windows path of a `.md` or `.toml` file that holds one. A prompt is what a
+  person typed, or chose when the session asked, or another session sent; it is not a notice, a
+  summary or a report of the session's own subagent. Its first 3,000 characters are read, and each
+  file as it is on the day of the count, but for one that the session itself made with `Write`.
 - The session opened keel when it called the skill `keel:apply-method` and no prompt before that had
   named keel.
 - A copy of a session, as a fork leaves, shares records with it. Of those that share any, the one
-  with most prompts and calls counts.
+  with most prompts and calls at the look counts.
 - At the first look every session that counts is judged, when they are 8 or more. With fewer, the
   first 8 to begin are judged at the first later look that has them. After the last one there is no
   verdict.
@@ -51,8 +52,20 @@ NAMED = re.compile(
     re.IGNORECASE,
 )
 FILE_RE = re.compile(r'[A-Za-z]:[/\\][^\s`"\'<>|)]+?\.(?:md|toml)')
-REMINDER_RE = re.compile(r'<system-reminder[^>]*>.*?(?:</system-reminder[^>]*>|$)', re.DOTALL)
-MOMENT_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d')
+REMINDER_RE = re.compile(r'<system-reminder[^>]*>.*?</system-reminder[^>]*>', re.DOTALL)
+MESSAGE_RE = re.compile(
+    r'<cross-session-message[^>]*>(.*?)(?:</cross-session-message|$)', re.DOTALL
+)
+# How a text begins that the harness put in the place of a prompt.
+HARNESS = (
+    '<system-reminder',
+    '<task-notification',
+    '<agent-message',
+    '<local-command-',
+    '<bash-',
+    'This session is being continued',
+)
+MOMENT_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|\+00:00)?')
 SKILL = 'keel:apply-method'
 SENTENCES = f'start with the skill {SKILL}'
 PROMPT_LENGTH = 3000
@@ -66,7 +79,7 @@ class Session:
     """What the count needs of one transcript. Every moment is the record's own text, in UTC."""
 
     began: str = ''
-    by_program: bool = False
+    entrypoint: str = ''  # of the first record that has one
     ids: set[str] = field(default_factory=set)  # of its first record, its prompts and its calls
     prompts: list[tuple[str, str]] = field(default_factory=list)
     documents: list[str] = field(default_factory=list)
@@ -74,6 +87,7 @@ class Session:
     opened: list[str] = field(default_factory=list)
     started: list[str] = field(default_factory=list)  # the session-start hooks that ran in it
     told: list[str] = field(default_factory=list)  # those that gave it the sentences of keel
+    files: dict[str, tuple[str, str]] = field(default_factory=dict)  # the first call on each file
     odd_records: int = 0
 
     def until(self, look: datetime) -> 'Session':
@@ -85,7 +99,7 @@ class Session:
 
         return Session(
             began=self.began,
-            by_program=self.by_program,
+            entrypoint=self.entrypoint,
             ids=self.ids,
             prompts=[(moment, text) for moment, text in self.prompts if moment < end],
             documents=before(self.documents),
@@ -93,7 +107,12 @@ class Session:
             opened=before(self.opened),
             started=before(self.started),
             told=before(self.told),
+            files={name: first for name, first in self.files.items() if first[0] < end},
         )
+
+    @property
+    def by_program(self) -> bool:
+        return self.entrypoint.startswith('sdk')
 
     @property
     def weight(self) -> int:
@@ -119,7 +138,15 @@ class Session:
 
     def named_by(self, moment: str) -> bool:
         said = [text for when, text in self.prompts if when <= moment]
-        return any(NAMED.search(text) or _named_in_a_file(text) for text in said)
+        return any(NAMED.search(text) or self._named_in_a_file(text) for text in said)
+
+    def _named_in_a_file(self, prompt: str) -> bool:
+        names = [name for name in FILE_RE.findall(prompt) if not self._made(name)]
+        return any(NAMED.search(_read(name) or '') for name in names)
+
+    def _made(self, name: str) -> bool:
+        """Whether the session made the file: it wrote it whole before it read or changed it."""
+        return self.files.get(_same(name), ('', ''))[1] == 'Write'
 
     @property
     def named(self) -> bool:
@@ -147,8 +174,8 @@ def _read(name: str) -> str | None:
         return None
 
 
-def _named_in_a_file(prompt: str) -> bool:
-    return any(NAMED.search(_read(name) or '') for name in FILE_RE.findall(prompt))
+def _same(name: str) -> str:
+    return re.sub(r'[/\\]+', '/', name).lower()
 
 
 def _text(content: object) -> str:
@@ -159,12 +186,8 @@ def _text(content: object) -> str:
     return '\n'.join(text for text in texts if isinstance(text, str))
 
 
-def _keep_messages(reminder: re.Match[str]) -> str:
-    return reminder.group() if '<cross-session-message' in reminder.group() else ''
-
-
 def _said(record: dict) -> str:
-    """What a person typed or another session sent, or '' for what the harness wrote."""
+    """What a person typed or chose, or another session sent, or '' for what the harness wrote."""
     queued = record.get('attachment') or {}
     if queued.get('type') == 'queued_command':
         source, content = queued, queued.get('prompt')
@@ -172,14 +195,27 @@ def _said(record: dict) -> str:
         source, content = record, (record.get('message') or {}).get('content')
     else:
         return ''
-    if record.get('isMeta') or record.get('isCompactSummary'):
-        return ''
     origin = source.get('origin') if isinstance(source.get('origin'), dict) else {}
-    if 'task-notification' in (origin.get('kind'), source.get('commandMode')):
+    notice = 'task-notification' in (origin.get('kind'), source.get('commandMode'))
+    if record.get('isCompactSummary') or notice or origin.get('senderTaskId'):
         return ''
-    text = REMINDER_RE.sub(_keep_messages, _text(content)).strip()
-    own = ('<task-notification', '<agent-message', 'This session is being continued')
-    return '' if origin.get('senderTaskId') or text.startswith(own) else text[:PROMPT_LENGTH]
+    text = _text(content)
+    if origin.get('kind') == 'human':
+        return REMINDER_RE.sub('', text).strip()[:PROMPT_LENGTH]
+    # What another session sent comes among words of the harness, and marked `isMeta` as they are.
+    if messages := MESSAGE_RE.findall(text):
+        return '\n'.join(messages)[:PROMPT_LENGTH]
+    if answers := _answers(record):
+        return answers[:PROMPT_LENGTH]
+    text = REMINDER_RE.sub('', text).strip()
+    return '' if record.get('isMeta') or text.startswith(HARNESS) else text[:PROMPT_LENGTH]
+
+
+def _answers(record: dict) -> str:
+    """What a person answered when the session asked, without the questions, which are its own."""
+    result = record.get('toolUseResult')
+    answers = result.get('answers') if isinstance(result, dict) else None
+    return '\n'.join(map(str, answers.values())) if isinstance(answers, dict) else ''
 
 
 def _records(path: Path) -> Iterator[object]:
@@ -191,7 +227,7 @@ def _records(path: Path) -> Iterator[object]:
                 continue
             try:
                 record = json.loads(line)
-            except ValueError:
+            except (ValueError, RecursionError):
                 continue
             dated = dated or (isinstance(record, dict) and bool(_moment_of(record)))
             yield record
@@ -199,7 +235,13 @@ def _records(path: Path) -> Iterator[object]:
 
 def _moment_of(record: dict) -> str:
     moment = record.get('timestamp')
-    return moment if isinstance(moment, str) and MOMENT_RE.match(moment) else ''
+    if not isinstance(moment, str) or not MOMENT_RE.fullmatch(moment):
+        return ''
+    try:
+        _moment(moment)
+    except ValueError:
+        return ''
+    return moment
 
 
 def read_session(path: Path, *, subagent: bool = False) -> Session:
@@ -222,7 +264,7 @@ def _take(session: Session, record: object, *, subagent: bool) -> None:
     if not session.began or moment < session.began:
         session.began = moment
         session.ids.add(name)
-    session.by_program |= str(record.get('entrypoint') or '').startswith('sdk')
+    session.entrypoint = session.entrypoint or str(record.get('entrypoint') or '')
     if (record.get('attachment') or {}).get('hookEvent') == 'SessionStart':
         session.started.append(moment)
         if SENTENCES in json.dumps(record['attachment'], ensure_ascii=False):
@@ -238,6 +280,8 @@ def _take(session: Session, record: object, *, subagent: bool) -> None:
 
 def _take_call(session: Session, moment: str, block: dict) -> bool:
     name, given = block.get('name'), block.get('input') or {}
+    if name in ('Read', 'Write', 'Edit'):
+        session.files.setdefault(_same(str(given.get('file_path') or '')), (moment, name))
     if name == 'Skill' and given.get('skill') == SKILL:
         session.opened.append(moment)
     elif name in ('Write', 'Edit') and DOCUMENT_RE.search(str(given.get('file_path') or '')):
@@ -252,9 +296,7 @@ def _take_call(session: Session, moment: str, block: dict) -> bool:
 def read_all(
     files: Iterable[Path], since: datetime, *, subagents: bool
 ) -> tuple[list[Session], int]:
-    """The sessions of the transcripts written to since then, the copies left out, and how many
-    transcripts could not be read.
-    """
+    """The transcripts written to since then, and how many could not be read."""
     sessions: list[Session] = []
     unread = 0
     for path in files:
@@ -263,13 +305,17 @@ def read_all(
                 sessions.append(read_session(path, subagent=subagents))
         except (OSError, ValueError):
             unread += 1
+    return sessions, unread
+
+
+def _without_copies(sessions: list[Session]) -> list[Session]:
     kept: list[Session] = []
     seen: set[str] = set()
     for session in sorted(sessions, key=lambda session: (-session.weight, session.began)):
         if seen.isdisjoint(session.ids - {''}):
             kept.append(session)
         seen |= session.ids - {''}
-    return sorted(kept, key=lambda session: session.began), unread
+    return sorted(kept, key=lambda session: session.began)
 
 
 def wilson(hits: int, total: int) -> tuple[float, float]:
@@ -302,7 +348,8 @@ class Count:
         def within(session: Session) -> bool:
             return bool(session.began) and since <= _moment(session.began) < until
 
-        every = [session.until(until) for session in sessions if within(session)]
+        # Cut first: what came after the look does not say which copy counts.
+        every = _without_copies([session.until(until) for session in sessions if within(session)])
         began = [session for session in every if not session.by_program]
         work = [session for session in began if session.is_work]
         counted = [session for session in work if not session.named]

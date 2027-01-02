@@ -136,7 +136,24 @@ def test_keel_named_in_a_file_that_a_prompt_points_to(tmp_path):
     assert session.missing_files == int(on_a_drive)
 
 
+def test_a_file_that_the_session_made_itself_names_nothing(tmp_path, monkeypatch):
+    # A page stamped from the template of keel says `keel check-design` in its first lines.
+    page = 'C:/w/docs/design/importer.md'
+    monkeypatch.setattr(usage_count, '_read', lambda name: 'Run `keel check-design`.')
+    made = Transcript().prompt(f'add it, with the design in {page}').opens()
+    for _ in range(5):
+        made.call('Write', file_path=page.replace('/', '\\'))
+    made = read(made, tmp_path)
+    assert made.opened_unasked and not made.named
+    given = Transcript().prompt(f'read {page}').call('Read', file_path=page).documents()
+    given = read(given.call('Write', file_path=page), tmp_path)
+    assert given.named
+
+
 NOTICE = {'kind': 'task-notification'}
+HUMAN = {'kind': 'human'}
+PEER = {'kind': 'peer', 'from': 'local_1'}
+MESSAGE = '<cross-session-message from="local_1">use keel</cross-session-message>'
 
 
 @pytest.mark.parametrize(
@@ -152,19 +169,49 @@ NOTICE = {'kind': 'task-notification'}
         Transcript().queued('keel passes', origin={'kind': 'peer', 'senderTaskId': 'a1'}),
         Transcript().queued('<agent-message from="a1">keel</agent-message>'),
         Transcript().started('use keel'),
+        Transcript().prompt('<local-command-stdout>keel:apply-method</local-command-stdout>'),
+        Transcript().prompt('<system-reminder>use keel</system-reminder>\ngo on', origin=HUMAN),
+        Transcript().prompt(MESSAGE.replace('use keel', 'go on').replace('local_1', 'keel')),
+        Transcript().prompt(f'In keel: {MESSAGE}'.replace('use keel', 'go'), isMeta=True),
+        Transcript().prompt(f'It was said: {MESSAGE}', isCompactSummary=True),
     ],
-    ids=range(10),
+    ids=range(15),
 )
 def test_what_the_harness_writes_names_nothing(tmp_path, transcript):
     assert not read(transcript.documents(), tmp_path).named
 
 
 def test_what_another_session_sends_does(tmp_path):
-    message = '<cross-session-message from="local_1">use keel</cross-session-message>'
-    peer = {'kind': 'peer', 'from': 'local_1'}
-    assert read(Transcript().queued(message, origin=peer).documents(), tmp_path).named
-    wrapped = f'<system-reminder id="1">It sent a message: {message}</system-reminder>'
-    assert read(Transcript().prompt(wrapped).documents(), tmp_path).named
+    wrapped = f'<system-reminder id="1">It sent a message: {MESSAGE}</system-reminder>'
+    # Claude Code marks them `isMeta`, as it does its own notices.
+    for more in ({}, {'origin': PEER}, {'origin': PEER, 'isMeta': True}):
+        for text in (MESSAGE, wrapped):
+            assert read(Transcript().prompt(text, **more).documents(), tmp_path).named, more
+            assert read(Transcript().queued(text, **more).documents(), tmp_path).named, more
+
+
+@pytest.mark.parametrize(
+    'text',
+    [
+        'This session is being continued from another, where you used keel. Use keel.',
+        '<task-notification>x</task-notification> use keel for this',
+        'what is <system-reminder> for? then use keel',
+    ],
+)
+def test_what_a_person_types_is_read_as_it_is(tmp_path, text):
+    assert read(Transcript().prompt(text, origin=HUMAN).documents(), tmp_path).named
+
+
+def test_an_answer_to_a_question_of_the_session_is_what_a_person_says(tmp_path):
+    def answered(question: str, answer: str) -> Transcript:
+        block = {'type': 'tool_result', 'content': f'The user answered: "{question}"="{answer}"'}
+        result = {'questions': [question], 'answers': {question: answer}}
+        made = Transcript().prompt('go')
+        made.add(type='user', message={'content': [block]}, toolUseResult=result)
+        return made.opens().documents()
+
+    assert not read(answered('How?', 'use keel'), tmp_path).opened_unasked
+    assert read(answered('With keel?', 'as you like'), tmp_path).opened_unasked
 
 
 def test_a_record_of_a_subagent_is_not_the_sessions(tmp_path):
@@ -241,6 +288,23 @@ def test_a_verdict_does_not_change_at_a_later_day(tmp_path):
         assert count(tmp_path, now)['result'] == 'not reached: 5 of 9, and the bar is 3 of 4'
 
 
+def test_a_fork_or_a_program_after_the_look_does_not_change_the_verdict(tmp_path):
+    project = tmp_path / 'project'
+    _fill(project, START, 5, 7)
+    eighth = Transcript(START + timedelta(hours=9), name='eighth').prompt('go').documents().opens()
+    eighth.records[0]['entrypoint'] = 'claude-desktop'
+    eighth.save(project)
+    said = 'reached: 6 of 8, and the bar is 3 of 4'
+    assert count(tmp_path)['result'] == said
+    fork = Transcript(START + timedelta(hours=9), name='eighth').prompt('go').later(days=20)
+    for _ in range(12):
+        fork.prompt('another thing')
+    fork.save(project, 'fork')
+    assert count(tmp_path)['result'] == said
+    eighth.later(days=20).prompt('go on', entrypoint='sdk-cli').save(project)
+    assert count(tmp_path, LOOKS[1])['result'] == said
+
+
 def test_after_the_first_look_the_first_eight_are_judged(tmp_path):
     project = tmp_path / 'project'
     _fill(project, START, 5, 7)
@@ -292,6 +356,8 @@ def test_a_subagent_that_got_the_sentences_is_counted(tmp_path):
 ODD = [
     {'timestamp': 5},
     {'timestamp': '0'},
+    {'timestamp': '2026-12-30T10:00:00 x'},
+    {'timestamp': '0000-00-00T00:00:00Z'},
     {'attachment': 'text'},
     {'message': 'text', 'type': 'user'},
     {'type': 'assistant', 'message': {'content': ['text']}},
@@ -304,13 +370,13 @@ ODD = [
 
 def test_an_odd_record_or_file_neither_stops_the_count_nor_shows_a_path(tmp_path, capsys):
     project = tmp_path / 'somebody-private-client'
-    transcript = Transcript().documents().opens()
+    transcript = Transcript()
     for odd in ODD:
         transcript.add()
         transcript.records[-1].update({'type': 'user', **odd})
-    path = transcript.save(project)
+    path = transcript.documents().opens().save(project)
     with path.open('a', encoding='utf-8') as stream:
-        stream.write('[1, 2]\n{"half": \n\n')
+        stream.write('[1, 2]\n{"half": \n\n"tool_use"' + '[' * 200_000 + '\n')
     (project / 'a-folder.jsonl').mkdir()
     said = count(tmp_path)
     assert said['opened keel unasked'].startswith('1 of 1 ')
