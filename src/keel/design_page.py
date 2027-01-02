@@ -760,7 +760,12 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
             *_check_second_answers(page),
             *(
                 Warning('P6', message)
-                for message in (*_check_files(page, saved), *_check_folded(page, saved), *unread)
+                for message in (
+                    *_check_files(page, saved),
+                    *_check_copies(saved),
+                    *_check_folded(page, saved),
+                    *unread,
+                )
             ),
         ),
         words=page.words,
@@ -1086,20 +1091,21 @@ def _check_dates(page: Page) -> Iterable[Warning]:
 
 
 def _check_matches(page: Page) -> Iterable[Warning]:
-    """A warning for each answer to no question of the page, while one of its questions is open.
+    """A warning for each answer to no question of the page, while the owner still owes one.
 
-    With none open, such a row is the record of an earlier question.
+    With nothing owed, such a row is the record of an earlier question.
     """
-    asked = {_key(question) for question in page.questions}
-    if asked <= {_key(row[0]) for row in page.counted}:
+    if not page.unanswered:
         return
+    asked = {_key(question) for question in page.questions}
     for number, row, dated in page.given:
         if dated and not _is_option(row) and _key(row[0]) not in asked:
             yield Warning(
                 RULES[ANSWERS],
                 f'WARN: {_row(ANSWERS, number)}: the row answers no question of the page, so the '
                 'answer does not count: if it is for one of them, write the question word for word '
-                'as the page has it.',
+                'as the page has it, or `Option` when it is the choice. A question that changed '
+                'after the answer has to be asked again.',
             )
 
 
@@ -1225,9 +1231,24 @@ def _note(page: Page, readings: list[SavedReading]) -> str:
     if not text or text == page.page_hash or parts != page.parts_hash:
         return ''
     return (
-        'note: the steps, the options or the measure are not as reading '
-        f'{readings[-1].number} read them; no other reading is needed.'
+        f'note: the page changed after reading {readings[-1].number}, but not in its parts, its '
+        'changes, its questions or the option it recommends; no other reading is needed.'
     )
+
+
+def _check_copies(readings: list[SavedReading]) -> Iterable[str]:
+    """A warning for each reading with the words of an earlier one, which may be its copy."""
+    seen: dict[str, int] = {}
+    for reading in readings:
+        words = reading.report.strip()
+        if words in seen:
+            yield (
+                f'WARN: reading {reading.number} has the words of reading {seen[words]}: make sure '
+                f'that another reader wrote reading {reading.number}, and that it is not the same '
+                'report saved again.'
+            )
+        if words:
+            seen[words] = reading.number
 
 
 def _check_hash(page: Page, readings: list[SavedReading]) -> tuple[list[Finding], list[str]]:
@@ -1324,11 +1345,14 @@ def save_reading(path: Path, report: str) -> SavedReading:
         )
     _refuse_other_forms(report)
     saved = _read_saved(path)
+    latest = max(saved, key=lambda reading: reading.number, default=None)
     hashes = (page.parts_hash, page.answers_hash, page.page_hash)
+    # Two readers of two states of a page may both find nothing, in the same words. A reading saved
+    # before the third hash says nothing of the rest of the page.
+    unchanged = (None, hashes, (*hashes[:2], ''))
+    is_new = latest is not None and latest.hashes not in unchanged and not _findings(report)
     for reading in saved:
-        # With other hashes the page changed in between, and the same words are another reading.
-        same = (None, hashes, (*hashes[:2], ''))
-        if reading.report.strip() == report.strip() and reading.hashes in same:
+        if reading.report.strip() == report.strip() and not is_new:
             raise ReadingRefusedError(
                 format_error(
                     what=f'This report is already saved as {reading.name}; nothing saved.',

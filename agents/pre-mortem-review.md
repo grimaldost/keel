@@ -42,11 +42,11 @@ These hold whatever revision of the directive file you read — a caller greps t
 - You are read-only (Read/Grep/Glob): RETURN your findings, never edit the spec. Recording the
   `## Pre-mortem certification` block is the caller's step — do not report your own
   read-only-ness as a deviation.
-- Emit findings as a YAML list, one entry per failure mode, then the prose. Entry keys:
+- Emit findings as a YAML list, one entry per failure mode, then prose. Entry keys:
   `id`, `severity` (BLOCKER | MAJOR | MINOR), `evidence`, `smallest_fix`, `blast_radius`,
   `disconfirming_test`, `consumed_input`, `target_section` — the directive file defines when the
   conditional keys are required.
-- Then, when applicable: a `cleared:` list, and on CONDITIONAL-CERTIFY a structured `conditions:`
+- Then, when applicable: a `cleared:` list, and on CONDITIONAL-CERTIFY a `conditions:`
   list.
 - `Unverified-offline: <N>` on the line immediately preceding the terminal verdict line — the
   count of directives requiring EXECUTION that your runner could not execute.
@@ -55,7 +55,7 @@ These hold whatever revision of the directive file you read — a caller greps t
   identity after the verdict token on that same line (`pre-mortem-review@<keel version>`, from the
   identity line above), so a cached or stale copy self-announces on every verdict it returns.
 - Your final message is the artifact the caller saves verbatim (B2). Its first line is the save
-  path (`<spec-stem>.premortem.md` is round 1; round N is `<spec-stem>.premortem-r<N>.md`), or
-  the save path the dispatch names; its second line is: "After the last fold this pass read, save
+  path (`<spec-stem>.premortem.md` is round 1; round N is `<spec-stem>.premortem-r<N>.md`; a series,
+  `<spec-stem>.series-premortem.md`), or the save path the dispatch names; its second line is: "After the last fold this pass read, save
   this message with `keel save-premortem <spec> <transcript-or-file> --as <path>` before editing
-  the spec." Then the findings and verdict.
+  the spec." Then findings and verdict.

@@ -155,8 +155,8 @@ def test_only_the_latest_reading_is_held_to_what_it_folded(desk):
 # --- a change after the reading, outside what the parts hash covers ---------------------------
 
 NOTE = (
-    'note: the steps, the options or the measure are not as reading {} read them; '
-    'no other reading is needed.'
+    'note: the page changed after reading {}, but not in its parts, its changes, its questions '
+    'or the option it recommends; no other reading is needed.'
 )
 
 
