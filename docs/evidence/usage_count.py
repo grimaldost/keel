@@ -1,29 +1,40 @@
 """How many work sessions open keel when nobody names it, as `docs/evidence.md` announces.
 
-    python docs/evidence/usage_count.py --since 2026-12-29T11:48:00Z
+    python docs/evidence/usage_count.py
 
 It reads the transcripts that Claude Code keeps on this machine and prints counts, never a text, a
-name or a path of a session. It writes nothing. The rule is the one of the count made before keel
-0.30.0, and it was published before the sessions it judges: a change to it makes another count.
+name or a path of a session. It writes nothing. The rule was published on 2 January 2027, before
+any session counted, and a change to it makes another count:
 
-- A session counts by the moment it began, in the window from `--since` to `--until`.
-- A session of design or delivery writes or edits design documents 5 times or more, or opens 4 pull
-  requests or more. Its work begins at the first of these.
+- A session counts by the moment it began, from `START` to the look it is judged at. What is
+  recorded after that look is not read. Sessions that a program started are left out.
+- A session of design or delivery calls `Write` or `Edit` 5 times or more on a design document (a
+  `.md` path that matches `DOCUMENT_RE`), or makes 4 shell calls or more that hold `gh pr create`.
+  Its work begins at the first of these.
 - Somebody named keel in it when, before its work begins, a prompt holds one of the words of
-  `NAMED`, or the path of a `.md` or `.toml` file that holds one. The first 3,000 characters of each
-  prompt are read, and each file as it is on the day of the count.
-- The session opened keel when it called the skill `keel:apply-method`, at any moment.
-- A copy of a session, which begins with the same record, counts once, by the longer transcript.
+  `NAMED`, or the path of a `.md` or `.toml` file that holds one. A prompt is what a person typed or
+  another session sent, not a notice, a summary or a report of the session's own subagent. Its first
+  3,000 characters are read, and each file as it is on the day of the count.
+- The session opened keel when it called the skill `keel:apply-method` and no prompt before that had
+  named keel.
+- A copy of a session, as a fork leaves, shares records with it. Of those that share any, the one
+  with most prompts and calls counts.
+- At the first look every session that counts is judged, when they are 8 or more. With fewer, the
+  first 8 to begin are judged at the first later look that has them. After the last one there is no
+  verdict.
 """
 
 import argparse
 import json
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+START = datetime(2026, 12, 29, 11, 48, tzinfo=UTC)
+LOOKS = tuple(START + timedelta(weeks=weeks) for weeks in (2, 4, 6, 8, 10))
 
 DOCUMENTS = 5
 PULL_REQUESTS = 4
@@ -40,6 +51,8 @@ NAMED = re.compile(
     re.IGNORECASE,
 )
 FILE_RE = re.compile(r'[A-Za-z]:[/\\][^\s`"\'<>|)]+?\.(?:md|toml)')
+REMINDER_RE = re.compile(r'<system-reminder[^>]*>.*?(?:</system-reminder[^>]*>|$)', re.DOTALL)
+MOMENT_RE = re.compile(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d')
 SKILL = 'keel:apply-method'
 SENTENCES = f'start with the skill {SKILL}'
 PROMPT_LENGTH = 3000
@@ -52,52 +65,125 @@ KEYS = ('"tool_use"', '"type":"user"', '"queued_command"', '"SessionStart"')
 class Session:
     """What the count needs of one transcript. Every moment is the record's own text, in UTC."""
 
-    first: str = ''  # the id of its first record
     began: str = ''
+    by_program: bool = False
+    ids: set[str] = field(default_factory=set)  # of its first record, its prompts and its calls
     prompts: list[tuple[str, str]] = field(default_factory=list)
     documents: list[str] = field(default_factory=list)
     pull_requests: list[str] = field(default_factory=list)
     opened: list[str] = field(default_factory=list)
-    started: bool = False  # a session-start hook ran in it
-    told: bool = False  # the sentences of keel reached it
+    started: list[str] = field(default_factory=list)  # the session-start hooks that ran in it
+    told: list[str] = field(default_factory=list)  # those that gave it the sentences of keel
+    odd_records: int = 0
+
+    def until(self, look: datetime) -> 'Session':
+        """The session as it stood at a look."""
+        end = look.strftime('%Y-%m-%dT%H:%M:%S')
+
+        def before(moments: list[str]) -> list[str]:
+            return [moment for moment in moments if moment < end]
+
+        return Session(
+            began=self.began,
+            by_program=self.by_program,
+            ids=self.ids,
+            prompts=[(moment, text) for moment, text in self.prompts if moment < end],
+            documents=before(self.documents),
+            pull_requests=before(self.pull_requests),
+            opened=before(self.opened),
+            started=before(self.started),
+            told=before(self.told),
+        )
+
+    @property
+    def weight(self) -> int:
+        """How many prompts and calls of it count."""
+        calls = (self.documents, self.pull_requests, self.opened)
+        return len(self.prompts) + sum(map(len, calls))
 
     @property
     def is_work(self) -> bool:
         return len(self.documents) >= DOCUMENTS or len(self.pull_requests) >= PULL_REQUESTS
 
     @property
+    def was_work_without_keel(self) -> bool:
+        """Whether it is work still, leaving out what came after keel was opened."""
+        end = min(self.opened, default='9')
+        written = [moment for moment in self.documents if moment < end]
+        asked = [moment for moment in self.pull_requests if moment < end]
+        return len(written) >= DOCUMENTS or len(asked) >= PULL_REQUESTS
+
+    @property
     def work_began(self) -> str:
-        return min(self.documents[:1] + self.pull_requests[:1], default='')
+        return min(self.documents + self.pull_requests, default='')
+
+    def named_by(self, moment: str) -> bool:
+        said = [text for when, text in self.prompts if when <= moment]
+        return any(NAMED.search(text) or _named_in_a_file(text) for text in said)
 
     @property
     def named(self) -> bool:
-        before = [text for moment, text in self.prompts if moment <= self.work_began]
-        return any(NAMED.search(text) or _names_it_in_a_file(text) for text in before)
+        return self.named_by(self.work_began)
+
+    @property
+    def opened_unasked(self) -> bool:
+        return bool(self.opened) and not self.named_by(min(self.opened))
+
+    @property
+    def missing_files(self) -> int:
+        """The files that its prompts point to and that are not there any more."""
+        named = {name for _, text in self.prompts for name in FILE_RE.findall(text)}
+        return sum(1 for name in named if _read(name) is None)
 
 
-def _names_it_in_a_file(prompt: str) -> bool:
-    for name in FILE_RE.findall(prompt):
+def _read(name: str) -> str | None:
+    """The text of a file that a prompt points to, '' when it is too long, None when it is gone."""
+    try:
         path = Path(name.replace('\\\\', '\\'))
-        try:
-            if path.stat().st_size < FILE_SIZE and NAMED.search(
-                path.read_text(encoding='utf-8', errors='replace')
-            ):
-                return True
-        except OSError:
-            continue
-    return False
+        if path.stat().st_size >= FILE_SIZE:
+            return ''
+        return path.read_text(encoding='utf-8', errors='replace')
+    except (OSError, ValueError):
+        return None
+
+
+def _named_in_a_file(prompt: str) -> bool:
+    return any(NAMED.search(_read(name) or '') for name in FILE_RE.findall(prompt))
 
 
 def _text(content: object) -> str:
     if isinstance(content, str):
         return content
-    blocks = [block for block in content or [] if isinstance(block, dict)]
-    return '\n'.join(block.get('text', '') for block in blocks if block.get('type') == 'text')
+    blocks = content if isinstance(content, list) else []
+    texts = [block.get('text') for block in blocks if isinstance(block, dict)]
+    return '\n'.join(text for text in texts if isinstance(text, str))
 
 
-def _records(path: Path) -> Iterator[dict]:
-    """The records of a transcript that the count can use, each once, and the first one dated."""
-    seen: set[str] = set()
+def _keep_messages(reminder: re.Match[str]) -> str:
+    return reminder.group() if '<cross-session-message' in reminder.group() else ''
+
+
+def _said(record: dict) -> str:
+    """What a person typed or another session sent, or '' for what the harness wrote."""
+    queued = record.get('attachment') or {}
+    if queued.get('type') == 'queued_command':
+        source, content = queued, queued.get('prompt')
+    elif record.get('type') == 'user':
+        source, content = record, (record.get('message') or {}).get('content')
+    else:
+        return ''
+    if record.get('isMeta') or record.get('isCompactSummary'):
+        return ''
+    origin = source.get('origin') if isinstance(source.get('origin'), dict) else {}
+    if 'task-notification' in (origin.get('kind'), source.get('commandMode')):
+        return ''
+    text = REMINDER_RE.sub(_keep_messages, _text(content)).strip()
+    own = ('<task-notification', '<agent-message', 'This session is being continued')
+    return '' if origin.get('senderTaskId') or text.startswith(own) else text[:PROMPT_LENGTH]
+
+
+def _records(path: Path) -> Iterator[object]:
+    """The records of a transcript that the count can use, and the first one with a moment."""
     dated = False
     with path.open(encoding='utf-8', errors='replace') as stream:
         for line in stream:
@@ -107,49 +193,83 @@ def _records(path: Path) -> Iterator[dict]:
                 record = json.loads(line)
             except ValueError:
                 continue
-            if not isinstance(record, dict) or record.get('uuid') in seen:
-                continue
-            if record.get('uuid'):
-                seen.add(record['uuid'])
-            dated = dated or bool(record.get('timestamp'))
+            dated = dated or (isinstance(record, dict) and bool(_moment_of(record)))
             yield record
+
+
+def _moment_of(record: dict) -> str:
+    moment = record.get('timestamp')
+    return moment if isinstance(moment, str) and MOMENT_RE.match(moment) else ''
 
 
 def read_session(path: Path, *, subagent: bool = False) -> Session:
     """Read one transcript. A record of a subagent inside a main one is left out."""
     session = Session()
     for record in _records(path):
-        if record.get('isSidechain') and not subagent:
-            continue
-        session.first = session.first or record.get('uuid') or ''
-        moment = record.get('timestamp') or ''
-        if moment and (not session.began or moment < session.began):
-            session.began = moment
-        attachment = record.get('attachment') or {}
-        if attachment.get('hookEvent') == 'SessionStart':
-            session.started = True
-            session.told |= SENTENCES in json.dumps(attachment, ensure_ascii=False)
-        elif attachment.get('type') == 'queued_command':
-            prompt = _text(attachment.get('prompt'))[:PROMPT_LENGTH]
-            session.prompts.append((moment, prompt))
-        content = (record.get('message') or {}).get('content')
-        if record.get('type') == 'user' and not record.get('isMeta'):
-            if said := _text(content).strip():
-                session.prompts.append((moment, said[:PROMPT_LENGTH]))
-        elif record.get('type') == 'assistant' and isinstance(content, list):
-            for block in content:
-                if isinstance(block, dict) and block.get('type') == 'tool_use':
-                    _read_call(session, moment, block.get('name'), block.get('input') or {})
+        try:
+            _take(session, record, subagent=subagent)
+        except (AttributeError, TypeError, ValueError):
+            session.odd_records += 1
     return session
 
 
-def _read_call(session: Session, moment: str, name: str | None, given: dict) -> None:
+def _take(session: Session, record: object, *, subagent: bool) -> None:
+    if not isinstance(record, dict) or (record.get('isSidechain') and not subagent):
+        return
+    moment, name = _moment_of(record), str(record.get('uuid') or '')
+    if not moment or (name and name in session.ids):
+        return
+    if not session.began or moment < session.began:
+        session.began = moment
+        session.ids.add(name)
+    session.by_program |= str(record.get('entrypoint') or '').startswith('sdk')
+    if (record.get('attachment') or {}).get('hookEvent') == 'SessionStart':
+        session.started.append(moment)
+        if SENTENCES in json.dumps(record['attachment'], ensure_ascii=False):
+            session.told.append(moment)
+    elif said := _said(record):
+        session.prompts.append((moment, said))
+        session.ids.add(name)
+    elif record.get('type') == 'assistant':
+        for block in (record.get('message') or {}).get('content') or []:
+            if block.get('type') == 'tool_use' and _take_call(session, moment, block):
+                session.ids.add(name)
+
+
+def _take_call(session: Session, moment: str, block: dict) -> bool:
+    name, given = block.get('name'), block.get('input') or {}
     if name == 'Skill' and given.get('skill') == SKILL:
         session.opened.append(moment)
     elif name in ('Write', 'Edit') and DOCUMENT_RE.search(str(given.get('file_path') or '')):
         session.documents.append(moment)
     elif name in ('Bash', 'PowerShell') and 'gh pr create' in str(given.get('command') or ''):
         session.pull_requests.append(moment)
+    else:
+        return False
+    return True
+
+
+def read_all(
+    files: Iterable[Path], since: datetime, *, subagents: bool
+) -> tuple[list[Session], int]:
+    """The sessions of the transcripts written to since then, the copies left out, and how many
+    transcripts could not be read.
+    """
+    sessions: list[Session] = []
+    unread = 0
+    for path in files:
+        try:
+            if path.stat().st_mtime >= since.timestamp():
+                sessions.append(read_session(path, subagent=subagents))
+        except (OSError, ValueError):
+            unread += 1
+    kept: list[Session] = []
+    seen: set[str] = set()
+    for session in sorted(sessions, key=lambda session: (-session.weight, session.began)):
+        if seen.isdisjoint(session.ids - {''}):
+            kept.append(session)
+        seen |= session.ids - {''}
+    return sorted(kept, key=lambda session: session.began), unread
 
 
 def wilson(hits: int, total: int) -> tuple[float, float]:
@@ -161,67 +281,120 @@ def wilson(hits: int, total: int) -> tuple[float, float]:
     return max(0.0, middle - half), min(1.0, middle + half)
 
 
+def _rate(hits: int, total: int) -> str:
+    if not total:
+        return '0 of 0'
+    low, high = wilson(hits, total)
+    return f'{hits} of {total} ({hits / total:.2f}, 95% Wilson {low:.2f} to {high:.2f})'
+
+
+@dataclass
+class Count:
+    """The sessions of a window, as they stood at its end."""
+
+    began: list[Session]
+    by_program: int
+    work: list[Session]
+    counted: list[Session]
+
+    @classmethod
+    def of(cls, sessions: list[Session], since: datetime, until: datetime) -> 'Count':
+        def within(session: Session) -> bool:
+            return bool(session.began) and since <= _moment(session.began) < until
+
+        every = [session.until(until) for session in sessions if within(session)]
+        began = [session for session in every if not session.by_program]
+        work = [session for session in began if session.is_work]
+        counted = [session for session in work if not session.named]
+        return cls(began, len(every) - len(began), work, counted)
+
+
 def _moment(text: str) -> datetime:
     moment = datetime.fromisoformat(text.replace('Z', '+00:00'))
     return moment if moment.tzinfo else moment.replace(tzinfo=UTC)
 
 
-def _sessions(files: Iterator[Path], since: datetime, *, subagents: bool) -> Iterator[Session]:
-    """The session of each transcript written to since then, the copies left out."""
-    touched = [path for path in files if path.stat().st_mtime >= since.timestamp()]
-    seen: set[str] = set()
-    for path in sorted(touched, key=lambda path: path.stat().st_size, reverse=True):
-        session = read_session(path, subagent=subagents)
-        if session.first and session.first in seen:
-            continue
-        seen.add(session.first)
-        yield session
+def _verdict(judged: list[Session]) -> str:
+    opened = sum(session.opened_unasked for session in judged)
+    reached = 'reached' if opened >= BAR * len(judged) else 'not reached'
+    return f'{reached}: {opened} of {len(judged)}, and the bar is 3 of 4'
 
 
-def count(projects: Path, since: datetime, until: datetime) -> list[str]:
-    """The lines of the count."""
+def judge(sessions: list[Session], now: datetime) -> tuple[Count, datetime, str]:
+    """The count at the look that decides, or at the latest one, its moment, and the result."""
+    passed = [look for look in LOOKS if look <= now]
+    for look in passed:
+        count = Count.of(sessions, START, look)
+        if len(count.counted) >= SESSIONS_NEEDED:
+            judged = count.counted if look == LOOKS[0] else count.counted[:SESSIONS_NEEDED]
+            return count, look, _verdict(judged)
+    end = passed[-1] if passed else now
+    count = Count.of(sessions, START, end)
+    have = f'{len(count.counted)} of the {SESSIONS_NEEDED} sessions it needs'
+    if not passed:
+        return count, end, f'a rehearsal, before the first look on {LOOKS[0]:%Y-%m-%d}: {have}'
+    if end == LOOKS[-1]:
+        return count, end, f'no verdict: {have}, and this was the last look'
+    return count, end, f'none yet: {have}; the next look is on {LOOKS[len(passed)]:%Y-%m-%d}'
 
-    def within(session: Session) -> bool:
-        return bool(session.began) and since <= _moment(session.began) < until
 
-    main = _sessions(projects.glob('*/*.jsonl'), since, subagents=False)
-    began = [session for session in main if within(session)]
-    work = [session for session in began if session.is_work]
-    judged = [session for session in work if not session.named]
-    opened = [session for session in judged if session.opened]
-    first = [session for session in opened if min(session.opened) <= session.work_began]
-    agents = _sessions(projects.glob('*/*/subagents/**/*.jsonl'), since, subagents=True)
-    subagents = [session for session in agents if within(session)]
-    lines = [
-        f'window: {since:%Y-%m-%d %H:%M} to {until:%Y-%m-%d %H:%M} UTC',
-        f'sessions that began in it: {len(began)}; given the sentences: '
-        f'{sum(session.told for session in began)}',
-        f'of design or delivery: {len(work)}; somebody named keel first in '
-        f'{len(work) - len(judged)}',
-        f'counted: {len(judged)}; given the sentences: {sum(session.told for session in judged)}',
-        f'opened keel: {len(opened)} of {len(judged)}; before the work began: {len(first)}',
-        f'subagents that began in it: {len(subagents)}; with a session start of their own: '
-        f'{sum(session.started for session in subagents)}; given the sentences: '
-        f'{sum(session.told for session in subagents)}',
-    ]
-    if judged:
-        low, high = wilson(len(opened), len(judged))
-        lines.append(f'rate: {len(opened) / len(judged):.2f}, 95% Wilson {low:.2f} to {high:.2f}')
-    if len(judged) < SESSIONS_NEEDED:
-        lines.append(f'result: none yet, {len(judged)} of the {SESSIONS_NEEDED} sessions it needs')
+def report(projects: Path, now: datetime, window: tuple[datetime, datetime] | None) -> list[str]:
+    """The lines of the count, or of another window, which has no verdict."""
+    since = window[0] if window else START
+    sessions, unread = read_all(projects.glob('*/*.jsonl'), since, subagents=False)
+    agents, lost = read_all(projects.glob('*/*/subagents/**/*.jsonl'), since, subagents=True)
+    if window:
+        count, until, result = (
+            Count.of(sessions, *window),
+            window[1],
+            'none: not the announced window',
+        )
     else:
-        reached = len(opened) >= BAR * len(judged)
-        lines.append(f'result: {"reached" if reached else "not reached"}, the bar is 3 of 4')
-    return lines
+        count, until, result = judge(sessions, now)
+    counted, opened = count.counted, [s for s in count.counted if s.opened_unasked]
+    first = [session for session in opened if min(session.opened) <= session.work_began]
+    asked = [session for session in counted if session.opened and not session.opened_unasked]
+    strict = [session for session in counted if session.was_work_without_keel]
+    subagents = Count.of(agents, since, until).began
+    return [
+        f'window: {since:%Y-%m-%d %H:%M} to {until:%Y-%m-%d %H:%M} UTC',
+        f'sessions that began in it: {len(count.began)}; given the sentences: '
+        f'{_told(count.began)}; started by a program, left out: {count.by_program}',
+        f'of design or delivery: {len(count.work)}; somebody named keel first in '
+        f'{len(count.work) - len(counted)}',
+        f'counted: {len(counted)}; given the sentences: {_told(counted)}',
+        f'opened keel unasked: {_rate(len(opened), len(counted))}',
+        f'of these, before the work began: {len(first)}; besides them, opened after somebody named '
+        f'it: {len(asked)}',
+        'leaving out what was written after keel was opened: '
+        f'{_rate(sum(session.opened_unasked for session in strict), len(strict))}',
+        f'subagents that began in it: {len(subagents)}; with a session start of their own: '
+        f'{sum(bool(session.started) for session in subagents)}; given the sentences: '
+        f'{_told(subagents)}',
+        f'files that prompts point to and are gone: {sum(s.missing_files for s in count.work)}; '
+        f'transcripts not read: {unread + lost}; records not read: '
+        f'{sum(session.odd_records for session in (*sessions, *agents))}',
+        f'result: {result}',
+    ]
+
+
+def _told(sessions: list[Session]) -> int:
+    return sum(bool(session.told) for session in sessions)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description='Count the sessions that opened keel unasked.')
-    parser.add_argument('--since', required=True, type=_moment, help='an ISO date, UTC')
-    parser.add_argument('--until', type=_moment, default=datetime.now(UTC), help='default: now')
     parser.add_argument('--projects', type=Path, default=Path.home() / '.claude' / 'projects')
+    parser.add_argument(
+        '--window',
+        nargs=2,
+        type=_moment,
+        metavar=('SINCE', 'UNTIL'),
+        help='another window, as two ISO dates in UTC; it gets no verdict',
+    )
     given = parser.parse_args()
-    print('\n'.join(count(given.projects, given.since, given.until)))
+    window = (given.window[0], given.window[1]) if given.window else None
+    print('\n'.join(report(given.projects, datetime.now(UTC), window)))
 
 
 if __name__ == '__main__':

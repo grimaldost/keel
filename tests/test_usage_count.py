@@ -7,7 +7,7 @@ is held is the rule, since the count is only worth its announcement while the ru
 import importlib.util
 import json
 import sys
-from datetime import UTC, datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -21,30 +21,41 @@ usage_count = importlib.util.module_from_spec(spec)
 sys.modules['usage_count'] = usage_count
 spec.loader.exec_module(usage_count)
 
-SINCE = datetime(2026, 3, 1, tzinfo=UTC)
-UNTIL = datetime(2026, 3, 15, tzinfo=UTC)
+START, LOOKS = usage_count.START, usage_count.LOOKS
 PAGE = 'docs/design/a-page.md'
+TOLD = f'{usage_count.SENTENCES}: a one-page design'
 
 
 class Transcript:
     """The records of one session, each a minute after the one before."""
 
-    def __init__(self, day: int = 2, name: str = ''):
-        self.day, self.name, self.records = day, name or uuid4().hex, []
+    def __init__(self, began: datetime = START + timedelta(days=1), name: str = ''):
+        self.began, self.name, self.records = began, name or uuid4().hex, []
 
     def add(self, **record) -> 'Transcript':
-        minute = len(self.records)
-        moment = f'2026-03-{self.day:02d}T10:{minute:02d}:00.000Z'
-        name = f'{self.day}-{minute}-{self.name}'
-        self.records.append({'uuid': name, 'timestamp': moment, **record})
+        count = len(self.records)
+        moment = f'{self.began + timedelta(minutes=count):%Y-%m-%dT%H:%M:%S}.000Z'
+        self.records.append({'uuid': f'{self.name}-{count}', 'timestamp': moment, **record})
+        return self
+
+    def later(self, **more) -> 'Transcript':
+        self.began += timedelta(**more)
         return self
 
     def prompt(self, text: str, **more) -> 'Transcript':
         return self.add(type='user', message={'role': 'user', 'content': text}, **more)
 
+    def queued(self, text: str, **more) -> 'Transcript':
+        return self.add(
+            type='attachment', attachment={'type': 'queued_command', 'prompt': text, **more}
+        )
+
     def call(self, name: str, **given) -> 'Transcript':
         block = {'type': 'tool_use', 'name': name, 'input': given}
         return self.add(type='assistant', message={'role': 'assistant', 'content': [block]})
+
+    def opens(self) -> 'Transcript':
+        return self.call('Skill', skill=usage_count.SKILL)
 
     def documents(self, times: int = 5) -> 'Transcript':
         for _ in range(times):
@@ -52,29 +63,27 @@ class Transcript:
         return self
 
     def started(self, text: str) -> 'Transcript':
-        return self.add(
-            type='attachment',
-            attachment={
-                'type': 'hook_additional_context',
-                'hookEvent': 'SessionStart',
-                'content': [text],
-            },
-        )
+        event = {'type': 'hook_additional_context', 'hookEvent': 'SessionStart', 'content': [text]}
+        return self.add(type='attachment', attachment=event)
 
-    def save(self, folder: Path, name: str) -> Path:
+    def save(self, folder: Path, name: str = '') -> Path:
         folder.mkdir(parents=True, exist_ok=True)
-        path = folder / f'{name}.jsonl'
-        path.write_text('\n'.join(map(json.dumps, self.records)) + '\n', encoding='utf-8')
+        path = folder / f'{name or self.name}.jsonl'
+        # With no space after the marks, as Claude Code writes, which the program looks for.
+        lines = [json.dumps(record, separators=(',', ':')) for record in self.records]
+        path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
         return path
 
 
 def read(transcript: Transcript, tmp_path: Path):
-    return usage_count.read_session(transcript.save(tmp_path, 'one'))
+    return usage_count.read_session(transcript.save(tmp_path))
 
 
-def count(projects: Path) -> dict[str, str]:
-    lines = usage_count.count(projects, SINCE, UNTIL)
-    return dict(line.split(': ', 1) for line in lines)
+def count(projects: Path, now: datetime = LOOKS[0]) -> dict[str, str]:
+    return dict(line.split(': ', 1) for line in usage_count.report(projects, now, None))
+
+
+# --- what a session is ----------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -100,9 +109,19 @@ def test_what_makes_a_session_of_design_or_delivery(tmp_path, calls, is_work):
 def test_keel_named_before_the_work_leaves_the_session_out(tmp_path):
     assert read(Transcript().prompt('use the keel method').documents(), tmp_path).named
     assert read(Transcript().prompt('run check-ready on it').documents(), tmp_path).named
+    assert read(Transcript().queued('use keel').documents(), tmp_path).named
     assert not read(Transcript().prompt('a keeled boat').documents(), tmp_path).named
     # Said after the first document, it did not lead the session there.
-    assert not read(Transcript().prompt('go').documents().prompt('use keel'), tmp_path).named
+    later = read(Transcript().prompt('go').documents().prompt('use keel'), tmp_path)
+    assert [text for _, text in later.prompts] == ['go', 'use keel']
+    assert not later.named
+
+
+def test_keel_opened_because_somebody_asked_is_not_opened_unasked(tmp_path):
+    asked = Transcript().prompt('go').documents().prompt('stop, use keel').opens()
+    unasked = Transcript().prompt('go').documents().opens().prompt('so you used keel')
+    assert not read(asked, tmp_path).opened_unasked
+    assert read(unasked, tmp_path).opened_unasked
 
 
 def test_keel_named_in_a_file_that_a_prompt_points_to(tmp_path):
@@ -110,79 +129,201 @@ def test_keel_named_in_a_file_that_a_prompt_points_to(tmp_path):
     brief.write_text('Apply keel to this.', encoding='utf-8')
     session = read(Transcript().prompt('placeholder').documents(), tmp_path)
     session.prompts = [(session.began, f'read {brief} first')]
-    assert session.named is (usage_count.FILE_RE.search(str(brief)) is not None)
+    on_a_drive = usage_count.FILE_RE.search(str(brief)) is not None
+    assert session.named is on_a_drive
+    brief.unlink()
+    assert not session.named
+    assert session.missing_files == int(on_a_drive)
 
 
-def test_a_queued_prompt_names_it_and_what_the_harness_adds_does_not(tmp_path):
-    queued = Transcript().add(
-        type='attachment', attachment={'type': 'queued_command', 'prompt': 'use keel'}
-    )
-    assert read(queued.documents(), tmp_path).named
-    assert not read(Transcript().prompt('use keel', isMeta=True).documents(), tmp_path).named
-    assert not read(Transcript().started('use keel').documents(), tmp_path).named
+NOTICE = {'kind': 'task-notification'}
+
+
+@pytest.mark.parametrize(
+    'transcript',
+    [
+        Transcript().prompt('use keel', isMeta=True),
+        Transcript().prompt('use keel', isCompactSummary=True),
+        Transcript().prompt('This session is being continued, and it used keel'),
+        Transcript().prompt('keel is done', origin=NOTICE),
+        Transcript().prompt('<system-reminder>use keel</system-reminder>\ngo on'),
+        Transcript().prompt('<task-notification>keel</task-notification>'),
+        Transcript().queued('keel is done', commandMode='task-notification'),
+        Transcript().queued('keel passes', origin={'kind': 'peer', 'senderTaskId': 'a1'}),
+        Transcript().queued('<agent-message from="a1">keel</agent-message>'),
+        Transcript().started('use keel'),
+    ],
+    ids=range(10),
+)
+def test_what_the_harness_writes_names_nothing(tmp_path, transcript):
+    assert not read(transcript.documents(), tmp_path).named
+
+
+def test_what_another_session_sends_does(tmp_path):
+    message = '<cross-session-message from="local_1">use keel</cross-session-message>'
+    peer = {'kind': 'peer', 'from': 'local_1'}
+    assert read(Transcript().queued(message, origin=peer).documents(), tmp_path).named
+    wrapped = f'<system-reminder id="1">It sent a message: {message}</system-reminder>'
+    assert read(Transcript().prompt(wrapped).documents(), tmp_path).named
 
 
 def test_a_record_of_a_subagent_is_not_the_sessions(tmp_path):
-    transcript = Transcript().prompt('go').documents()
-    transcript.call('Skill', skill=usage_count.SKILL)
+    transcript = Transcript().prompt('go').documents().opens()
     transcript.records[-1]['isSidechain'] = True
     assert not read(transcript, tmp_path).opened
 
 
-def test_the_count_over_a_window(tmp_path):
+# --- the window -----------------------------------------------------------------------
+
+
+def test_the_count_over_the_window(tmp_path):
     """Four sessions count, and three open keel; the rest are left out, each for its reason."""
     project = tmp_path / 'project'
-    opens = {'skill': usage_count.SKILL}
-    told = f'{usage_count.SENTENCES}: a one-page design'
-    Transcript().started(told).call('Skill', **opens).documents().save(project, 'before')
-    Transcript().started(told).documents().call('Skill', **opens).save(project, 'after')
-    Transcript().documents().call('Skill', **opens).save(project, 'untold')
-    Transcript().started(told).documents().call('Skill', skill='other').save(project, 'never')
-    Transcript().prompt('use keel').call('Skill', **opens).documents().save(project, 'named')
-    Transcript().call('Skill', **opens).documents(2).save(project, 'small')
-    Transcript(day=20).call('Skill', **opens).documents().save(project, 'late')
+    Transcript().started(TOLD).opens().documents().save(project, 'before')
+    Transcript().started(TOLD).documents().opens().save(project)
+    Transcript().documents().opens().save(project)
+    Transcript().started(TOLD).documents().call('Skill', skill='other').save(project)
+    Transcript().prompt('use keel').opens().documents().save(project)
+    Transcript().opens().documents(2).save(project)
+    Transcript(LOOKS[0] + timedelta(days=1)).opens().documents().save(project)
+    Transcript(START - timedelta(days=1)).opens().documents().save(project)
+    program = Transcript().opens().documents()
+    program.records[0]['entrypoint'] = 'sdk-cli'
+    program.save(project)
     subagents = project / 'before' / 'subagents'
-    Transcript().started('another text').save(subagents, 'agent-1')
-    Transcript().prompt('go').save(subagents, 'agent-2')
+    Transcript().started('another text').save(subagents)
+    Transcript().prompt('go').save(subagents)
     said = count(tmp_path)
-    assert said['sessions that began in it'] == '6; given the sentences: 3'
+    assert said['sessions that began in it'] == (
+        '6; given the sentences: 3; started by a program, left out: 1'
+    )
     assert said['of design or delivery'] == '5; somebody named keel first in 1'
     assert said['counted'] == '4; given the sentences: 3'
-    assert said['opened keel'] == '3 of 4; before the work began: 1'
+    assert said['opened keel unasked'].startswith('3 of 4 (0.75, 95% Wilson ')
+    assert said['of these, before the work began'].startswith('1; ')
+    # The session that opened keel first wrote its five documents under it.
+    assert said['leaving out what was written after keel was opened'].startswith('2 of 3 (')
     assert said['subagents that began in it'] == (
         '2; with a session start of their own: 1; given the sentences: 0'
     )
-    assert said['result'] == 'none yet, 4 of the 8 sessions it needs'
+    assert said['result'] == (
+        'none yet: 4 of the 8 sessions it needs; the next look is on 2027-01-26'
+    )
 
 
-def test_a_copy_of_a_session_counts_once_with_the_longer_one(tmp_path):
-    # A session that was forked leaves two transcripts that begin with the same records.
-    short, long = (Transcript(name='one').prompt('go').documents() for _ in range(2))
-    long.call('Skill', skill=usage_count.SKILL)
-    short.save(tmp_path / 'project', 'a')
-    long.save(tmp_path / 'project', 'b')
-    said = count(tmp_path)
-    assert said['sessions that began in it'].startswith('1;')
-    assert said['opened keel'] == '1 of 1; before the work began: 0'
+def test_what_comes_after_the_look_changes_nothing(tmp_path):
+    project = tmp_path / 'project'
+    Transcript().documents().later(weeks=9).opens().save(project)
+    Transcript().documents(3).later(weeks=9).documents(2).save(project)
+    said = count(tmp_path, LOOKS[0] + timedelta(days=3))
+    assert said['window'].endswith(' to 2027-01-12 11:48 UTC')
+    assert said['of design or delivery'].startswith('1;')
+    assert said['opened keel unasked'].startswith('0 of 1')
 
 
-def test_a_subagent_that_got_the_sentences_is_counted(tmp_path):
-    record = Transcript().started(usage_count.SENTENCES)
-    record.records[-1]['isSidechain'] = True
-    record.save(tmp_path / 'project' / 'main' / 'subagents', 'agent-1')
-    assert count(tmp_path)['subagents that began in it'].endswith('given the sentences: 1')
+def _fill(project: Path, began: datetime, opened: int, total: int) -> None:
+    for number in range(total):
+        transcript = Transcript(began + timedelta(hours=number)).documents()
+        (transcript.opens() if number < opened else transcript).save(project)
 
 
 @pytest.mark.parametrize(('opened', 'result'), [(6, 'reached'), (5, 'not reached')])
 def test_the_bar_is_three_of_four_over_eight_sessions(tmp_path, opened, result):
-    for number in range(8):
-        transcript = Transcript().documents()
-        if number < opened:
-            transcript.call('Skill', skill=usage_count.SKILL)
-        transcript.save(tmp_path / 'project', str(number))
+    _fill(tmp_path / 'project', START, opened, 8)
+    assert count(tmp_path)['result'] == f'{result}: {opened} of 8, and the bar is 3 of 4'
+
+
+def test_a_verdict_does_not_change_at_a_later_day(tmp_path):
+    project = tmp_path / 'project'
+    _fill(project, START, 5, 9)
+    _fill(project, LOOKS[0] + timedelta(days=1), 9, 9)
+    for now in (LOOKS[0], LOOKS[0] + timedelta(days=9), LOOKS[-1]):
+        assert count(tmp_path, now)['result'] == 'not reached: 5 of 9, and the bar is 3 of 4'
+
+
+def test_after_the_first_look_the_first_eight_are_judged(tmp_path):
+    project = tmp_path / 'project'
+    _fill(project, START, 5, 7)
+    _fill(project, LOOKS[0] + timedelta(days=1), 5, 5)
+    assert count(tmp_path)['result'].startswith('none yet: 7 of the 8 sessions')
+    for now in (LOOKS[1], LOOKS[-1]):
+        assert count(tmp_path, now)['result'] == 'reached: 6 of 8, and the bar is 3 of 4'
+
+
+def test_before_the_first_look_it_is_a_rehearsal_and_after_the_last_there_is_no_verdict(tmp_path):
+    _fill(tmp_path / 'project', START, 2, 2)
+    early = count(tmp_path, START + timedelta(days=4))['result']
+    assert early == 'a rehearsal, before the first look on 2027-01-12: 2 of the 8 sessions it needs'
+    late = count(tmp_path, LOOKS[-1] + timedelta(days=90))['result']
+    assert late == 'no verdict: 2 of the 8 sessions it needs, and this was the last look'
+
+
+def test_another_window_gets_no_verdict(tmp_path):
+    _fill(tmp_path / 'project', START, 8, 8)
+    lines = usage_count.report(tmp_path, LOOKS[0], (START, LOOKS[0]))
+    assert lines[-1] == 'result: none: not the announced window'
+
+
+# --- copies, odd records and what is printed ------------------------------------------
+
+
+def test_a_copy_counts_once_by_the_one_with_most_prompts_and_calls(tmp_path):
+    project = tmp_path / 'project'
+    short = Transcript(name='one').prompt('go').documents()
+    long = Transcript(name='one').prompt('go').documents().opens()
+    short.records[2]['message']['content'].append({'type': 'text', 'text': 'x' * 9000})
+    # A copy may begin with a record of its own, before those it shares.
+    own = {**short.records[0], 'uuid': 'its-own', 'timestamp': f'{START:%Y-%m-%dT%H:%M:%S}Z'}
+    short.records.insert(0, {**own, 'type': 'system'})
+    short.save(project, 'a')
+    long.save(project, 'b')
     said = count(tmp_path)
-    assert said['result'] == f'{result}, the bar is 3 of 4'
-    assert said['rate'].startswith(f'{opened / 8:.2f}, 95% Wilson ')
+    assert said['sessions that began in it'].startswith('1;')
+    assert said['opened keel unasked'].startswith('1 of 1 ')
+
+
+def test_a_subagent_that_got_the_sentences_is_counted(tmp_path):
+    record = Transcript().started(TOLD)
+    record.records[-1]['isSidechain'] = True
+    record.save(tmp_path / 'project' / 'main' / 'subagents')
+    assert count(tmp_path)['subagents that began in it'].endswith('given the sentences: 1')
+
+
+ODD = [
+    {'timestamp': 5},
+    {'timestamp': '0'},
+    {'attachment': 'text'},
+    {'message': 'text', 'type': 'user'},
+    {'type': 'assistant', 'message': {'content': ['text']}},
+    {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'input': 'text'}]}},
+    {'type': 'user', 'message': {'content': [{'type': 'text', 'text': None}]}},
+    {'type': 'user', 'message': {'content': 'see C:/a\0b.md'}},
+    {'uuid': ['a']},
+]
+
+
+def test_an_odd_record_or_file_neither_stops_the_count_nor_shows_a_path(tmp_path, capsys):
+    project = tmp_path / 'somebody-private-client'
+    transcript = Transcript().documents().opens()
+    for odd in ODD:
+        transcript.add()
+        transcript.records[-1].update({'type': 'user', **odd})
+    path = transcript.save(project)
+    with path.open('a', encoding='utf-8') as stream:
+        stream.write('[1, 2]\n{"half": \n\n')
+    (project / 'a-folder.jsonl').mkdir()
+    said = count(tmp_path)
+    assert said['opened keel unasked'].startswith('1 of 1 ')
+    assert 'transcripts not read: 1' in said['files that prompts point to and are gone']
+    printed = '\n'.join(said.values()) + capsys.readouterr().err
+    assert 'private' not in printed
+
+
+def test_the_count_prints_no_text_name_or_path_of_a_session(tmp_path):
+    Transcript().prompt('a private sentence').documents().save(tmp_path / 'secret', 'its-name')
+    printed = '\n'.join(usage_count.report(tmp_path, LOOKS[0], None))
+    for private in ('private sentence', 'secret', 'its-name', PAGE, str(tmp_path)):
+        assert private not in printed
 
 
 def test_the_interval_is_the_one_the_page_uses():
@@ -192,20 +333,15 @@ def test_the_interval_is_the_one_the_page_uses():
     assert [f'{x:.2f}' for x in usage_count.wilson(3, 3)] == ['0.44', '1.00']
 
 
-def test_the_count_prints_no_text_name_or_path_of_a_session(tmp_path):
-    Transcript().prompt('a private sentence').documents().save(tmp_path / 'secret', 'session-name')
-    printed = '\n'.join(usage_count.count(tmp_path, SINCE, UNTIL))
-    for private in ('private sentence', 'secret', 'session-name', PAGE, str(tmp_path)):
-        assert private not in printed
-
-
-def test_the_page_announces_the_rule_the_script_applies():
+def test_the_page_announces_the_rule_the_program_applies():
     page = ' '.join((ROOT / 'docs' / 'evidence.md').read_text(encoding='utf-8').split())
     section = page.split('## The count in use, announced')[1].split(' ## ')[0]
-    assert '`docs/evidence/usage_count.py`' in section
-    assert '--since 2026-12-29T11:48:00Z' in section
-    assert '12 January 2027' in section
-    words = {3 / 4: '3 of 4', 8: 'at least 8', 5: '5 times', 4: '4 pull requests'}
+    assert 'python docs/evidence/usage_count.py' in section
+    months = {1: 'January', 2: 'February', 3: 'March'}
+    for look in LOOKS:
+        assert f'{look.day} {months[look.month]}' in section
+    assert f'{START.day} December 2026, at {START:%H:%M} UTC' in section
+    words = {3 / 4: '3 of 4', 8: '8 or more', 5: '5 times or more', 4: '4 shell calls or more'}
     for value in (
         usage_count.BAR,
         usage_count.SESSIONS_NEEDED,
