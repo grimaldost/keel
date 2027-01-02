@@ -7,6 +7,15 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 
 ## [Unreleased]
 
+### Added
+
+- **Where the page, the spec and their reviews stay when a project's documents may name no other
+  tool.** They name keel word for word, and no text said what to do. The paragraph "Place:" of
+  `design-page.md` now does: the line of the project's instructions, else a question to its owner; a
+  local folder that git ignores, `docs/design-local/` when the project has none; a copy before the
+  worktree goes; and what the repository gets instead. Both spec templates point to it, and the
+  Definition of Done lets the files of that folder cite one another.
+
 ### Fixed
 
 - **D1 knows one reviewer by two spellings, and the agent that reads twice** (consumer-affecting).

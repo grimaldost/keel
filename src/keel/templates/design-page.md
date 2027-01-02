@@ -6,6 +6,18 @@ words, not counting comments, "Reading" and "Answers".
 Place: the folder that the row **Design page** of the method bindings names. With no such row, or no
 bindings, where the project keeps its specs, else `docs/design/`. Outside a repository, the
 session's working folder. In a public repository, tell the owner before committing a page.
+Where the project's documents may name no other tool, this page, the spec and every saved reading and
+review break that rule, because they name keel. Follow the line of the project's instructions that
+says where working documents stay. With no such line, ask the owner of the repository whether these
+files get an exception or stay out of git, and write the answer there as that line, naming no tool;
+until the answer comes, they stay out of git. Out of git, they go to the local folder that the
+project already has for this or, with none, to `docs/design-local/`, never to a folder with documents
+of the project, and a line of the root `.gitignore` names it. The bindings sheet, the record of the
+base gate and the PR prompts go there too, and the line that `keel init` adds to `AGENTS.md` comes
+out. Git keeps no copy of that folder: once the spec is certified, copy it to the main checkout and
+to the worktree of each pull request, before the worktree that it was written in goes. The repository
+gets the result in its own words, in the ADR, the CHANGELOG and the tests, and a pull request names
+the section it builds and says that the spec is not published.
 
 Language: write it in the language its owner reads. These stay in English, because the check reads
 them: the headings, the column headers, the labels `Current version read:`, `**Values shipped:**`
