@@ -61,6 +61,12 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   decisions on where these parts live" is missing or empty, `keel check-design` and
   `keel save-reading` show the label to write, as in `- **Values shipped:** ...`. A heading with that
   name still makes no list.
+- **typer 0.29.4 to 0.31.0** in the lock. The floor stays at `>=0.29.4`, since keel uses nothing newer,
+  and no other package of keel's runtime closure moves.
+- **The build backend requirement is `uv_build>=0.14.0,<0.15`** (was `>=0.13.10,<0.14`), which a
+  machine that builds keel downloads once.
+- **Development tools:** ruff 0.17.6 to 0.17.8 (floor `>=0.17.8`), ty 1.4.0 to 1.5.0, and railform
+  0.4.0 to 0.5.0 in CI and in the commit hooks.
 
 ### Fixed
 
