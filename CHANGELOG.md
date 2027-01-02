@@ -5,6 +5,32 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Changed
+
+- **An `Option` answer that names no option is shown the names** (KEEL-B67). The P5 of
+  `keel check-design` lists the page's options and says to write the one chosen as its first cell
+  has it, or to add to "Options" what the owner chose instead. It said to ask the owner which one it
+  was, when the answer was already there and only written in another form.
+- **An answer that matches no question of the page gives a warning** (KEEL-B67). While a question of
+  the page is open, `keel check-design` names each answered row of "Answers" that is for none of its
+  questions and says to write the question word for word. Before, the page said `owner: yes` and
+  nothing said why the answer did not count. `keel check-ready` passes the warning on under A15.
+- **The message on a missing list gives its label** (KEEL-B68). When "Values shipped" or "Earlier
+  decisions on where these parts live" is missing or empty, `keel check-design` and
+  `keel save-reading` show the label to write, as in `- **Values shipped:** ...`. A heading with that
+  name still makes no list.
+
+### Fixed
+
+- **A table whose header is in bold is read** (KEEL-B68). Emphasis and code marks in the header of a
+  table of the design page make no difference. Such a table was reported as missing, and in
+  "Problem" or "How we will know" it was passed over in silence: a page with one there now fails.
+- **A second reading may have the words of the first** (KEEL-B68). `keel save-reading` refuses a
+  report whose text is already saved only when the page's two hashes are the ones it was saved with.
+  A second reading with no finding, of a page that had changed, was refused as a copy.
+
 ## [0.30.0] - 2026-12-29
 
 ### Added

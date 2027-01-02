@@ -33,12 +33,15 @@ from tests.test_design_page import (
     assert_fires,
     assert_passes,
     assert_refused,
+    assert_warns_once,
     cell,
     check_ready,
     choosing,
     edited,
+    every_table,
     keel,
     report,
+    table,
     table_line,
     with_part,
     with_section,
@@ -237,7 +240,117 @@ def test_an_option_is_named_by_whole_words(desk):
     page = choosing('Both of them', recommended='B', other='A')
     outcome = desk.write(page).read().check()
     assert_fires(outcome, 'P5')
-    assert 'ask' in outcome.prose
+    assert 'name of no option' in outcome.prose
+
+
+def test_an_answer_that_names_no_option_is_shown_the_names(desk):
+    # The names as the page has them, in its order: without the mark, and a pipe with its `\\|`.
+    page = choosing('A', recommended='A. One command: `a \\| b`', other='B. A checklist')
+    (fault,) = desk.write(page).read().check().faults('P5')
+    assert '"A. One command: a \\| b", "B. A checklist"' in fault
+    assert '(recommended)' not in fault
+    assert 'first cell' in fault and '"Options"' in fault
+    assert 'ask the owner' not in fault
+    # The first of them, copied from the message, is an answer.
+    page = choosing('A. One command: a \\| b', 'A. One command: `a \\| b`', 'B. A checklist')
+    assert_passes(desk.write(page).check(), 'answered')
+
+
+def test_an_option_answer_on_a_page_with_no_option_says_that_there_is_none(desk):
+    page = replace(SETTLED, options=(), answers=(('Option', 'One command', DATE),))
+    faults = desk.write(page).read().check().faults('P5')
+    assert [fault for fault in faults if 'name of no option' in fault and 'none' in fault], faults
+
+
+# --- an answer whose question is not the page's -------------------------------
+
+SHORTENED = 'May the old file go?'
+
+
+def test_an_answer_to_a_question_in_other_words_warns_and_names_the_row(desk):
+    outcome = desk.write(cell(ANSWERED, 'answers', 0, 0, SHORTENED)).read().check()
+    assert_passes(outcome, 'yes', [QUESTION_1], warns=True)
+    assert_warns_once(outcome, '"Answers", row 1', 'no question of the page', 'word for word')
+
+
+def test_each_answer_that_answers_no_question_is_a_warning(desk):
+    # Row 2 answers a question, and row 4 is the one of `Option`.
+    rows = ((SHORTENED, 'Yes.', DATE), ANSWER_ROWS[1], ('', 'I do.', DATE), ANSWER_ROWS[2])
+    outcome = desk.write(replace(ANSWERED, answers=rows)).read().check()
+    assert_passes(outcome, 'yes', [QUESTION_1], warns=True)
+    assert ['row 1' in line for line in outcome.reading_warnings] == [True, False]
+    assert ['row 3' in line for line in outcome.reading_warnings] == [False, True]
+
+
+@pytest.mark.parametrize('page', [ANSWERED, SETTLED], ids=['every-one-answered', 'no-question'])
+def test_an_answer_to_an_earlier_question_is_a_record_when_none_is_open(desk, page):
+    rows = ((SHORTENED, 'Yes.', DATE), *page.answers)
+    outcome = desk.write(replace(page, answers=rows)).read().check()
+    assert_passes(outcome, 'answered' if page.answers else 'no')
+
+
+def test_an_answer_to_an_earlier_question_is_a_record_when_only_option_is_open(desk):
+    rows = ((SHORTENED, 'Yes.', DATE), *ANSWER_ROWS[:2])
+    outcome = desk.write(replace(ANSWERED, answers=rows)).read().check()
+    assert_passes(outcome, 'yes', ['Option'])
+
+
+@pytest.mark.parametrize('column', [1, 2], ids=['no-answer', 'no-date'])
+def test_a_row_that_is_not_answered_is_not_held_to_the_questions(desk, column):
+    page = cell(cell(ANSWERED, 'answers', 0, 0, SHORTENED), 'answers', 0, column, '')
+    assert_passes(desk.write(page).read().check(), 'yes', [QUESTION_1])
+
+
+def test_an_option_answer_that_names_none_is_p5s_and_does_not_warn_too(desk):
+    page = replace(ASKING, answers=(('Option', 'The best', DATE),))
+    outcome = desk.write(page).read().check()
+    assert_fires(outcome, 'P5')
+    assert not outcome.reading_warnings, outcome.output
+
+
+def test_the_warning_about_an_answer_to_no_question_is_passed_on(desk):
+    desk.write(cell(ANSWERED, 'answers', 0, 0, SHORTENED)).read()
+    gate = check_ready(desk.folder, 'page.md')
+    assert_a15(gate)
+    assert_warns_once(gate.outcome, 'page.md', '"Answers", row 1')
+
+
+# --- a header with emphasis ---------------------------------------------------
+
+
+def dressed(header, form: str = '**{}**') -> str:
+    return table_line(tuple(form.format(name) for name in header))
+
+
+@every_table
+@pytest.mark.parametrize('form', ['**{}**', '_{}_', '`{}`'])
+def test_a_header_with_emphasis_is_the_same_header(desk, owned, form):
+    header = table_line(owned.header)
+    desk.write(edited(ANSWERED.text(), header, dressed(owned.header, form))).read()
+    assert_passes(desk.check(), 'answered')
+    # The hash is that of the page with the plain header.
+    assert_passes(desk.write(ANSWERED).check(), 'answered')
+
+
+@every_table
+def test_a_table_under_the_wrong_heading_is_seen_with_its_header_in_bold(desk, owned):
+    lost = table(owned.header, (owned.row,))
+    lost = edited(lost, table_line(owned.header), dressed(owned.header))
+    assert_one(desk.write(in_problem(lost)).read().check(), owned.rule, 'header of')
+    if owned.field != 'options':
+        assert_one(desk.write(in_options(lost)).check(), owned.rule, 'header of')
+
+
+def test_a_header_in_bold_with_other_words_is_not_the_header(desk):
+    other = dressed(('Outra', *PARTS_HEADER[1:]))
+    text = edited(SETTLED.text(), table_line(PARTS_HEADER), other)
+    assert_one(desk.write(SETTLED).read().write(text).check(), 'P2', 'no table has the header')
+
+
+def test_dashes_in_bold_are_not_the_line_under_a_header(desk):
+    plain = table(OPTIONS_HEADER, ())
+    text = edited(SETTLED.text(), plain, plain.replace('---', '**---**'))
+    assert_one(desk.write(SETTLED).read().write(text).check(), 'P5', 'no table has the header')
 
 
 def test_the_mark_and_the_name_may_carry_emphasis(desk):
@@ -508,6 +621,36 @@ def test_a_missing_list_fires_p6_and_is_named(desk, gone, name, readings):
     assert len([line for line in outcome.lines if line.startswith('P')]) == 1, outcome.output
 
 
+LISTS = pytest.mark.parametrize(
+    ('item', 'name', 'other'),
+    [
+        (VALUES_ITEM, 'Values shipped', 'Earlier decisions'),
+        (DECISIONS_ITEM, 'Earlier decisions on where these parts live', 'Values shipped'),
+    ],
+    ids=['values', 'decisions'],
+)
+
+
+@LISTS
+@pytest.mark.parametrize('form', ['nothing', 'heading', 'label-alone'])
+def test_the_messages_on_a_missing_list_give_the_form_of_its_label(desk, item, name, other, form):
+    label = f'- **{name}:**'
+    assert TEMPLATE.count(f'\n{label} <') == 1
+    _, _, text = item.partition(':** ')
+    written = {
+        'nothing': '',
+        'heading': f'\n### {name}\n\n{text}\n',
+        'label-alone': f'{label}\n',
+    }[form]
+    page = edited(SETTLED.text(), item, written)
+    outcome = desk.write(SETTLED).read().write(page).check()
+    assert_one(outcome, 'P6', f'`{label} ...`')
+    assert other not in outcome.faults('P6')[0]
+    assert_refused(desk, report(0, 'second'))
+    refused = desk.save(report(0, 'second')).prose
+    assert f'`{label} ...`' in refused and other not in refused
+
+
 # --- 10: a page that a spec names and that cannot be read ---------------------
 
 
@@ -598,6 +741,34 @@ def test_a_checkout_with_crlf_keeps_the_reading(desk):
     saved.write_bytes(saved.read_bytes().replace(b'\n', b'\r\n'))
     assert_passes(desk.check(), 'no')
     assert_refused(desk, report())
+
+
+def test_the_same_clean_report_is_a_reading_of_a_page_that_changed(desk):
+    desk.write(replace(UNREAD, changes=ASKING.changes)).read(0)
+    assert_refused(desk, report(0))
+    # A part changed, and then only an answer: each time one of the two hashes is another.
+    changed = with_part(replace(UNREAD, changes=ASKING.changes), 'Collector')
+    desk.write(changed).read(0)
+    assert_refused(desk, report(0))
+    desk.write(replace(changed, answers=ANSWER_ROWS[:1])).read(0)
+    assert_refused(desk, report(0))
+    assert desk.header('Parts-hash', 'page.reading-r2.md') == desk.header(
+        'Parts-hash', 'page.reading-r3.md'
+    )
+    # Back to what the first one read, the page has that reading already.
+    assert_refused(desk.write(replace(UNREAD, changes=ASKING.changes)), report(0))
+
+
+def test_a_change_that_the_hashes_do_not_cover_leaves_the_same_report_refused(desk):
+    desk.write(UNREAD).read(0)
+    assert_refused(desk.write(replace(UNREAD, known='Another number.')), report(0))
+
+
+def test_a_saved_reading_without_its_hashes_still_refuses_its_text(desk):
+    desk.write(UNREAD).read(0)
+    (desk.folder / 'page.reading.md').write_text(report(0), encoding='utf-8')
+    assert_refused(desk, report(0))
+    assert_refused(desk.write(with_part(UNREAD, 'Collector')), report(0))
 
 
 @pytest.mark.parametrize('stem', ['page [draft]', 'page.v2', 'Relatório'])

@@ -215,12 +215,12 @@ def _cells(line: str) -> Row:
 
 def _is_dashes(line: str) -> bool:
     """Whether a line is the one under a table's header."""
-    return '|' in line and all(re.fullmatch(':?-+:?', cell) for cell in _header_cells(line))
+    return '|' in line and all(re.fullmatch(':?-+:?', cell) for cell in _cells(line))
 
 
 def _header_cells(line: str) -> Row:
     """The cells of a line, to be compared with a header."""
-    return tuple(_straight(cell) for cell in _cells(line))
+    return tuple(_key(cell) for cell in _cells(line))
 
 
 def _is_paragraph(lines: list[str], i: int) -> bool:
@@ -357,7 +357,8 @@ class Page:
             for heading in (PARTS, CHANGES, OWNERS, OPTIONS)
             if self.tables[heading] is None
         ]
-        return (*tables, *(f'the list "{name}" under the parts table' for name in self.no_list))
+        lists = (f'the list {_label_form(name)} under the parts table' for name in self.no_list)
+        return (*tables, *lists)
 
     @property
     def no_list(self) -> list[str]:
@@ -680,6 +681,7 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
         warnings=(
             *_check_places(page),
             *_check_dates(page),
+            *_check_matches(page),
             *(Warning('P6', message) for message in (*_check_files(page, saved), *unread)),
         ),
         words=page.words,
@@ -690,6 +692,11 @@ def judge(page: Page, readings: Iterable[SavedReading]) -> DesignReport:
 
 def _header_line(heading: str) -> str:
     return f'| {" | ".join(HEADERS[heading])} |'
+
+
+def _label_form(name: str) -> str:
+    """How the label of a list is written, as the template has it."""
+    return f'`- **{name}:** ...`'
 
 
 def _no_table(heading: str) -> Finding:
@@ -889,10 +896,12 @@ def _check_options(page: Page) -> Iterable[Finding]:
         if not _is_option(row):
             continue
         if not (named := page.option_named(row[1])):
+            names = _quoted(name.replace('|', '\\|') for name, _ in page.options)
             yield (
                 f'"{ANSWERS}"',
-                f'the answer of `Option` begins with the name of no option: ask the owner which '
-                f'one it is, and add it to "{OPTIONS}" if it is not there.',
+                'the answer of `Option` begins with the name of no option of the page, which has '
+                f'{names or "none"}: write the option as its first cell has it or, when the owner '
+                f'chose something else, add that to "{OPTIONS}".',
             )
         elif len(marked) == 1 and named != marked[0]:
             yield (
@@ -937,6 +946,24 @@ def _check_dates(page: Page) -> Iterable[Warning]:
                 RULES[ANSWERS],
                 f'WARN: {_row(ANSWERS, number)}: the date has no digit, so the answer does not '
                 'count: write the day the owner answered.',
+            )
+
+
+def _check_matches(page: Page) -> Iterable[Warning]:
+    """A warning for each answer to no question of the page, while one of its questions is open.
+
+    With none open, such a row is the record of an earlier question.
+    """
+    asked = {_key(question) for question in page.questions}
+    if asked <= {_key(row[0]) for row in page.counted}:
+        return
+    for number, row, dated in page.given:
+        if dated and not _is_option(row) and _key(row[0]) not in asked:
+            yield Warning(
+                RULES[ANSWERS],
+                f'WARN: {_row(ANSWERS, number)}: the row answers no question of the page, so the '
+                'answer does not count: if it is for one of them, write the question word for word '
+                'as the page has it.',
             )
 
 
@@ -1019,8 +1046,9 @@ def _check_hash(page: Page, readings: list[SavedReading]) -> tuple[list[Finding]
         return [
             (
                 f'"{PARTS}"',
-                f'nothing is written for {_quoted(page.no_list)} under the parts table: add the '
-                "list, with its label in the template's words, or say `none` in it.",
+                f'nothing is written for {_quoted(page.no_list)} under the parts table: write '
+                f'{" and ".join(map(_label_form, page.no_list))} there, with the list or `none` '
+                'after the label.',
             )
         ], []
     if not readings or not page.parts_hash or (hashes := readings[-1].hashes) is None:
@@ -1102,8 +1130,10 @@ def save_reading(path: Path, report: str) -> SavedReading:
         )
     _refuse_other_forms(report)
     saved = _read_saved(path)
+    hashes = (page.parts_hash, page.answers_hash)
     for reading in saved:
-        if reading.report.strip() == report.strip():
+        # With other hashes the page changed in between, and the same words are another reading.
+        if reading.report.strip() == report.strip() and reading.hashes in (None, hashes):
             raise ReadingRefusedError(
                 format_error(
                     what=f'This report is already saved as {reading.name}; nothing saved.',
