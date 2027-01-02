@@ -26,13 +26,20 @@ def _place() -> str:
 @pytest.mark.parametrize(
     'step',
     [
-        'documents may name no other tool',
+        'documents may name no other tool, this comes first',
         'says where working documents stay',
         'ask the owner of the repository',
+        'in the file that holds the rule',
         '`docs/design-local/`',
         'root `.gitignore`',
-        '`AGENTS.md`',
-        'before the worktree',
+        # The line is only in the tree where it was written: a copy to another tree was committed.
+        'in each tree, before a file goes there, `git check-ignore <file>` has to print its path',
+        'what `keel init` copies',
+        'after each run of it',
+        'A file that git already tracks stays where it is until the owner answers',
+        # A pull request with a page alone certifies no spec, and the base gate is saved after it.
+        'whenever one of its files changes, and always before removing a worktree that has it',
+        'A search from the root skips it',
         'says that the spec is not published',
     ],
 )
@@ -57,7 +64,15 @@ def test_the_definition_of_done_lets_the_local_folder_cite_itself_and_nothing_el
     done = _one_line(TEMPLATES / 'definition-of-done.md')
     item = done.split('**tracked in version control**')[1].split('- [ ]')[0]
     assert '"Place:"' in item
-    assert 'a tracked document never cites that folder' in item
+    assert 'a tracked document names the folder only in the line that says where they stay' in item
+
+
+def test_the_bindings_sheet_sends_to_the_rule_too():
+    # It is what somebody fills in first, and its row has the folder of every other project.
+    sheet = (TEMPLATES / 'method-bindings.md').read_text(encoding='utf-8')
+    [row] = [line for line in sheet.splitlines() if line.startswith('| **Design page**')]
+    assert 'may name no other tool' in row
+    assert '"Place:"' in row
 
 
 def test_the_skill_still_sends_whoever_writes_a_page_to_that_paragraph():

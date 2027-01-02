@@ -1341,14 +1341,13 @@ recorded here explicitly. `[triage]`
 
 ### KEEL-B67 — An answer the owner gave is asked for again
 
-- **Ordering:** comes before KEEL-B66.
 - **Cause / evidence:** two causes. An `Option` answer of "A", for an option
   named "A. One command: …", is refused with a message that says to ask the owner which one it is.
   And an answer whose question was shortened in "Answers" does not count, and nothing says that the
   row matches no question of the page.
 - **Change:** the message lists the names of the options and says to write the option as its first
   cell has it; and a warning names each answered row that answers no question of the page.
-- **Status:** open
+- **Status:** **shipped** 2027-01-02 (unreleased)
 - **Effort:** S · **Source:** a reader of the check before 0.30.0
 
 ### KEEL-B68 — Three refusals of `check-design` and `save-reading` that do not say what differs
@@ -1359,7 +1358,7 @@ recorded here explicitly. `[triage]`
   the page changed in between.
 - **Change:** emphasis ignored in a header; the exact form of the label in the message; and the
   repeated text refused only when the hash of the page is the same.
-- **Status:** open
+- **Status:** **shipped** 2027-01-02 (unreleased)
 - **Effort:** S · **Source:** a reader of the check before 0.30.0
 
 ### KEEL-B69 — The bindings sheet has no place for other sizes

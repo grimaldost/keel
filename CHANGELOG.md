@@ -14,11 +14,29 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   The row **Sizes** is optional and comes filled with the doctrine's: `keel bind-check` passes a sheet
   that leaves it as it is, and one from before the row.
 - **Where the page, the spec and their reviews stay when a project's documents may name no other
-  tool.** They name keel word for word, and no text said what to do. The paragraph "Place:" of
-  `design-page.md` now does: the line of the project's instructions, else a question to its owner; a
-  local folder that git ignores, `docs/design-local/` when the project has none; a copy before the
-  worktree goes; and what the repository gets instead. Both spec templates point to it, and the
-  Definition of Done lets the files of that folder cite one another.
+  tool.** They name keel word for word, and no text said what to do. "Place:" in `design-page.md` now
+  does: the line of the project's instructions, else a question to its owner; a local folder that git
+  ignores, `docs/design-local/` when the project has none, checked in each tree before a file goes
+  there; a copy before a worktree goes; and what the repository gets instead. Both spec templates and
+  the bindings sheet point to it, and the Definition of Done lets the files of that folder cite one
+  another.
+
+### Changed
+
+- **An `Option` answer that names no option is shown the names** (KEEL-B67). The P5 of
+  `keel check-design` lists the page's options and says to write the one chosen as its first cell
+  has it, or to add to "Options" what the owner chose instead. It said to ask the owner which one it
+  was, when the answer was already there and only written in another form.
+- **An answer that matches no question of the page gives a warning** (KEEL-B67). While an answer is
+  missing, `keel check-design` names each answered row of "Answers" that is neither `Option` nor for
+  a question of the page. It says to write the question word for word, or `Option` for the choice,
+  and that a question that changed after the answer has to be asked again. Before, the page said
+  `owner: yes` and nothing said why the answer did not count. `keel check-ready` passes the warning
+  on under A15.
+- **The message on a missing list gives its label** (KEEL-B68). When "Values shipped" or "Earlier
+  decisions on where these parts live" is missing or empty, `keel check-design` and
+  `keel save-reading` show the label to write, as in `- **Values shipped:** ...`. A heading with that
+  name still makes no list.
 
 ### Fixed
 
@@ -33,6 +51,18 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   line, as the bundled agent's text already did. A fresh context that was given the prompt alone
   opened with its findings, and `keel save-premortem` refused the pass. `docs/getting-started.md` and
   the skill say to name that path in the dispatch, and the agent's text gives the name for a series.
+- **A table whose header is in bold is read** (KEEL-B68) (consumer-affecting). Emphasis and code
+  marks in the header of a table of the design page make no difference. Under its own heading such a
+  table was reported as missing, and a page that failed for that alone now passes. Anywhere else on
+  the page it is now a violation, as one with a plain header is: in "Problem", "How we will know" or
+  a list under the parts table it was passed over in silence, and a page with one there now exits
+  with 1.
+- **A second reading may have the words of the first** (KEEL-B68) (consumer-affecting).
+  `keel save-reading` saves a report with no finding whose text is already saved, and exits with 0,
+  when the page changed after its latest reading. It was refused, with exit 1, as a copy.
+  `keel check-design` then gives a warning that names the two readings and says to make sure that
+  another reader wrote the second. A report with findings is still refused whenever its text is
+  already saved, and so is any repeated text while the page is as its latest reader read it.
 
 ## [0.30.0] - 2026-12-29
 
