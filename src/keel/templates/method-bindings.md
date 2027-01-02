@@ -47,8 +47,9 @@ Forms that resolve instead of pinning — record whichever this project uses in 
 - Outside one, resolve the newest installed copy rather than naming a version:
   `uvx --from "$(ls -d ~/.claude/plugins/cache/keel/keel/* | sort -V | tail -1)" keel <command>`.
 - Where an application-control policy blocks console-script executables, the module form
-  sidesteps the shim entirely — same path, `python -m keel` instead of the entry point:
-  `uv run --no-project --with "<that path>" python -m keel <command>`.
+  sidesteps the shim entirely — same path, `python -P -m keel` instead of the entry point:
+  `uv run --no-project --with "<that path>" python -P -m keel <command>`. `-P` keeps Python from
+  taking a module of the current folder first.
 - On any machine, with no plugin installed, pin the git tag of a release:
   `uvx --from "git+https://github.com/grimaldost/keel@v<version>" keel <command>`, or install a
   persistent `keel` from that tag (`uv tool install "git+https://github.com/grimaldost/keel@v<version>"`)

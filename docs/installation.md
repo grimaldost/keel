@@ -51,8 +51,9 @@ installed — no separate CLI step needed.
 
 Where an application-control policy blocks console-script executables (`keel.exe`
 on a locked-down Windows machine), the module entry point sidesteps the shim:
-`python -m keel <command>` (or `uv run python -m keel <command>` in a uv project)
-is equivalent to `keel <command>`.
+`python -P -m keel <command>` (or `uv run python -P -m keel <command>` in a uv project)
+is equivalent to `keel <command>`. Without `-P`, Python looks for modules in the current
+folder first, and a `typer.py` in the repository would run in the place of the real one.
 
 ## Outside Claude Code
 
