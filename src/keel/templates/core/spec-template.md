@@ -104,7 +104,8 @@ author this spec; the gate does not pass until the verdict is `CERTIFIED` (ADR-0
 freshly-scaffolded spec is correctly not Ready. Save each pass's output to
 `<spec-stem>.premortem.md` (round 1) or `<spec-stem>.premortem-r<N>.md` (round N), with its `Spec-hash:`, by `keel save-premortem`, and name it below: B2 then
 verifies existence, verdict agreement and hash currency. That raises the cost of forging a
-certification; it does not prove the pass was blind.*
+certification; it does not prove the pass was blind. Where the project's documents may name
+no other tool, save the spec and its passes where "Place:" in `design-page.md` says.*
 
 - **Reviewer:**
 - **Verdict:** not yet certified
