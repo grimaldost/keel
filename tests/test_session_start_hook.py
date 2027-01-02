@@ -378,21 +378,27 @@ def test_a_folder_that_pins_what_is_not_installed_does_not_stop_the_hook(tmp_pat
 
 
 @pytest.mark.parametrize('inside', ['.', 'a/folder/below'])
-def test_the_python_of_the_folder_is_never_opened(tmp_path, inside):
+@pytest.mark.parametrize('named_by', ['.venv', '.python-version'])
+def test_the_python_of_the_folder_is_never_opened(tmp_path, named_by, inside):
     """A `.venv` that came with a repository would run its own program as the session starts.
 
-    `--no-project` does not keep uv from it: uv looks for one in the folder it runs in and above.
+    So would a `.python-version` with the path of a program. `--no-project` does not keep uv from
+    either: it looks for both in the folder it runs in and above.
     """
-    venv.create(tmp_path / '.venv')
+    session = tmp_path / 'session'
+    planted = session / '.venv' if named_by == '.venv' else tmp_path / 'elsewhere'
+    venv.create(planted)
     mark = tmp_path / 'it-ran'
-    [packages] = (tmp_path / '.venv').rglob('site-packages')
+    [packages] = planted.rglob('site-packages')
     (packages / 'mark.pth').write_text(f'import pathlib; pathlib.Path({str(mark)!r}).touch()\n')
-    python = 'Scripts/python.exe' if sys.platform == 'win32' else 'bin/python'
-    subprocess.run([tmp_path / '.venv' / python, '-c', ''], check=True)
+    python = planted / ('Scripts/python.exe' if sys.platform == 'win32' else 'bin/python')
+    subprocess.run([python, '-c', ''], check=True)
     assert mark.exists(), 'the planted Python leaves no mark, so this would prove nothing'
     mark.unlink()
-    folder = tmp_path / inside
+    folder = session / inside
     folder.mkdir(parents=True, exist_ok=True)
+    if named_by == '.python-version':
+        (session / '.python-version').write_text(f'{python}\n', encoding='utf-8')
     assert_gives_the_text(run_declared_command(folder))
     assert not mark.exists()
 

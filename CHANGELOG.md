@@ -81,6 +81,9 @@ Tags start at 0.4.0; earlier versions were released before the public history be
   repository they are called in. keel now sets `NoDefaultCurrentDirectoryInExePath` before it looks
   for any program, and leaves the empty and relative entries of PATH out. What it opens inherits
   both. Claude Code sets the variable in its own shells; a plain terminal does not.
+- **The module form is given as `python -P -m keel`**, in the pages and in the bindings sheet. Without
+  `-P`, `python -m` looks for modules in the current folder first, and a `typer.py` in a repository
+  ran in the place of the real one. A project that copied the old form adds `-P` to it.
 - **D1 knows one reviewer by two spellings, and the agent that reads twice** (consumer-affecting).
   `keel decompose-check` missed the same person in both records when one of them had `(non-author)`
   after the name, which B1's message asked for until 0.28.0: a record that passed because of it now

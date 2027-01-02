@@ -6,7 +6,7 @@ The first full loop with keel, end to end, with the exact commands. Vocabulary:
 ## 0. Install
 
 See `docs/installation.md`. Everything below assumes `keel` on PATH — substitute
-`python -m keel` or `uvx --from <repo> keel` per your setup.
+`python -P -m keel` or `uvx --from <repo> keel` per your setup.
 
 ## 1. Drop the kit into your project
 

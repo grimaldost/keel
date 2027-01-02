@@ -106,7 +106,7 @@ REQUIRED_SECTIONS = {
         'Invoking the kit',
         'Gate command',
         'CLAUDE_PLUGIN_ROOT',
-        'python -m keel',
+        'python -P -m keel',
         'grimaldost/keel@v',
     ],
 }
@@ -392,3 +392,16 @@ def test_definition_of_done_documents_dictated_disclosure():
     assert _contains(text, needle), (
         f'definition-of-done.md red-companion item missing disclosure clause: {needle!r}'
     )
+
+
+def test_no_page_gives_the_module_form_without_its_guard():
+    """`python -m` looks for modules in the current folder first: a `typer.py` there would run."""
+    root = Path(__file__).resolve().parents[1]
+    given = {
+        page.relative_to(root).as_posix(): len(re.findall(r'python (?!-P )(?:-\w )*-m keel', text))
+        for folder in ('docs', 'skills', 'agents', 'commands', 'src/keel/templates')
+        for page in (root / folder).rglob('*.md')
+        if 'python -' in (text := page.read_text(encoding='utf-8'))
+    }
+    assert given, 'no page gives the module form any more'
+    assert [page for page, count in given.items() if count] == []
