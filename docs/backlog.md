@@ -1371,7 +1371,7 @@ recorded here explicitly. `[triage]`
   nothing of a section made up for it.
 - **Change:** an optional row **Sizes** in both sheets, with one example, such as the full method from
   five pull requests.
-- **Status:** open
+- **Status:** **shipped** 2027-01-02 (unreleased)
 - **Effort:** S · **Source:** a reader of the published texts before 0.30.0
 
 ## Retire / fold candidates

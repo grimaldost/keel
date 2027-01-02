@@ -275,7 +275,7 @@ salvage rounds — so the size of the work decides how much of it applies:
 | One pull request that leaves a choice open or changes what someone sees or uses today | the design page and its reader, then the code |
 | Two or more pull requests; a shared format or contract with other consumers; a chokepoint imported by about 50 modules or more | the page and its reader, an ADR where the trade-offs are not obvious, the spec and its pre-mortem, the series review |
 
-A project that wants other sizes says so in its bindings.
+A project that wants other sizes says so in the row **Sizes** of its bindings.
 
 An approved design skips the page and takes the row's next step: for the last row, the spec and
 its pre-mortem. A page is approved when `keel check-design` prints `owner: answered` or
