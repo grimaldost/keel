@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from keel.cli import _open_programs_from_path_only
+
 pytestmark = pytest.mark.skipif(
     sys.platform != 'win32', reason='only Windows looks for a program in the current folder'
 )
@@ -38,11 +40,12 @@ COMMANDS = [
 ]
 
 
-def environment() -> dict[str, str]:
+def environment(*, on_path: bool = True) -> dict[str, str]:
     """This one without the variable, which a terminal does not set and an agent's shell may."""
     kept = {name: value for name, value in os.environ.items() if name.upper() != VARIABLE.upper()}
-    # An empty entry, which a `;;` leaves, and a dot are the current folder as well.
-    kept['PATH'] = os.pathsep.join(['', '.', kept['PATH']])
+    if on_path:
+        # An empty entry, which a `;;` leaves, and a dot are the current folder as well.
+        kept['PATH'] = os.pathsep.join(['', '.', kept['PATH']])
     moment = '2026-01-02T03:04:05+00:00'
     return {
         **kept,
@@ -106,21 +109,38 @@ def says(args: list[str], folder: Path) -> tuple[int, str]:
     return done.returncode, (done.stdout + done.stderr).replace(str(folder), '<repository>')
 
 
-def test_without_the_guard_the_planted_program_runs(tmp_path):
-    # The control: if Windows stopped looking in the current folder, the tests below would prove
-    # nothing.
+@pytest.mark.parametrize(
+    'given',
+    [
+        pytest.param(environment(on_path=False), id='the-current-folder'),
+        pytest.param({**environment(), VARIABLE: '1'}, id='an-entry-of-path'),
+    ],
+)
+def test_without_the_guard_the_planted_program_runs(tmp_path, given):
+    # The control, for each of the two ways: if Windows stopped looking there, the tests below would
+    # prove nothing.
     plant(tmp_path)
     asked = "import subprocess, sys; sys.exit(subprocess.run(['git', '--version']).returncode)"
     done = subprocess.run(
         [sys.executable, '-c', asked],
         cwd=tmp_path,
-        env=environment(),
+        env=given,
         capture_output=True,
         text=True,
         check=False,
     )
     assert done.returncode == 1
     assert 'git version' not in done.stdout
+
+
+def test_a_folder_with_a_root_and_no_drive_stays(monkeypatch):
+    # `os.path.isabs` says no for it since Python 3.13, and git may be in one.
+    monkeypatch.setenv(VARIABLE, '')
+    gone = ['', '.', 'tools', 'C:']
+    stay = ['\\Git\\cmd', '/Git/cmd', 'C:\\Git', '"C:\\Program Files\\Git"', '\\\\host\\share']
+    monkeypatch.setenv('PATH', ';'.join(gone + stay))
+    _open_programs_from_path_only()
+    assert os.environ['PATH'].split(';') == stay
 
 
 @pytest.mark.parametrize(('args', 'answer'), COMMANDS, ids=[args[0] for args, _ in COMMANDS])

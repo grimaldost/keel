@@ -38,6 +38,8 @@ keep the text they already have.
   the folder where the session starts: uv would open the Python of a `.venv` there, which is a
   program that came with the repository. It also keeps a `.python-version` or a `uv.toml` there from
   stopping the hook before the script runs, and `--no-config` does the same for the one of the user.
+  uv still opens the Python of an activated environment (`VIRTUAL_ENV`), and of a `.venv` in a folder
+  above the plugin's.
 
 Whether it reaches another harness is not measured (`docs/harness-portability.md`).
 

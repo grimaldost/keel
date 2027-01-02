@@ -73,7 +73,8 @@ Tags start at 0.4.0; earlier versions were released before the public history be
 - **The session-start hook no longer opens the Python of the folder where the session starts.** With
   `uv run --no-project`, uv still looks for a `.venv` in that folder and above, and opens its Python.
   A repository that came with one ran its own program as the session started. The hook now runs with
-  `--directory ${CLAUDE_PLUGIN_ROOT}`. `KEEL_SESSION_START=0` did not prevent it.
+  `--directory ${CLAUDE_PLUGIN_ROOT}`. `KEEL_SESSION_START=0` did not prevent it. uv still opens the
+  Python of an activated environment (`VIRTUAL_ENV`), and of a `.venv` in a folder above the plugin's.
 - **On Windows, a `git.exe` in the folder that keel is called from no longer runs in the place of the
   one on PATH.** Windows looks for a program in the current folder first, and `keel check-ready`,
   `keel init`, `keel re-anchor --by-content` and `keel vocabulary` ask `git` from inside whatever
