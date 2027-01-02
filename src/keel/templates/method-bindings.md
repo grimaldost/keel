@@ -21,7 +21,7 @@ with your project.
 |---|---|---|---|
 | **DoR gate** | spec-readiness check before decompose | `definition-of-ready.md` + `keel check-ready` | |
 | **Design page** | where the one-page design of a change (`design-page.md`) is kept. With no binding, where the specs are kept, else `docs/design/`; in a public repository, the owner is told before a page is committed. Where documents may name no other tool, as "Place:" in that file says | `docs/design/<date>-<name>.md` | |
-| **Sizes** | optional: how much of the method each size of work gets, where the table of doctrine §6 does not fit the project | the full method from five pull requests, and the design page alone below that | doctrine §6, as it is |
+| **Sizes** | how much of the method each size of work gets, where the table of sizes does not fit the project. Optional, and never empty: leave it as it is, or name the lines of the table that change | the spec and its pre-mortem from five pull requests, not two; the other lines of the table stay | the table of sizes in the `apply-method` skill (doctrine §6), as it is |
 | **Pre-mortem** | a stateless adversarial pass | keel's bundled `pre-mortem-review` agent / a pre-series hook | |
 | **Wave budget** | forecast + drift gate | `[budget]` in `series.toml` + post-PR hook | |
 | **Edit-time invariant hook** | block edits that violate a boundary | `plugins/acme-contributor/hooks/pre-edit-boundary.py` | |

@@ -8,9 +8,11 @@ description: Designs a change before anyone specifies or builds it, and runs the
 This skill ships with keel 0.30.0. Doctrine: `${CLAUDE_PLUGIN_ROOT}/docs/doctrine.md`. Templates:
 `${CLAUDE_PLUGIN_ROOT}/src/keel/templates/`. Those paths are the plugin's; files you create live in the
 project. Use a `keel` on PATH only when `keel --version` is this skill's version; otherwise say so, and
-run `uvx --from ${CLAUDE_PLUGIN_ROOT} keel` in its place.
+run `uvx --from ${CLAUDE_PLUGIN_ROOT} keel` instead.
 
 ## How much of the method
+
+A **Sizes** row in the project's `method-bindings.md` overrides this:
 
 | The work | What it gets |
 |---|---|
@@ -19,8 +21,7 @@ run `uvx --from ${CLAUDE_PLUGIN_ROOT} keel` in its place.
 | Two or more pull requests; a shared format or contract with other consumers; a chokepoint imported by about 50 modules or more | the page and its reader, an ADR where the trade-offs are not obvious, the spec and its pre-mortem, the series review |
 
 The first row wins over the others and takes what fits none; between the last two, the larger wins. One
-pull request in the last row is `Kind: single-change`, with no series review. A project's bindings (**Sizes**)
-may set others.
+pull request in the last row is `Kind: single-change`, with no series review.
 
 An approved design skips the page and takes the row's next step. A page is approved when
 `keel check-design` prints `owner: answered` or `owner: no`; a design agreed without a page, when the

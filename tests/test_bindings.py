@@ -105,7 +105,11 @@ def test_the_template_has_a_row_for_other_sizes_and_it_is_no_gap():
     # The doctrine and the skill send a project that wants other sizes to its bindings. The row is
     # optional, so it comes filled with the doctrine's sizes, and an untouched one is not unbound.
     sheet = templates_root() / 'method-bindings.md'
-    assert 'from five pull requests' in _sizes_row(sheet)
+    row = _sizes_row(sheet)
+    assert 'from five pull requests' in row
+    # An emptied cell fails, and a project has no doctrine to open.
+    assert 'never empty' in row
+    assert 'the `apply-method` skill' in row
     unbound = {violation.where for violation in check_bindings(sheet).violations}
     assert not [slot for slot in unbound if slot.startswith('Sizes')]
 
@@ -121,8 +125,10 @@ def test_a_sheet_from_before_the_row_still_passes(tmp_path):
 def test_the_doctrine_and_the_skill_name_the_row():
     doctrine = ' '.join((ROOT / 'docs' / 'doctrine.md').read_text(encoding='utf-8').split())
     assert 'in the row **Sizes** of its bindings' in doctrine
+    # Before the table: a session picks the size there, and reads the bindings only later on.
     skill = (ROOT / 'skills' / 'apply-method' / 'SKILL.md').read_text(encoding='utf-8')
-    assert "A project's bindings (**Sizes**)" in skill
+    sizes = skill.split('## How much of the method')[1]
+    assert "row in the project's `method-bindings.md` overrides this" in sizes.split('|')[0]
 
 
 def test_keels_own_record_passes_with_its_three_declared_deferrals():
