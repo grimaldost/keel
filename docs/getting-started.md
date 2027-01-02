@@ -77,7 +77,9 @@ the expected not-yet-certified failure. Fix what it names; re-run until `OK`.
 ## 5. The blind pre-mortem
 
 Run the pre-mortem pass with a reviewer that did NOT author the spec — the bundled
-`pre-mortem-review` agent (or any fresh context given `pre-mortem-prompt.md`). Size the arc by the
+`pre-mortem-review` agent (or any fresh context given `pre-mortem-prompt.md`). Name in the dispatch
+the path that the pass will be saved to, here `docs/design/my-feature-spec.premortem.md`: the pass
+gives it on its first line, and step 6 refuses a pass that does not. Size the arc by the
 doctrine's round economy: two rounds for a BLOCKER-bearing / shared-contract / fresh-from-catalog
 spec, one pass for a LOW-stakes reversible round. In Claude Code, dispatch it as a native subagent
 — `@agent-keel:pre-mortem-review docs/design/my-feature-spec.md`, or ask Claude to run the

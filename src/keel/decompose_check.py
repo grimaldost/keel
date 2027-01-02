@@ -28,7 +28,9 @@ trust stays named rather than hidden (ADR-0002).
 
 D1 also asks that the review have a file of its own. The SERIES pass is a separate dispatch, and D1
 fails when `Series artifact:` and the certification's `Certification artifact:` name the same file:
-one pass that does both counts as the DESIGN pass only (SW85a).
+one pass that does both counts as the DESIGN pass only (SW85a). The bundled `pre-mortem-review`
+agent may read both, since each dispatch of it is a fresh reader: D1 then asks for the first pass's
+file as well, and compares the files instead of the names.
 
 D3 asks for the run of the series' blocking checks on the base, recorded as a file the review
 names (`- **Base gate run:** <path>`). Certified by reading and first run by an implementer, those
@@ -98,13 +100,47 @@ def _declares_no_decomposition(header: str) -> str:
 
 
 def _reviewer_key(name: str) -> str:
-    """A reviewer's name as D1 compares it: case, spacing, backticks and asterisks ignored."""
-    return ' '.join(re.sub(r'[`*]', '', name).split()).casefold()
+    """A reviewer's name as D1 compares it: case, spacing, backticks and asterisks ignored, and
+    the `(non-author)` that B1's message asks for after the name.
+    """
+    plain = ' '.join(re.sub(r'[`*]', '', name).split()).casefold()
+    return re.sub(r' ?\((?:a )?non-author\)$', '', plain)
 
 
-def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
+# The identity the bundled agent states. Each dispatch of it is a reader of its own, so this is the
+# one name that two passes may share, when each pass has its file.
+_BUNDLED_AGENT_RE = re.compile(r'(?:keel:)?pre-mortem-review(?:@\S+)?(?: agent)?')
+
+
+def _check_second_reader(series_reviewer: str, cert: str) -> list[Violation]:
+    """D1: the series reviewer is not the certifier, or is the bundled agent sent a second time."""
+    certifier = _field(cert, 'reviewer')
+    key = _reviewer_key(series_reviewer)
+    if not certifier or key != _reviewer_key(certifier):
+        return []
+    if _BUNDLED_AGENT_RE.fullmatch(key) is None:
+        message = (
+            f'the series reviewer {series_reviewer!r} is the reviewer who certified the spec '
+            f'({certifier!r}) — the two passes read different artifacts, so the series is '
+            'read by a second reviewer. The gate compares `- **Series reviewer:**` with the '
+            "certification's `- **Reviewer:**`, ignoring case, spacing, backticks, asterisks "
+            'and a final `(non-author)`.'
+        )
+    elif not _first_path_token(_field(cert, 'certification artifact')):
+        message = (
+            f'the two records name the same agent, {series_reviewer!r}, and the certification '
+            'has no `Certification artifact:`, so one dispatch written down twice would look the '
+            'same. The agent may read both, in two dispatches: name the saved file of the first '
+            'one there, as `- **Certification artifact:** <path>`.'
+        )
+    else:
+        return []  # _check_own_artifact compares the two files
+    return [Violation(WHERE, message, 'D1')]
+
+
+def _check_record(review: str | None, cert: str = '') -> list[Violation]:
     """D1: the SERIES pass is recorded — a reviewer other than the certifier, a terminal verdict,
-    an artifact. `certifier` is the certification's `Reviewer:` value; authorship is not checked.
+    an artifact. `cert` is the certification, for its `Reviewer:`; authorship is not checked.
     """
     if review is None:
         return [
@@ -143,18 +179,8 @@ def _check_record(review: str | None, certifier: str = '') -> list[Violation]:
                 'D1',
             )
         )
-    elif certifier and _reviewer_key(series_reviewer) == _reviewer_key(certifier):
-        violations.append(
-            Violation(
-                WHERE,
-                f'the series reviewer {series_reviewer!r} is the reviewer who certified the spec '
-                f'({certifier!r}) — the two passes read different artifacts, so the series is '
-                'read by a second reviewer. The gate compares `- **Series reviewer:**` with the '
-                "certification's `- **Reviewer:**`, ignoring case, spacing, backticks and "
-                'asterisks.',
-                'D1',
-            )
-        )
+    else:
+        violations += _check_second_reader(series_reviewer, cert)
     if not _first_path_token(_field(review, 'series artifact')):
         violations.append(
             Violation(
@@ -291,7 +317,7 @@ def check_decomposition(spec_path: Path) -> GateResult:
     cert = _find_section(_split_top_sections(text), 'pre-mortem', 'certification')
     review = _series_review(cert)
     if not relaxed:
-        violations += _check_record(review, _field(cert or '', 'reviewer'))
+        violations += _check_record(review, cert or '')
         if review is not None:
             violations += _check_own_artifact(cert or '', review, spec_path)
             violations += _check_artifact(review, spec_path)

@@ -5,6 +5,21 @@ moves a machine-parsed contract — the gate ledger’s schema, a CLI exit code 
 literal marker `(consumer-affecting)`; the changelog gate’s marker arm watches for it.
 Tags start at 0.4.0; earlier versions were released before the public history began.
 
+## [Unreleased]
+
+### Fixed
+
+- **D1 tells one reviewer from two.** `keel decompose-check` missed the same person in both records
+  when one of them had the `(non-author)` that B1's message asks for after the name, and now leaves
+  it out of the comparison. It refused the bundled `pre-mortem-review` agent in both records, though
+  the `apply-method` skill sends that agent twice: the agent now passes in both, when the
+  certification names the file of its own pass and the series review another one. A record that
+  passed because of the suffix fails from now on.
+- **A pass from `pre-mortem-prompt.md` can be saved.** The prompt asks for the save path on the first
+  line, as the bundled agent's text already did. A fresh context that was given the prompt alone
+  opened with its findings, and `keel save-premortem` refused the pass. `docs/getting-started.md` says
+  to name that path in the dispatch.
+
 ## [0.30.0] - 2026-12-29
 
 ### Added
