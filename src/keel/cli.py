@@ -1473,11 +1473,14 @@ def _open_programs_from_path_only() -> None:
     """Keep a program in the current folder from running in the place of the one on PATH.
 
     keel opens `git` by its name, from inside whatever repository it is called in, and Windows looks
-    for such a name in the current folder before PATH unless this variable is set. What keel opens
-    inherits it. Other systems look only on PATH.
+    for such a name in the current folder before PATH unless this variable is set. An entry of PATH
+    that is empty or relative is the current folder as well, so it goes. What keel opens inherits
+    both. Other systems look only on PATH.
     """
     if sys.platform == 'win32':
         os.environ['NoDefaultCurrentDirectoryInExePath'] = '1'
+        folders = os.environ.get('PATH', '').split(os.pathsep)
+        os.environ['PATH'] = os.pathsep.join(f for f in folders if os.path.isabs(f.strip('"')))
 
 
 def main() -> None:

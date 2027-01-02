@@ -34,8 +34,10 @@ keep the text they already have.
   covers it. A runner that does not want it sets `KEEL_SESSION_START=0` for its workers.
 - `KEEL_SESSION_START=0` turns the hook off.
 - It needs `uv` on `PATH`: the hook runs `hooks/session_start.py` with
-  `uv run --no-project --no-config`. `--no-config` keeps a `.python-version` or a `uv.toml` in the
-  folder where the session starts from stopping the hook before the script runs.
+  `uv run --directory ${CLAUDE_PLUGIN_ROOT} --no-project --no-config`. `--directory` keeps uv out of
+  the folder where the session starts: uv would open the Python of a `.venv` there, which is a
+  program that came with the repository. It also keeps a `.python-version` or a `uv.toml` there from
+  stopping the hook before the script runs, and `--no-config` does the same for the one of the user.
 
 Whether it reaches another harness is not measured (`docs/harness-portability.md`).
 
