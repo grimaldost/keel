@@ -390,6 +390,66 @@ subagent. One subagent was made to compact its context 12 times on the same vers
 all had a non-empty `agent_id`. None had a transcript in a `subagents` folder: the path was the main
 session's. `tests/test_session_start_hook.py` runs the hook on that event, with sample ids and paths.
 
+## The count in use, announced (2027-01-02)
+
+The 23 sessions above were opened for the measurement. What counts is whether the maintainer's own
+sessions, in daily work, open keel when nobody names it. In 20 such sessions, begun between 26
+September and 17 November 2026, 4 did, and one of these before its first document or pull request.
+
+keel 0.30.0 reached the maintainer's machine on 29 December 2026, at 11:48 UTC. The sessions that
+begin from then on are counted by a program whose rule is published here before any of them counts:
+
+```
+python docs/evidence/usage_count.py
+```
+
+- **Which sessions.** Those that called for a design document to be written or edited 5 times or more,
+  or made 4 shell calls or more that hold `gh pr create`, and in which nobody had named keel before the
+  first of these: no person, no other session, and no file that they pointed to. A design document is
+  a `.md` file whose path holds `spec`, `design`, `plan` or another word of the program's list.
+  Sessions that a program started are left out.
+- **The bar.** 3 of 4 open the `apply-method` skill with nobody having named keel, over 8 or more
+  sessions.
+- **When.** The first look is on 12 January 2027, and judges every session that counts by then. With
+  fewer than 8, the first 8 to begin are judged at the first later look that has them: 26 January, 9
+  February, 23 February or 9 March. After that there is no verdict, and the numbers are published as
+  they are. What a session does after the look that judges it is not read. The result is written here
+  on the day of the look, and is final: a later run gives the same one while the transcripts and the
+  files that their prompts point to are as they were.
+- **Subagents.** The same run counts the subagents that were given the sentences. None should be.
+
+On 2 January 2027 two sessions had begun, and neither was of design or delivery, so none counts yet.
+Apart from this program, each of the 59 session starts since 29 December of the kinds the hook runs
+on, in old and new sessions, had the sentences, and none of 75 subagents did.
+
+The rule is not quite the one of the count of 20. Only what people and other sessions say names keel,
+and not what the harness writes, and an opening counts only when nobody had named keel before it. By
+this rule, in the sessions that began from 26 September to 27 December 2026, 2 of 18 opened it unasked
+(0.11, 95% Wilson 0.03 to 0.33), and 3 more did after somebody had named it. The 2 of 18 is the number
+to compare the result with.
+
+**What the count will not show.**
+
+- Whether the work comes out better.
+- What made the difference, if there is one. It is set beside an earlier period, with no control, and
+  other things change too. It is small as well: 6 of 8 has an interval from 0.41 to 0.93.
+- A session that skipped the design. Opening keel makes a session write a page, which helps it reach 5
+  calls, and one that goes straight to one pull request never counts. So the rate is higher than it
+  is over all sessions. The program also gives it leaving out what was written after keel was opened:
+  1 of 15 in the three months above.
+- What the instruction files of a project or a person do. They are not read, here or in the count of
+  20, and some name keel.
+- All that a person or a file says. Of a prompt the first 3,000 characters are read, and not what a
+  person writes when refusing a call. Of the files that it points to, those given by a full Windows
+  path with no space that end in `.md` or `.toml` and are under 200,000 bytes, each as it is on the
+  day of the count. The program says how many are gone.
+- A session that was open when the version arrived: it gets the sentences after its next compaction,
+  and is not counted. Nor a fork that went its own way: of the copies of a session, one counts.
+- Anything, if the window ends with too few sessions. In the 15 of this size of December 2026 somebody,
+  or a file, had always named keel first.
+
+The result goes here, whatever it is.
+
 ## The comparative claim is retired (ADR-0015)
 
 The controlled experiment against a disciplined baseline (designed 2026-06-06, maintainer-local) never
